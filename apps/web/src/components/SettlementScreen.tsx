@@ -1,4 +1,6 @@
-import type { PlayerObservation } from '@pitwall/contracts';
+import type { PlayerObservation, RaceTraceReferenceMode } from '@pitwall/contracts';
+import { useState } from 'react';
+import { RacePaceChart, RaceTraceChart, StintHistoryChart } from './StrategyCharts.js';
 import { COMPOUND_META, formatDelta, formatGap, formatLapTime, formatRaceClock } from './format.js';
 
 interface SettlementScreenProps {
@@ -40,6 +42,7 @@ export function SettlementScreen({
   onRestartSameSeed,
   onBackToBriefing,
 }: SettlementScreenProps) {
+  const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
   const summary = observation.summary;
   const codeOf = (id: string) =>
     observation.cars.find((c) => c.driverId === id)?.driverCode ?? id;
@@ -323,6 +326,25 @@ export function SettlementScreen({
             )}
           </div>
         )}
+
+        <div className="settlement-grid" data-testid="review-telemetry-tabs">
+          <div className="briefing-panel">
+            <h2>全场车距轨迹（Race Trace）</h2>
+            <RaceTraceChart
+              observation={observation}
+              referenceMode={traceRefMode}
+              onChangeReferenceMode={setTraceRefMode}
+              compact={false}
+            />
+          </div>
+          <div className="briefing-panel">
+            <h2>比赛节奏与胎段历史（Race Pace & Stints）</h2>
+            <RacePaceChart observation={observation} compact={false} />
+            <div style={{ marginTop: 10 }}>
+              <StintHistoryChart observation={observation} compact={false} />
+            </div>
+          </div>
+        </div>
 
         <div className="settlement-grid">
           <div className="briefing-panel" data-testid="review-pit-table">

@@ -301,6 +301,7 @@ export function buildPlayerObservation(
       queueDriverIds: [...pitBoxStatus.queueDriverIds],
     },
     objectives: state.objectives.map((o) => ({ ...o })),
+    liveTelemetry: structuredClone(state.liveTelemetry),
     summary: buildSummary(state, standings),
   };
 }

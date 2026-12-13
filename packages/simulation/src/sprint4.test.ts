@@ -407,4 +407,20 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
     expect(pausedStop).toBeDefined();
     expect(Math.abs(pausedStop!.pitLossMs - baselineLoss)).toBeLessThanOrEqual(500);
   });
+
+  it('tracks liveTelemetry causally on PlayerObservation while excluding it from RivalObservation', () => {
+    const s0 = initialize(rivieraBundle, 202604);
+    const obs0 = buildPlayerObservation(s0, []);
+    const rival0 = buildRivalObservation(s0, 'drv-bec');
+    expect(obs0.liveTelemetry.completedLaps.some((l) => l.source === 'takeover_snapshot')).toBe(true);
+    expect(obs0.liveTelemetry.stints).toHaveLength(20);
+    expect((rival0 as unknown as Record<string, unknown>).liveTelemetry).toBeUndefined();
+
+    // Advance 2 laps and ensure newly completed simulated laps appear cleanly without future schedule leakage
+    const s2 = advanceUntil(s0, s0.simulationTimeMs + 190_000).state;
+    const obs2 = buildPlayerObservation(s2, []);
+    const simulatedLaps = obs2.liveTelemetry.completedLaps.filter((l) => l.source === 'simulated');
+    expect(simulatedLaps.length).toBeGreaterThan(0);
+    expect(obs2.liveTelemetry.observedUpToLap).toBeGreaterThan(obs0.liveTelemetry.observedUpToLap);
+  });
 });

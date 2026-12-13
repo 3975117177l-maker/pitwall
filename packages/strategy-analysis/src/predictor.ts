@@ -1,6 +1,8 @@
 import type {
   CircuitSchema,
   DriverCatalogSchema,
+  DualCarConflictOption,
+  DualCarStrategyPrediction,
   PitPredictionRequest,
   PitRejoinPrediction,
   PitWindowOption,
@@ -9,6 +11,7 @@ import type {
   RulesetSchema,
   ScenarioBundle,
   SeasonSchema,
+  TyreCompound,
 } from '@pitwall/contracts';
 import {
   advanceBranchUntil,
@@ -163,14 +166,13 @@ function runBranchForPitOption(
   let pitLossAtExitMs = 0;
 
   const targetHorizonDistM = options.targetHorizonDistM;
-  const maxBudgetMs = targetHorizonDistM ? 420_000 : 110_000;
+  const maxBudgetMs = targetHorizonDistM ? 560_000 : 120_000;
   let cur = branchState;
 
-  // Phase 1: run until target BOX lap triggers (if delayed pitInLaps > 0) then until PIT_EXIT
   if (!boxQueuedAtInit && targetCar.path === 'track' && !targetCar.activePitCommandId) {
     const triggerRes = advanceBranchUntil(
       cur,
-      startBranchTimeMs + 220_000,
+      startBranchTimeMs + 260_000,
       {},
       (s) => {
         const car = s.cars.find((c) => c.driverId === request.driverId);
@@ -321,7 +323,7 @@ function runStayOutBaseline(
 
   const res = advanceBranchUntil(
     branchState,
-    startMs + 420_000,
+    startMs + 560_000,
     {},
     (s) => {
       const car = s.cars.find((c) => c.driverId === driverId);
@@ -365,10 +367,15 @@ function makeInvalidPrediction(
     driverId: request.driverId,
     targetCompound: request.targetCompound,
     provenance: 'simulated',
+    observationRevision: observation.revision,
+    observedLap: observation.leaderLap,
+    horizonLaps: 0,
     valid: false,
     invalidReason,
     estimatedPitLossMs: fallbackLoss,
     pitLossRangeMs: [Math.max(0, fallbackLoss - 1000), fallbackLoss + 1500],
+    pitServiceMs: meta.circuit.pitLane.baseServiceMs,
+    pitTransitLossMs: Math.max(0, fallbackLoss - meta.circuit.pitLane.baseServiceMs),
     estimatedRejoinPosition: carPosition,
     rejoinPositionRange: [carPosition, carPosition],
     rejoinTrafficStatus: 'clean_air',
@@ -448,6 +455,90 @@ export function predictPitRejoin(
   });
   const outLapPaceDeltaMs = outLapPaceMs - currentPaceMs;
   const projectedLapPaceDeltaMs = steadyTargetPaceMs - currentPaceMs;
+  const remainingRaceLaps = Math.max(1, observation.scheduledLaps - carView.completedLaps);
+
+  // Red Flag free swap rule (R03): instant zero-loss tyre swap in place
+  if (observation.phase === 'red_flag' && meta.ruleset.allowFreeTyreChangeUnderRedFlag) {
+    if (!nextAvailableSet) {
+      const label = meta.season.compounds[request.targetCompound]?.label ?? request.targetCompound;
+      return makeInvalidPrediction(
+        observation,
+        meta,
+        request,
+        carView.position,
+        outLapPaceDeltaMs,
+        projectedLapPaceDeltaMs,
+        `目标胎种 ${label} (${request.targetCompound}) 库存已耗尽`,
+      );
+    }
+
+    const freeSwapGain =
+      projectedLapPaceDeltaMs < 0
+        ? Math.round(-projectedLapPaceDeltaMs * Math.min(3, remainingRaceLaps))
+        : 0;
+    const compLabel = meta.season.compounds[request.targetCompound]?.label ?? request.targetCompound;
+    return {
+      driverId: request.driverId,
+      targetCompound: request.targetCompound,
+      provenance: 'simulated',
+      observationRevision: observation.revision,
+      observedLap: observation.leaderLap,
+      horizonLaps: Math.min(3, remainingRaceLaps),
+      valid: true,
+      isRedFlagFreeSwap: true,
+      usedDistanceApproximation: false,
+      estimatedPitLossMs: 0,
+      pitLossRangeMs: [0, 0],
+      pitServiceMs: 0,
+      pitTransitLossMs: 0,
+      estimatedRejoinPosition: carView.position,
+      rejoinPositionRange: [carView.position, carView.position],
+      rejoinTrafficStatus: 'clean_air',
+      nearbyAheadDriverCode: null,
+      nearbyBehindDriverCode: null,
+      gapAheadMs: carView.intervalToAheadMs,
+      gapBehindMs: null,
+      doubleStackWarning: false,
+      expectedQueueWaitMs: 0,
+      outLapPaceDeltaMs,
+      projectedLapPaceDeltaMs,
+      pitWindowComparison: [
+        {
+          pitInLaps: 0,
+          label: '红旗免费换',
+          valid: true,
+          rejoinPosition: carView.position,
+          netGainVsStayOutMs: freeSwapGain,
+          horizonLaps: Math.min(3, remainingRaceLaps),
+          isRecommended: true,
+          queueWaitMs: 0,
+          reason: '红旗停赛期原地零损失换胎，不占维修区通道且不跌名次',
+        },
+        {
+          pitInLaps: 1,
+          label: '+1圈停',
+          valid: false,
+          rejoinPosition: null,
+          netGainVsStayOutMs: null,
+          horizonLaps: 0,
+          isRecommended: false,
+          reason: '红旗冻结阶段请直接完成免费换胎',
+        },
+        {
+          pitInLaps: 2,
+          label: '+2圈停',
+          valid: false,
+          rejoinPosition: null,
+          netGainVsStayOutMs: null,
+          horizonLaps: 0,
+          isRecommended: false,
+          reason: '红旗冻结阶段请直接完成免费换胎',
+        },
+      ],
+      undercutSummary: '红旗停赛免费换胎：重启保留原排名 P' + carView.position,
+      note: `红旗停赛窗口：可零通道损失免费换上 ${compLabel}，无工位排队风险。`,
+    };
+  }
 
   if (!meta.ruleset.allowPitUnderFlags[observation.globalFlag]) {
     return makeInvalidPrediction(
@@ -502,7 +593,6 @@ export function predictPitRejoin(
     }
   }
 
-  const remainingRaceLaps = Math.max(1, observation.scheduledLaps - carView.completedLaps);
   const comparisonHorizonLaps = Math.min(3, remainingRaceLaps);
   const carStartDistM =
     carView.completedLaps * meta.circuit.lengthM +
@@ -578,6 +668,7 @@ export function predictPitRejoin(
     { pitInLaps: 2, label: '+2圈停' },
   ];
 
+  let anyDistApprox = false;
   const windowOptions: PitWindowOption[] = pitOptionsMeta.map((opt) => {
     if (opt.pitInLaps > 0 && (carView.path !== 'track' || remainingRaceLaps <= opt.pitInLaps + 1)) {
       return {
@@ -614,9 +705,12 @@ export function predictPitRejoin(
     }
 
     let gainMs: number | null = null;
+    let usedApprox = false;
     if (stayOut.horizonCompleted && branch.horizonCompleted) {
       gainMs = stayOut.horizonElapsedMs - branch.horizonElapsedMs;
     } else if (branch.horizonDistanceM > 0 && stayOut.horizonDistanceM > 0) {
+      usedApprox = true;
+      anyDistApprox = true;
       gainMs = Math.round(((branch.horizonDistanceM - stayOut.horizonDistanceM) / greenRefSpeedMps) * 1000);
     }
 
@@ -628,6 +722,8 @@ export function predictPitRejoin(
       netGainVsStayOutMs: gainMs,
       horizonLaps: comparisonHorizonLaps,
       isRecommended: false,
+      queueWaitMs: branch.queueWaitMs,
+      usedDistanceApproximation: usedApprox,
     };
   });
 
@@ -662,20 +758,36 @@ export function predictPitRejoin(
     noteParts.push(`存在双车排队风险（约 +${(nominal.queueWaitMs / 1000).toFixed(1)}s）`);
   }
   if (trafficStatus === 'traffic_pack') {
-    noteParts.push(`出站可能陷入 ${nominal.aheadCode ?? '前车'} 尾流堵车`);
+    noteParts.push(`出站紧贴 ${nominal.aheadCode ?? '前车'} 车尾，易陷入堵车`);
   } else if (trafficStatus === 'dirty_air') {
     noteParts.push(`出站接近 ${nominal.aheadCode ?? '前车'} 脏空气区`);
   } else {
     noteParts.push('出站预期进入干净空气');
   }
 
+  const undercutSummary = nominal.behindCode && nominal.gapBehindMs !== null
+    ? `出站压制 ${nominal.behindCode} (${(nominal.gapBehindMs / 1000).toFixed(1)}s 后)`
+    : nominal.aheadCode && nominal.gapAheadMs !== null
+      ? `距前车 ${nominal.aheadCode} +${(nominal.gapAheadMs / 1000).toFixed(1)}s`
+      : '领跑洁净空气';
+
+  const serviceMs = meta.circuit.pitLane.baseServiceMs;
+  const transitLossMs = Math.max(0, netPitLossMs - serviceMs - nominal.queueWaitMs);
+
   return {
     driverId: request.driverId,
     targetCompound: request.targetCompound,
     provenance: 'simulated',
+    observationRevision: observation.revision,
+    observedLap: observation.leaderLap,
+    horizonLaps: comparisonHorizonLaps,
     valid: true,
+    isRedFlagFreeSwap: false,
+    usedDistanceApproximation: anyDistApprox,
     estimatedPitLossMs: netPitLossMs,
     pitLossRangeMs: [minLoss, maxLoss],
+    pitServiceMs: serviceMs,
+    pitTransitLossMs: transitLossMs,
     estimatedRejoinPosition: nominal.rejoinPosition,
     rejoinPositionRange: [minPos, maxPos],
     rejoinTrafficStatus: trafficStatus,
@@ -688,6 +800,374 @@ export function predictPitRejoin(
     outLapPaceDeltaMs,
     projectedLapPaceDeltaMs,
     pitWindowComparison: windowOptions,
+    undercutSummary,
     note: noteParts.join('；'),
+  };
+}
+
+function runJointDualBranch(
+  observation: PlayerObservation,
+  meta: StaticScenarioMeta,
+  seed: number,
+  plan: {
+    planId: DualCarConflictOption['planId'];
+    label: string;
+    carAId: string;
+    carBId: string;
+    compA: TyreCompound;
+    compB: TyreCompound;
+    delayA: 0 | 1;
+    delayB: 0 | 1;
+  },
+): DualCarConflictOption & { combinedElapsedMs: number; combinedDistM: number } {
+  const state = buildIsolatedBranchStateFromObservation(observation, meta, seed, {
+    includePlayerPendingCommands: false,
+  });
+  const carA = state.cars.find((c) => c.driverId === plan.carAId);
+  const carB = state.cars.find((c) => c.driverId === plan.carBId);
+  const codeA = state.drivers[plan.carAId]?.code ?? plan.carAId;
+  const codeB = state.drivers[plan.carBId]?.code ?? plan.carBId;
+
+  if (!carA || !carB || carA.status !== 'running' || carB.status !== 'running') {
+    return {
+      planId: plan.planId,
+      label: plan.label,
+      valid: false,
+      firstPitterCode: null,
+      queuedDriverCode: null,
+      queueWaitMs: 0,
+      carARejoinPos: carA ? observation.cars.find((c) => c.driverId === plan.carAId)?.position ?? null : null,
+      carBRejoinPos: carB ? observation.cars.find((c) => c.driverId === plan.carBId)?.position ?? null : null,
+      combinedTimeDeltaVsSameLapMs: null,
+      note: '双车未全部处于运行状态',
+      combinedElapsedMs: 0,
+      combinedDistM: 0,
+    };
+  }
+
+  const startMs = state.simulationTimeMs;
+  const startStopsA = carA.pitStops;
+  const startStopsB = carB.pitStops;
+  const targetLapA = carA.completedLaps + plan.delayA;
+  const targetLapB = carB.completedLaps + plan.delayB;
+  const remainingLaps = Math.max(1, observation.scheduledLaps - Math.min(carA.completedLaps, carB.completedLaps));
+  const horizonTargetA = Math.min(
+    observation.scheduledLaps * meta.circuit.lengthM - 10,
+    carA.totalDistanceM + Math.min(2, remainingLaps) * meta.circuit.lengthM,
+  );
+  const horizonTargetB = Math.min(
+    observation.scheduledLaps * meta.circuit.lengthM - 10,
+    carB.totalDistanceM + Math.min(2, remainingLaps) * meta.circuit.lengthM,
+  );
+
+  let exitedA = false;
+  let exitedB = false;
+  let posA: number | null = null;
+  let posB: number | null = null;
+  let firstPitterCode: string | null = null;
+  let queuedDriverCode: string | null = null;
+  let queueStepsA = 0;
+  let queueStepsB = 0;
+  let countedQueueStepRev = -1;
+
+  const inspectStep = (s: typeof state, stepEvents: import('@pitwall/contracts').RaceEvent[]) => {
+    for (const evt of stepEvents) {
+      if (evt.type === 'PIT_SERVICE_START' && !firstPitterCode && evt.driverId) {
+        firstPitterCode = s.drivers[evt.driverId]?.code ?? evt.driverId;
+      }
+      if (evt.type === 'PIT_QUEUED' && evt.driverId) {
+        queuedDriverCode = s.drivers[evt.driverId]?.code ?? evt.driverId;
+      }
+    }
+    const afterA = s.cars.find((c) => c.driverId === plan.carAId);
+    const afterB = s.cars.find((c) => c.driverId === plan.carBId);
+    if (!afterA || !afterB) return;
+
+    if (s.revision !== countedQueueStepRev) {
+      countedQueueStepRev = s.revision;
+      if (!exitedA && afterA.path === 'pit_lane') queueStepsA += 1;
+      if (!exitedB && afterB.path === 'pit_lane') queueStepsB += 1;
+    }
+
+    if (!exitedA && afterA.pitStops > startStopsA && afterA.path === 'track') {
+      exitedA = true;
+      posA = computeStandings(s).find((x) => x.car.driverId === plan.carAId)?.position ?? null;
+    }
+    if (!exitedB && afterB.pitStops > startStopsB && afterB.path === 'track') {
+      exitedB = true;
+      posB = computeStandings(s).find((x) => x.car.driverId === plan.carBId)?.position ?? null;
+    }
+  };
+
+  let cur = state;
+  const maxMs = startMs + 520_000;
+  const stage1Cmds: RaceCommand[] = [];
+  if (plan.delayA === 0 && carA.path === 'track') {
+    stage1Cmds.push({
+      id: `joint-a-${plan.planId}`,
+      driverId: plan.carAId,
+      issuedAtMs: startMs + FIXED_STEP_MS,
+      type: 'BOX',
+      compound: plan.compA,
+      source: 'player',
+    });
+  }
+  if (plan.delayB === 0 && carB.path === 'track') {
+    stage1Cmds.push({
+      id: `joint-b-${plan.planId}`,
+      driverId: plan.carBId,
+      issuedAtMs: startMs + FIXED_STEP_MS,
+      type: 'BOX',
+      compound: plan.compB,
+      source: 'player',
+    });
+  }
+
+  let stage2Cmds: RaceCommand[] = [];
+  if (plan.delayA > 0 || plan.delayB > 0) {
+    const delayedId = plan.delayA > 0 ? plan.carAId : plan.carBId;
+    const delayedComp = plan.delayA > 0 ? plan.compA : plan.compB;
+    const delayedTargetLap = plan.delayA > 0 ? targetLapA : targetLapB;
+
+    const triggerRes = advanceBranchUntil(
+      cur,
+      startMs + 260_000,
+      { commands: stage1Cmds },
+      (s, stepEvents) => {
+        inspectStep(s, stepEvents);
+        const cD = s.cars.find((c) => c.driverId === delayedId);
+        if (!cD || cD.status !== 'running') return true;
+        return (
+          cD.completedLaps >= delayedTargetLap &&
+          cD.lapDistanceM < meta.circuit.pitLane.commitPointM
+        );
+      },
+    );
+    cur = triggerRes.state;
+    const delayedCar = cur.cars.find((c) => c.driverId === delayedId);
+    if (
+      delayedCar &&
+      delayedCar.status === 'running' &&
+      delayedCar.path === 'track' &&
+      cur.phase !== 'finished'
+    ) {
+      stage2Cmds = [
+        {
+          id: `joint-delayed-${plan.planId}`,
+          driverId: delayedId,
+          issuedAtMs: cur.simulationTimeMs + FIXED_STEP_MS,
+          type: 'BOX',
+          compound: delayedComp,
+          source: 'player',
+        },
+      ];
+    }
+  } else {
+    stage2Cmds = stage1Cmds;
+  }
+
+  const finalRes = advanceBranchUntil(cur, maxMs, { commands: stage2Cmds }, (s, stepEvents) => {
+    inspectStep(s, stepEvents);
+    const cA = s.cars.find((c) => c.driverId === plan.carAId);
+    const cB = s.cars.find((c) => c.driverId === plan.carBId);
+    if (!cA || !cB || s.phase === 'finished') return true;
+    return (
+      exitedA &&
+      exitedB &&
+      cA.totalDistanceM >= horizonTargetA &&
+      cB.totalDistanceM >= horizonTargetB
+    );
+  });
+  cur = finalRes.state;
+
+  const finalA = cur.cars.find((c) => c.driverId === plan.carAId)!;
+  const finalB = cur.cars.find((c) => c.driverId === plan.carBId)!;
+  const valid = exitedA && exitedB;
+  const queueWaitMs = (queueStepsA + queueStepsB) * FIXED_STEP_MS;
+  const note = !valid
+    ? '剩余圈数内双车未能完成联合进站'
+    : queueWaitMs > 0 && queuedDriverCode
+      ? `${firstPitterCode ?? codeA} 先入 · ${queuedDriverCode} 工位排队约 +${(queueWaitMs / 1000).toFixed(1)}s`
+      : `无排队冲突 · 出站 ${codeA} P${posA ?? '-'} / ${codeB} P${posB ?? '-'}`;
+
+  return {
+    planId: plan.planId,
+    label: plan.label,
+    valid,
+    firstPitterCode,
+    queuedDriverCode,
+    queueWaitMs,
+    carARejoinPos: posA,
+    carBRejoinPos: posB,
+    combinedTimeDeltaVsSameLapMs: null,
+    note,
+    combinedElapsedMs: cur.simulationTimeMs - startMs,
+    combinedDistM: finalA.totalDistanceM + finalB.totalDistanceM,
+  };
+}
+
+export function predictDualCarStrategy(
+  observation: PlayerObservation,
+  meta: StaticScenarioMeta,
+  args: {
+    carA: { driverId: string; targetCompound: TyreCompound };
+    carB: { driverId: string; targetCompound: TyreCompound };
+    sampleSeed?: number;
+  },
+): DualCarStrategyPrediction {
+  const baseSeed = args.sampleSeed ?? ((observation.revision + 1) * 7919 + 1337);
+  const predA = predictPitRejoin(observation, meta, {
+    driverId: args.carA.driverId,
+    targetCompound: args.carA.targetCompound,
+    sampleSeed: baseSeed,
+    includeTeammatePending: true,
+  });
+  const predB = predictPitRejoin(observation, meta, {
+    driverId: args.carB.driverId,
+    targetCompound: args.carB.targetCompound,
+    sampleSeed: baseSeed,
+    includeTeammatePending: true,
+  });
+
+  const viewA = observation.cars.find((c) => c.driverId === args.carA.driverId);
+  const viewB = observation.cars.find((c) => c.driverId === args.carB.driverId);
+  const codeA = viewA?.driverCode ?? args.carA.driverId;
+  const codeB = viewB?.driverCode ?? args.carB.driverId;
+
+  if (observation.phase === 'red_flag' && meta.ruleset.allowFreeTyreChangeUnderRedFlag) {
+    return {
+      observationRevision: observation.revision,
+      observedLap: observation.leaderLap,
+      scenarioId: observation.scenarioId,
+      seed: baseSeed,
+      carA: predA,
+      carB: predB,
+      conflictStatus: 'none',
+      conflictSummary: '红旗停赛期双车均可原地免费换胎，无工位排队冲突，各自选取最优配方即可。',
+      recommendedSequence: 'independent',
+      jointOptions: [
+        {
+          planId: 'same_lap',
+          label: '双车红旗免费换',
+          valid: predA.valid && predB.valid,
+          firstPitterCode: null,
+          queuedDriverCode: null,
+          queueWaitMs: 0,
+          carARejoinPos: predA.estimatedRejoinPosition,
+          carBRejoinPos: predB.estimatedRejoinPosition,
+          combinedTimeDeltaVsSameLapMs: 0,
+          note: `重启顺位保持 ${codeA} P${predA.estimatedRejoinPosition} / ${codeB} P${predB.estimatedRejoinPosition}`,
+        },
+      ],
+    };
+  }
+
+  const sameLap = runJointDualBranch(observation, meta, baseSeed, {
+    planId: 'same_lap',
+    label: '同圈双停',
+    carAId: args.carA.driverId,
+    carBId: args.carB.driverId,
+    compA: args.carA.targetCompound,
+    compB: args.carB.targetCompound,
+    delayA: 0,
+    delayB: 0,
+  });
+  const aFirst = runJointDualBranch(observation, meta, baseSeed, {
+    planId: 'a_first_b_next',
+    label: `${codeA}先停·${codeB}+1圈`,
+    carAId: args.carA.driverId,
+    carBId: args.carB.driverId,
+    compA: args.carA.targetCompound,
+    compB: args.carB.targetCompound,
+    delayA: 0,
+    delayB: 1,
+  });
+  const bFirst = runJointDualBranch(observation, meta, baseSeed, {
+    planId: 'b_first_a_next',
+    label: `${codeB}先停·${codeA}+1圈`,
+    carAId: args.carA.driverId,
+    carBId: args.carB.driverId,
+    compA: args.carA.targetCompound,
+    compB: args.carB.targetCompound,
+    delayA: 1,
+    delayB: 0,
+  });
+
+  const avgSpeedMps = meta.circuit.lengthM / (meta.circuit.baseLapTimeMs / 1000);
+  const rawOptions = [sameLap, aFirst, bFirst];
+  const jointOptions: DualCarConflictOption[] = rawOptions.map((opt) => {
+    let deltaMs: number | null = null;
+    if (opt.valid && sameLap.valid) {
+      if (opt.planId === 'same_lap') {
+        deltaMs = 0;
+      } else {
+        deltaMs = Math.round(((opt.combinedDistM - sameLap.combinedDistM) / avgSpeedMps) * 1000);
+      }
+    }
+    return {
+      planId: opt.planId,
+      label: opt.label,
+      valid: opt.valid,
+      firstPitterCode: opt.firstPitterCode,
+      queuedDriverCode: opt.queuedDriverCode,
+      queueWaitMs: opt.queueWaitMs,
+      carARejoinPos: opt.carARejoinPos,
+      carBRejoinPos: opt.carBRejoinPos,
+      combinedTimeDeltaVsSameLapMs: deltaMs,
+      note: opt.note,
+    };
+  });
+
+  const bothActivePitSameWindow =
+    Boolean(viewA?.activePitCommandId && viewB?.activePitCommandId) &&
+    Math.abs((viewA?.completedLaps ?? 0) - (viewB?.completedLaps ?? 0)) === 0;
+
+  let conflictStatus: DualCarStrategyPrediction['conflictStatus'] = 'none';
+  if (observation.pitBoxStatus.queueDriverIds.length > 0) {
+    conflictStatus = 'active_queue';
+  } else if (bothActivePitSameWindow && sameLap.queueWaitMs > 0) {
+    conflictStatus = 'order_conflict';
+  } else if (sameLap.queueWaitMs > 0) {
+    conflictStatus = 'draft_conflict';
+  }
+
+  let recommendedSequence: DualCarStrategyPrediction['recommendedSequence'] = 'same_lap';
+  if (conflictStatus !== 'none') {
+    const validStaggers = jointOptions.filter(
+      (o) => o.planId !== 'same_lap' && o.valid,
+    );
+    validStaggers.sort(
+      (x, y) =>
+        (y.combinedTimeDeltaVsSameLapMs ?? -Infinity) -
+        (x.combinedTimeDeltaVsSameLapMs ?? -Infinity),
+    );
+    if (validStaggers[0]) {
+      recommendedSequence = validStaggers[0].planId;
+    }
+  }
+
+  let conflictSummary = `当前间距足够，同圈双停无工位排队（出站 ${codeA} P${sameLap.carARejoinPos ?? '-'} / ${codeB} P${sameLap.carBRejoinPos ?? '-'}）。`;
+  if (conflictStatus === 'active_queue') {
+    conflictSummary = `维修区工位当前正在排队，后车需等待前车完成换胎后方可进位。`;
+  } else if (sameLap.queueWaitMs > 0) {
+    const recOpt = jointOptions.find((o) => o.planId === recommendedSequence);
+    const recDelta =
+      recOpt?.combinedTimeDeltaVsSameLapMs !== null && recOpt?.combinedTimeDeltaVsSameLapMs !== undefined
+        ? `（较同圈双停${recOpt.combinedTimeDeltaVsSameLapMs >= 0 ? `节省 ${(recOpt.combinedTimeDeltaVsSameLapMs / 1000).toFixed(1)}s` : `净差 ${(recOpt.combinedTimeDeltaVsSameLapMs / 1000).toFixed(1)}s`}）`
+        : '';
+    conflictSummary = `${conflictStatus === 'order_conflict' ? '已下达同圈双停冲突' : '同圈双停草案冲突'}：${sameLap.firstPitterCode ?? codeA} 先入，${sameLap.queuedDriverCode ?? codeB} 预计工位排队 +${(sameLap.queueWaitMs / 1000).toFixed(1)}s；建议错峰「${recOpt?.label ?? '先后进站'}」${recDelta}。`;
+  }
+
+  return {
+    observationRevision: observation.revision,
+    observedLap: observation.leaderLap,
+    scenarioId: observation.scenarioId,
+    seed: baseSeed,
+    carA: predA,
+    carB: predB,
+    conflictStatus,
+    conflictSummary,
+    recommendedSequence,
+    jointOptions,
   };
 }

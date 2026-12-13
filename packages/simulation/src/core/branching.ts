@@ -220,6 +220,7 @@ export function buildIsolatedBranchStateFromObservation(
     sessionBestLapMs: null,
     lapHistory: [],
     pitStopRecords: [],
+    liveTelemetry: structuredClone(observation.liveTelemetry),
     postRaceReference: undefined,
     provenance: 'simulated',
   };

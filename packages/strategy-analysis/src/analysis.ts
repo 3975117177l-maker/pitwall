@@ -220,6 +220,27 @@ export function computeTyreStrategyAnalysis(
   });
 
   const baselineLapMs = currentCurve[0]?.projectedLapTimeMs ?? circuit.baseLapTimeMs;
+  const activeStint = [...observation.liveTelemetry.stints]
+    .reverse()
+    .find((s) => s.driverId === car.driverId && s.isActive);
+  const historicalPoints = observation.liveTelemetry.completedLaps
+    .filter(
+      (r) =>
+        r.driverId === car.driverId &&
+        r.source === 'simulated' &&
+        r.isValidCleanLap &&
+        (!activeStint || r.setId === activeStint.setId),
+    )
+    .sort((a, b) => a.lap - b.lap)
+    .slice(-8)
+    .map((r) => ({
+      lap: r.lap,
+      ageLaps: r.tyreAgeLaps,
+      lapTimeMs: r.lapTimeMs,
+      deltaVsCurrentModelMs: r.lapTimeMs - baselineLapMs,
+      compound: r.compound,
+    }));
+
   const candidateSet = car.tyreInventory.find(
     (s) => s.compound === candidateCompound && s.available,
   );
@@ -325,18 +346,22 @@ export function computeTyreStrategyAnalysis(
 
   return {
     driverId: car.driverId,
+    observedLap: observation.leaderLap,
+    currentAvgWetnessPct: Math.round(observation.track.avgWetness * 100),
+    currentRacePhase: observation.phase,
     currentCompound: car.tyreCompound,
     candidateCompound,
     horizonLaps,
     remainingLifePct: Math.max(0, 100 - car.tyreWearPct),
     lapsToCliff,
     thermalZone: getTyreThermalZone(car.tyreTemperatureNorm),
+    historicalPoints,
     currentCurve,
     candidateCurve,
     compoundTable: rawRows,
     modelNote:
       observation.synthetic || observation.licenseStatus === 'pending'
-        ? '同源物理估算模型（含 F1M24 ~30% 断崖启发与热区间试验参数），非官方遥测。'
-        : '同源物理估算模型（仅作策略参考）。',
+        ? `当前假设：湿度 ${Math.round(observation.track.avgWetness * 100)}% · 同源热区间与 ~30% 断崖估算模型，非官方遥测。`
+        : `当前假设：湿度 ${Math.round(observation.track.avgWetness * 100)}% · 同源物理估算模型（仅作策略参考）。`,
   };
 }

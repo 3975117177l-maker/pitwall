@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getHist2022Monaco01Bundle, getSynDryHighspeed01Bundle } from '@pitwall/scenarios';
+import {
+  getHist2022Monaco01Bundle,
+  getSynDryHighspeed01Bundle,
+  getSynRivieraGp01Bundle,
+} from '@pitwall/scenarios';
 import {
   advanceUntil,
   buildPlayerObservation,
@@ -8,9 +12,13 @@ import {
   step,
 } from '@pitwall/simulation';
 import {
+  buildRacePaceData,
+  buildRaceTraceData,
+  buildStintHistoryData,
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
+  predictDualCarStrategy,
   predictPitRejoin,
 } from './index.js';
 
@@ -231,5 +239,103 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
       8,
     );
     expect(clampedDry.horizonLaps).toBe(5);
+  });
+
+  it('predicts dual-car strategies jointly, detects same-lap pit-box conflicts, and allows Red Flag free swap predictions', () => {
+    const s0 = initialize(monacoBundle, 202604);
+    const obs0 = buildPlayerObservation(s0, []);
+    const dualSpread = predictDualCarStrategy(obs0, monacoBundle, {
+      carA: { driverId: 'drv-lec', targetCompound: 'I' },
+      carB: { driverId: 'drv-sai', targetCompound: 'I' },
+      sampleSeed: 202604,
+    });
+    expect(dualSpread.carA.driverId).toBe('drv-lec');
+    expect(dualSpread.carB.driverId).toBe('drv-sai');
+    expect(dualSpread.carA.valid).toBe(true);
+    expect(dualSpread.carB.valid).toBe(true);
+    expect(dualSpread.jointOptions).toHaveLength(3);
+    // At L15 Monaco takeover (~4.1s gap > 2.55s service time), both finish same-lap without queue conflict
+    expect(dualSpread.conflictStatus).toBe('none');
+
+    // Close the gap between teammates (~1.2s apart) -> same-lap double stack causes queue wait & stagger recommendation
+    const closeState = structuredClone(s0);
+    const lecCar = closeState.cars.find((c) => c.driverId === 'drv-lec')!;
+    const saiCar = closeState.cars.find((c) => c.driverId === 'drv-sai')!;
+    saiCar.completedLaps = lecCar.completedLaps;
+    saiCar.lapDistanceM = Math.max(0, lecCar.lapDistanceM - 55);
+    saiCar.totalDistanceM = lecCar.totalDistanceM - 55;
+    const t0 = performance.now();
+    const dualClose = predictDualCarStrategy(buildPlayerObservation(closeState, []), monacoBundle, {
+      carA: { driverId: 'drv-lec', targetCompound: 'I' },
+      carB: { driverId: 'drv-sai', targetCompound: 'I' },
+      sampleSeed: 202604,
+    });
+    const elapsedMs = performance.now() - t0;
+    const sameLapOpt = dualClose.jointOptions.find((o) => o.planId === 'same_lap')!;
+    expect(sameLapOpt.valid).toBe(true);
+    expect(sameLapOpt.queueWaitMs).toBeGreaterThan(0);
+    expect(dualClose.conflictStatus).toBe('draft_conflict');
+    expect(['a_first_b_next', 'b_first_a_next']).toContain(dualClose.recommendedSequence);
+    expect(elapsedMs).toBeLessThan(850);
+
+    // Advance into Monaco Red Flag window: predictions must remain valid with 0.0s pit loss and independent swap
+    const inRed = advanceUntil(s0, 1_715_000).state;
+    const redObs = buildPlayerObservation(inRed, []);
+    expect(redObs.phase).toBe('red_flag');
+    const redDual = predictDualCarStrategy(redObs, monacoBundle, {
+      carA: { driverId: 'drv-lec', targetCompound: 'M' },
+      carB: { driverId: 'drv-sai', targetCompound: 'M' },
+      sampleSeed: 202604,
+    });
+    expect(redDual.carA.valid).toBe(true);
+    expect(redDual.carB.valid).toBe(true);
+    expect(redDual.carA.isRedFlagFreeSwap).toBe(true);
+    expect(redDual.carA.estimatedPitLossMs).toBe(0);
+    expect(redDual.conflictStatus).toBe('none');
+  });
+
+  it('builds causal Race Trace, Race Pace rolling clean medians, and Stint History with same-compound splits', () => {
+    const riviera = getSynRivieraGp01Bundle();
+    let s = initialize(riviera, 202604);
+    // Start on W -> box onto I (van-i1) -> box again onto same-compound I (van-i2) to verify setId split
+    s = advanceUntil(s, s.simulationTimeMs + 220_000, {
+      commands: [
+        {
+          id: 'trace-box-van-i1',
+          driverId: 'drv-van',
+          issuedAtMs: s.simulationTimeMs + FIXED_STEP_MS,
+          type: 'BOX',
+          compound: 'I',
+          source: 'player',
+        },
+        {
+          id: 'trace-box-van-i2',
+          driverId: 'drv-van',
+          issuedAtMs: s.simulationTimeMs + 95_000,
+          type: 'BOX',
+          compound: 'I',
+          source: 'player',
+        },
+      ],
+    }).state;
+    const obs = buildPlayerObservation(s, []);
+    const trace = buildRaceTraceData(obs, 'leader', null);
+    expect(trace.series.length).toBeGreaterThanOrEqual(3);
+    expect(trace.observedUpToLap).toBeGreaterThanOrEqual(15);
+    const allPts = trace.series.flatMap((sr) => sr.points);
+    expect(allPts.length).toBeGreaterThan(0);
+
+    const pace = buildRacePaceData(obs);
+    const vanPace = pace.series.find((p) => p.driverId === 'drv-van')!;
+    expect(vanPace.points.some((pt) => pt.isPitLap && !pt.isValidCleanLap)).toBe(true);
+
+    const stints = buildStintHistoryData(obs);
+    const vanRow = stints.rows.find((r) => r.driverId === 'drv-van')!;
+    // W -> I (set 1) -> I (set 2) produces distinct stint entries even across identical compound
+    expect(vanRow.stints.length).toBeGreaterThanOrEqual(3);
+    expect(vanRow.stints[0]!.compound).toBe('W');
+    expect(vanRow.stints[1]!.compound).toBe('I');
+    expect(vanRow.stints[2]!.compound).toBe('I');
+    expect(vanRow.stints[1]!.setId).not.toBe(vanRow.stints[2]!.setId);
   });
 });

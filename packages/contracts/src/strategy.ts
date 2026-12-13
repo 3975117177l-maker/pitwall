@@ -1,4 +1,4 @@
-import type { TyreCompound } from './content.js';
+import type { RacePhase, TyreCompound } from './content.js';
 import type { TyreCliffRisk, TyreThermalZone } from './simulation.js';
 
 export interface PitPredictionRequest {
@@ -13,9 +13,12 @@ export interface PitWindowOption {
   label: string;
   valid: boolean;
   rejoinPosition: number | null;
-  netGainVsStayOutMs: number | null; // positive = pitting saves time vs staying out over common horizon
+  /** Positive = pitting saves time vs staying out over shared comparison horizon */
+  netGainVsStayOutMs: number | null;
   horizonLaps: number;
   isRecommended: boolean;
+  queueWaitMs?: number;
+  usedDistanceApproximation?: boolean;
   reason?: string;
 }
 
@@ -23,10 +26,17 @@ export interface PitRejoinPrediction {
   driverId: string;
   targetCompound: TyreCompound;
   provenance: 'simulated';
+  observationRevision: number;
+  observedLap: number;
+  horizonLaps: number;
   valid: boolean;
   invalidReason?: string;
+  isRedFlagFreeSwap?: boolean;
+  usedDistanceApproximation?: boolean;
   estimatedPitLossMs: number;
   pitLossRangeMs: [number, number];
+  pitServiceMs?: number;
+  pitTransitLossMs?: number;
   estimatedRejoinPosition: number;
   rejoinPositionRange: [number, number];
   rejoinTrafficStatus: 'clean_air' | 'dirty_air' | 'traffic_pack';
@@ -36,10 +46,48 @@ export interface PitRejoinPrediction {
   gapBehindMs: number | null;
   doubleStackWarning: boolean;
   expectedQueueWaitMs: number;
+  /** Signed ms vs current car pace: negative = faster, positive = slower */
   outLapPaceDeltaMs: number;
+  /** Signed ms vs current car pace: negative = faster, positive = slower */
   projectedLapPaceDeltaMs: number;
   pitWindowComparison: PitWindowOption[];
+  undercutSummary?: string;
   note: string;
+}
+
+export interface DualCarConflictOption {
+  planId: 'same_lap' | 'a_first_b_next' | 'b_first_a_next';
+  label: string;
+  valid: boolean;
+  firstPitterCode: string | null;
+  queuedDriverCode: string | null;
+  queueWaitMs: number;
+  carARejoinPos: number | null;
+  carBRejoinPos: number | null;
+  /** Positive = staggered sequence saves combined team time vs same-lap double stack */
+  combinedTimeDeltaVsSameLapMs: number | null;
+  note: string;
+}
+
+export interface DualCarStrategyPrediction {
+  observationRevision: number;
+  observedLap: number;
+  scenarioId: string;
+  seed: number;
+  carA: PitRejoinPrediction;
+  carB: PitRejoinPrediction;
+  conflictStatus: 'none' | 'draft_conflict' | 'order_conflict' | 'active_queue';
+  conflictSummary: string;
+  recommendedSequence: 'independent' | 'same_lap' | 'a_first_b_next' | 'b_first_a_next';
+  jointOptions: DualCarConflictOption[];
+}
+
+export interface TyreHistoricalPoint {
+  lap: number;
+  ageLaps: number;
+  lapTimeMs: number;
+  deltaVsCurrentModelMs: number;
+  compound: TyreCompound;
 }
 
 export interface TyreDegCurvePoint {
@@ -47,6 +95,7 @@ export interface TyreDegCurvePoint {
   projectedWearPct: number;
   remainingLifePct: number;
   projectedLapTimeMs: number;
+  /** Signed ms vs current model lap time: negative = faster, positive = slower */
   deltaVsStartMs: number;
   cliffRisk: TyreCliffRisk;
   thermalZone: TyreThermalZone;
@@ -66,12 +115,16 @@ export interface CompoundStrategyRow {
 
 export interface TyreStrategyAnalysis {
   driverId: string;
+  observedLap: number;
+  currentAvgWetnessPct: number;
+  currentRacePhase: RacePhase;
   currentCompound: TyreCompound;
   candidateCompound: TyreCompound;
   horizonLaps: number;
   remainingLifePct: number;
   lapsToCliff: number | null;
   thermalZone: TyreThermalZone;
+  historicalPoints: TyreHistoricalPoint[];
   currentCurve: TyreDegCurvePoint[];
   candidateCurve: TyreDegCurvePoint[];
   compoundTable: CompoundStrategyRow[];
@@ -86,4 +139,91 @@ export interface TyreCrossoverSummary {
   interToDryThresholdPct: number | null;
   compoundLapTimesMs: Record<TyreCompound, number>;
   explanation: string;
+}
+
+export type RaceTraceReferenceMode = 'leader' | 'carA' | 'carB';
+
+export interface RaceTracePoint {
+  lap: number;
+  /** Positive = ahead of reference (s), Negative = behind reference (s) */
+  deltaVsRefSec: number;
+  compound: TyreCompound;
+  isPitLap: boolean;
+  source: 'takeover_snapshot' | 'simulated' | 'predicted';
+}
+
+export interface RaceTraceSeries {
+  driverId: string;
+  driverCode: string;
+  teamColor: string;
+  isPlayer: boolean;
+  isReference: boolean;
+  points: RaceTracePoint[];
+  predictedPitPoints?: RaceTracePoint[];
+}
+
+export interface RaceTraceData {
+  referenceMode: RaceTraceReferenceMode;
+  referenceLabel: string;
+  observedUpToLap: number;
+  minLap: number;
+  maxLap: number;
+  series: RaceTraceSeries[];
+  flagSpans: Array<{ type: 'vsc' | 'sc' | 'red_flag'; startLap: number; endLap: number }>;
+}
+
+export interface RacePaceLapPoint {
+  lap: number;
+  lapTimeSec: number;
+  compound: TyreCompound;
+  isValidCleanLap: boolean;
+  rollingMedianSec: number | null;
+  isPitLap: boolean;
+  isOutLap: boolean;
+  hadNeutralization: boolean;
+}
+
+export interface RacePaceDriverSeries {
+  driverId: string;
+  driverCode: string;
+  teamColor: string;
+  isPlayer: boolean;
+  cleanSampleCount: number;
+  latestMedianSec: number | null;
+  points: RacePaceLapPoint[];
+}
+
+export interface RacePaceData {
+  observedUpToLap: number;
+  series: RacePaceDriverSeries[];
+}
+
+export interface StintHistorySegment {
+  stintIndex: number;
+  compound: TyreCompound;
+  setId: string;
+  startLap: number;
+  endLap: number;
+  isActive: boolean;
+  isRedFlagSwap: boolean;
+  startedBeforeTakeover: boolean;
+  cleanLapCount: number;
+  avgCleanLapMs: number | null;
+}
+
+export interface StintHistoryDriverRow {
+  driverId: string;
+  driverCode: string;
+  position: number;
+  isPlayer: boolean;
+  stints: StintHistorySegment[];
+  pendingPitCompound: TyreCompound | null;
+}
+
+export interface StintHistoryData {
+  observedUpToLap: number;
+  currentLap: number;
+  scheduledLaps: number;
+  rows: StintHistoryDriverRow[];
+  flagSpans: Array<{ type: 'vsc' | 'sc' | 'red_flag'; startLap: number; endLap: number }>;
 }

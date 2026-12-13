@@ -1,7 +1,7 @@
 import type {
+  DualCarStrategyPrediction,
   GameDifficulty,
   PaceMode,
-  PitRejoinPrediction,
   TyreCompound,
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
@@ -72,21 +72,42 @@ export function App() {
     defaultCompoundsForBundle(bundle),
   );
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
-  const [pitPredictionState, setPitPredictionState] = useState<PitRejoinPrediction | null>(null);
+  const [dualPredictionState, setDualPredictionState] = useState<DualCarStrategyPrediction | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
   const jobIdRef = useRef(0);
   const lastAppliedJobRef = useRef(0);
   const lastReqKeyRef = useRef('');
-  const latestSelectionRef = useRef<{ driverId: string; compound: TyreCompound }>({
-    driverId: bundle.scenario.playerDriverIds[0],
-    compound: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
+  const latestSelectionRef = useRef<{
+    scenarioId: string;
+    seed: number;
+    carAId: string;
+    compA: TyreCompound;
+    carBId: string;
+    compB: TyreCompound;
+  }>({
+    scenarioId: bundle.scenario.id,
+    seed: snapshot.seed,
+    carAId: bundle.scenario.playerDriverIds[0],
+    compA: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
+    carBId: bundle.scenario.playerDriverIds[1],
+    compB: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
   });
 
-  const activeCompound: TyreCompound =
-    selectedCompounds[selectedDriverId] ??
-    (bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I');
-  latestSelectionRef.current = { driverId: selectedDriverId, compound: activeCompound };
+  const carAId = bundle.scenario.playerDriverIds[0];
+  const carBId = bundle.scenario.playerDriverIds[1];
+  const defaultFallbackComp: TyreCompound = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
+  const compA: TyreCompound = selectedCompounds[carAId] ?? defaultFallbackComp;
+  const compB: TyreCompound = selectedCompounds[carBId] ?? defaultFallbackComp;
+  const activeCompound: TyreCompound = selectedCompounds[selectedDriverId] ?? defaultFallbackComp;
+  latestSelectionRef.current = {
+    scenarioId: bundle.scenario.id,
+    seed: snapshot.seed,
+    carAId,
+    compA,
+    carBId,
+    compB,
+  };
 
   const bundleMeta = useMemo(
     () => ({
@@ -107,11 +128,18 @@ export function App() {
       const { jobId, prediction } = event.data;
       if (jobId < lastAppliedJobRef.current) return;
       const curSel = latestSelectionRef.current;
-      if (prediction.driverId !== curSel.driverId || prediction.targetCompound !== curSel.compound) {
+      if (
+        prediction.scenarioId !== curSel.scenarioId ||
+        prediction.seed !== curSel.seed ||
+        prediction.carA.driverId !== curSel.carAId ||
+        prediction.carA.targetCompound !== curSel.compA ||
+        prediction.carB.driverId !== curSel.carBId ||
+        prediction.carB.targetCompound !== curSel.compB
+      ) {
         return;
       }
       lastAppliedJobRef.current = jobId;
-      setPitPredictionState(prediction);
+      setDualPredictionState(prediction);
     };
     workerRef.current = worker;
     return () => {
@@ -122,13 +150,16 @@ export function App() {
 
   useEffect(() => {
     if (screen !== 'pitwall' || snapshot.observation.phase === 'finished') return;
-    if (typeof window !== 'undefined' && window.innerWidth <= 900 && mobileTab !== 'strategy') {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768 && mobileTab !== 'strategy') {
       return;
     }
     const obs = snapshot.observation;
-    const bucket = Math.floor(obs.revision / 8);
-    const cmdId = obs.playerCommands[0]?.commandId ?? '';
-    const reqKey = `${bundle.scenario.id}:${snapshot.seed}:${bucket}:${selectedDriverId}:${activeCompound}:${cmdId}`;
+    const bucket = Math.floor(obs.revision / 10);
+    const cmdSig = obs.playerCommands
+      .slice(0, 4)
+      .map((c) => `${c.commandId}:${c.status}`)
+      .join('|');
+    const reqKey = `${bundle.scenario.id}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
     if (lastReqKeyRef.current === reqKey) return;
     lastReqKeyRef.current = reqKey;
 
@@ -138,13 +169,12 @@ export function App() {
     if (workerRef.current) {
       workerRef.current.postMessage({
         jobId: currentJobId,
+        requestKey: reqKey,
         observation: obs,
         meta: bundleMeta,
-        request: {
-          driverId: selectedDriverId,
-          targetCompound: activeCompound,
-          includeTeammatePending: true,
-        },
+        carA: { driverId: carAId, targetCompound: compA },
+        carB: { driverId: carBId, targetCompound: compB },
+        sampleSeed: snapshot.seed,
       });
       return;
     }
@@ -152,9 +182,13 @@ export function App() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (cancelled || !controllerRef.current) return;
-      const pred = controllerRef.current.getPitPrediction(obs, selectedDriverId, activeCompound);
+      const pred = controllerRef.current.getDualCarPrediction(
+        obs,
+        { driverId: carAId, targetCompound: compA },
+        { driverId: carBId, targetCompound: compB },
+      );
       if (!cancelled) {
-        setPitPredictionState(pred);
+        setDualPredictionState(pred);
       }
     }, 0);
     return () => {
@@ -169,8 +203,10 @@ export function App() {
     snapshot.seed,
     snapshot.observation.revision,
     snapshot.observation.phase,
-    selectedDriverId,
-    activeCompound,
+    carAId,
+    compA,
+    carBId,
+    compB,
   ]);
 
   useEffect(() => {
@@ -193,7 +229,7 @@ export function App() {
     setSelectedScenarioId(nextId);
     setLoadWarning(null);
     lastReqKeyRef.current = '';
-    setPitPredictionState(null);
+    setDualPredictionState(null);
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('scenario', nextId);
     window.history.replaceState({}, '', nextUrl);
@@ -206,7 +242,7 @@ export function App() {
   const handleStartRace = () => {
     const next = controllerRef.current!.startNew(bundle, 202604, difficulty);
     lastReqKeyRef.current = '';
-    setPitPredictionState(null);
+    setDualPredictionState(null);
     setSnapshot(next);
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
@@ -215,7 +251,7 @@ export function App() {
 
   const handleRestartSameSeed = () => {
     lastReqKeyRef.current = '';
-    setPitPredictionState(null);
+    setDualPredictionState(null);
     setSnapshot(controllerRef.current!.restartSameSeed());
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
@@ -273,41 +309,17 @@ export function App() {
     );
   }
 
-  const fallbackCar =
-    snapshot.observation.cars.find((c) => c.driverId === selectedDriverId) ??
-    snapshot.observation.cars[0];
-  const fallbackLossMs =
-    bundle.circuit.pitLane.baseTransitMs + bundle.circuit.pitLane.baseServiceMs - 8000;
-  const pitPrediction: PitRejoinPrediction =
-    pitPredictionState &&
-    pitPredictionState.driverId === selectedDriverId &&
-    pitPredictionState.targetCompound === activeCompound
-      ? pitPredictionState
-      : {
-          driverId: selectedDriverId,
-          targetCompound: activeCompound,
-          provenance: 'simulated',
-          valid: true,
-          estimatedPitLossMs: fallbackLossMs,
-          pitLossRangeMs: [Math.max(0, fallbackLossMs - 700), fallbackLossMs + 1800],
-          estimatedRejoinPosition: fallbackCar?.position ?? 1,
-          rejoinPositionRange: [fallbackCar?.position ?? 1, fallbackCar?.position ?? 1],
-          rejoinTrafficStatus: 'clean_air',
-          nearbyAheadDriverCode: null,
-          nearbyBehindDriverCode: null,
-          gapAheadMs: null,
-          gapBehindMs: null,
-          doubleStackWarning: false,
-          expectedQueueWaitMs: 0,
-          outLapPaceDeltaMs: 0,
-          projectedLapPaceDeltaMs: 0,
-          pitWindowComparison: [
-            { pitInLaps: 0, label: '本圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
-            { pitInLaps: 1, label: '+1圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
-            { pitInLaps: 2, label: '+2圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
-          ],
-          note: '正在后台分支推演最新出站窗口...',
-        };
+  const matchedDualPrediction =
+    dualPredictionState &&
+    dualPredictionState.scenarioId === bundle.scenario.id &&
+    dualPredictionState.seed === snapshot.seed
+      ? dualPredictionState
+      : null;
+  const isPredictionStale =
+    !matchedDualPrediction ||
+    matchedDualPrediction.carA.targetCompound !== compA ||
+    matchedDualPrediction.carB.targetCompound !== compB ||
+    Math.abs(snapshot.observation.revision - matchedDualPrediction.observationRevision) > 12;
   const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
   const tyreAnalysis = controllerRef.current!.getTyreStrategyAnalysis(
     snapshot.observation,
@@ -395,12 +407,14 @@ export function App() {
             observation={snapshot.observation}
             difficulty={snapshot.difficulty}
             selectedDriverId={selectedDriverId}
-            selectedCompound={activeCompound}
-            pitPrediction={pitPrediction}
+            selectedCompounds={selectedCompounds}
+            dualPrediction={matchedDualPrediction}
+            isPredictionStale={isPredictionStale}
             crossover={crossover}
             tyreAnalysis={tyreAnalysis}
             curatedRadio={snapshot.curatedRadio}
             internalEventCount={snapshot.internalEventCount}
+            onSelectDriver={setSelectedDriverId}
             mode="full"
           />
         </div>

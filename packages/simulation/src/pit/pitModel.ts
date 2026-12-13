@@ -5,6 +5,10 @@ import type {
   RaceState,
 } from '@pitwall/contracts';
 import { computeStandings } from '../core/ranking.js';
+import {
+  recordObservedLapCompletion,
+  recordObservedStintTransition,
+} from '../core/liveTelemetry.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
 
 export function getPitBypassSpanM(state: RaceState): number {
@@ -182,15 +186,28 @@ export function advanceCarInPit(
       car.completedLaps += 1;
       car.lapDistanceM = pitLane.exitM;
       car.totalDistanceM = car.completedLaps * lengthM + pitLane.exitM;
-      car.lastLapMs = car.currentLapTimeMs;
+      const completedPitLapMs = car.currentLapTimeMs;
+      car.lastLapMs = completedPitLapMs;
       if (!car.lapTimingInvalidated) {
-        if (car.bestLapMs === null || car.currentLapTimeMs < car.bestLapMs) {
-          car.bestLapMs = car.currentLapTimeMs;
+        if (car.bestLapMs === null || completedPitLapMs < car.bestLapMs) {
+          car.bestLapMs = completedPitLapMs;
         }
-        if (state.sessionBestLapMs === null || car.currentLapTimeMs < state.sessionBestLapMs) {
-          state.sessionBestLapMs = car.currentLapTimeMs;
+        if (state.sessionBestLapMs === null || completedPitLapMs < state.sessionBestLapMs) {
+          state.sessionBestLapMs = completedPitLapMs;
         }
       }
+      const hadNeutralization = Boolean(car.hadNeutralizationThisLap);
+      car.hadNeutralizationThisLap = false;
+      recordObservedLapCompletion(state, car, car.completedLaps, completedPitLapMs, 0, {
+        isPitLap: true,
+        isOutLap: false,
+        hadNeutralization,
+      });
+      recordObservedStintTransition(state, car, {
+        newSetId: car.tyre.setId,
+        newCompound: car.tyre.compound,
+        isRedFlagSwap: false,
+      });
       car.lapTimingInvalidated = false;
       car.currentLapTimeMs = Math.round((pitLane.exitM / bypassSpanM) * actualPitDurationMs);
       car.sectorIndex = 1;

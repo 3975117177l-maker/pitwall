@@ -1,5 +1,6 @@
 import type {
   DiagnosticLogEntry,
+  DualCarStrategyPrediction,
   GameDifficulty,
   PaceMode,
   PitRejoinPrediction,
@@ -18,6 +19,7 @@ import {
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
+  predictDualCarStrategy,
   predictPitRejoin,
   type StaticScenarioMeta,
 } from '@pitwall/strategy-analysis';
@@ -74,6 +76,7 @@ export class GameController {
   private lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
   private pitPredCache = new Map<string, PitRejoinPrediction>();
+  private dualPredCache = new Map<string, DualCarStrategyPrediction>();
   private crossoverCache: { revision: number; data: TyreCrossoverSummary } | null = null;
   private degCurveCache = new Map<string, TyreDegCurvePoint[]>();
   private tyreAnalysisCache = new Map<string, TyreStrategyAnalysis>();
@@ -106,6 +109,7 @@ export class GameController {
     this.commandCounter = 0;
     this.prevObservation = null;
     this.pitPredCache.clear();
+    this.dualPredCache.clear();
     this.crossoverCache = null;
     this.degCurveCache.clear();
     this.tyreAnalysisCache.clear();
@@ -241,6 +245,28 @@ export class GameController {
       includeTeammatePending: true,
     });
     this.pitPredCache.set(key, pred);
+    return pred;
+  }
+
+  getDualCarPrediction(
+    observation: PlayerObservation,
+    carA: { driverId: string; targetCompound: TyreCompound },
+    carB: { driverId: string; targetCompound: TyreCompound },
+  ): DualCarStrategyPrediction {
+    const bucket = Math.floor(observation.revision / 10);
+    const key = `${bucket}:${carA.driverId}:${carA.targetCompound}:${carB.driverId}:${carB.targetCompound}:${observation.playerCommands[0]?.commandId ?? ''}:${observation.phase}`;
+    const cached = this.dualPredCache.get(key);
+    if (cached) return cached;
+
+    if (this.dualPredCache.size > 24) {
+      this.dualPredCache.clear();
+    }
+    const pred = predictDualCarStrategy(observation, this.getBundleMeta(), {
+      carA,
+      carB,
+      sampleSeed: this.seed,
+    });
+    this.dualPredCache.set(key, pred);
     return pred;
   }
 

@@ -1,20 +1,24 @@
 import type {
-  PitPredictionRequest,
-  PitRejoinPrediction,
+  DualCarStrategyPrediction,
   PlayerObservation,
+  TyreCompound,
 } from '@pitwall/contracts';
-import { predictPitRejoin, type StaticScenarioMeta } from '@pitwall/strategy-analysis';
+import { predictDualCarStrategy, type StaticScenarioMeta } from '@pitwall/strategy-analysis';
 
 export interface PredictionWorkerRequest {
   jobId: number;
+  requestKey: string;
   observation: PlayerObservation;
   meta: StaticScenarioMeta;
-  request: PitPredictionRequest;
+  carA: { driverId: string; targetCompound: TyreCompound };
+  carB: { driverId: string; targetCompound: TyreCompound };
+  sampleSeed: number;
 }
 
 export interface PredictionWorkerResponse {
   jobId: number;
-  prediction: PitRejoinPrediction;
+  requestKey: string;
+  prediction: DualCarStrategyPrediction;
 }
 
 const workerScope = self as unknown as {
@@ -23,7 +27,11 @@ const workerScope = self as unknown as {
 };
 
 workerScope.onmessage = (event: MessageEvent<PredictionWorkerRequest>) => {
-  const { jobId, observation, meta, request } = event.data;
-  const prediction = predictPitRejoin(observation, meta, request);
-  workerScope.postMessage({ jobId, prediction });
+  const { jobId, requestKey, observation, meta, carA, carB, sampleSeed } = event.data;
+  const prediction = predictDualCarStrategy(observation, meta, {
+    carA,
+    carB,
+    sampleSeed,
+  });
+  workerScope.postMessage({ jobId, requestKey, prediction });
 };

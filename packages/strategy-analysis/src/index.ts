@@ -1,6 +1,7 @@
-export { predictPitRejoin, type StaticScenarioMeta } from './predictor.js';
+export { predictDualCarStrategy, predictPitRejoin, type StaticScenarioMeta } from './predictor.js';
 export {
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
 } from './analysis.js';
+export { buildRacePaceData, buildRaceTraceData, buildStintHistoryData } from './charts.js';

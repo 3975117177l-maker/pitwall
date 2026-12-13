@@ -1,0 +1,36 @@
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "geometry"))
+
+from import_mit_circuit_geojson import build_offset_pit_lane, project_geojson_ring  # noqa: E402
+
+
+class MitGeometryImportTests(unittest.TestCase):
+    def test_projects_and_builds_pit_lane_within_canvas_bounds(self) -> None:
+        # Synthetic rectangle around Monaco lat/lon coordinates
+        coords = [
+            [7.4210, 43.7330],
+            [7.4210, 43.7380],
+            [7.4290, 43.7380],
+            [7.4290, 43.7330],
+            [7.4210, 43.7330],
+            [7.4210, 43.7350],
+            [7.4250, 43.7360],
+            [7.4270, 43.7340],
+        ]
+        pts = project_geojson_ring(coords, sf_index=0, num_samples=24)
+        self.assertEqual(len(pts), 24)
+        for p in pts:
+            self.assertGreaterEqual(p["x"], 89.9)
+            self.assertLessEqual(p["x"], 510.1)
+            self.assertGreaterEqual(p["y"], 35.9)
+            self.assertLessEqual(p["y"], 336.1)
+
+        pit = build_offset_pit_lane(pts, circuit_length_m=3337.0, entry_m=3120.0, exit_m=270.0)
+        self.assertEqual(len(pit), 8)
+
+
+if __name__ == "__main__":
+    unittest.main()

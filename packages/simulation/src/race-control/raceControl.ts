@@ -1,5 +1,6 @@
 import type { DiagnosticLogEntry, RaceEvent, RaceState, TyreCompound } from '@pitwall/contracts';
 import { computeStandings } from '../core/ranking.js';
+import { updateObservedFlagSpans } from '../core/liveTelemetry.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
 
 function snapshotLapStandings(
@@ -118,15 +119,19 @@ export function applyScheduledRaceControl(
     if (rcEvt.kind === 'GLOBAL_VSC_ON') {
       state.phase = 'vsc';
       state.globalFlag = 'vsc';
+      updateObservedFlagSpans(state, prevPhase, state.phase);
     } else if (rcEvt.kind === 'GLOBAL_SC_ON') {
       state.phase = 'safety_car';
       state.globalFlag = 'sc';
+      updateObservedFlagSpans(state, prevPhase, state.phase);
     } else if (rcEvt.kind === 'GLOBAL_RED_ON') {
       state.phase = 'red_flag';
       state.globalFlag = 'red';
+      updateObservedFlagSpans(state, prevPhase, state.phase);
     } else if (rcEvt.kind === 'GLOBAL_GREEN_RESUME') {
       state.phase = 'running';
       state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
+      updateObservedFlagSpans(state, prevPhase, state.phase);
       if (prevPhase === 'red_flag') {
         compressPackForRestart(state);
       }
@@ -182,6 +187,7 @@ export function updateRaceControl(
 
   if (leader && leader.completedLaps > state.leaderCompletedLaps) {
     state.leaderCompletedLaps = leader.completedLaps;
+    updateObservedFlagSpans(state, state.phase, state.phase);
     snapshotLapStandings(state, standings, leader.completedLaps);
   }
 

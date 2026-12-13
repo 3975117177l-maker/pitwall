@@ -12,6 +12,11 @@ import type {
 } from '@pitwall/contracts';
 import { MINI_SECTOR_COUNT } from '@pitwall/contracts';
 import { createRngState } from './rng.js';
+import {
+  createInitialLiveTelemetry,
+  recordObservedLapCompletion,
+  recordObservedStintTransition,
+} from './liveTelemetry.js';
 import { computeStandings } from './ranking.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
@@ -150,6 +155,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       pendingPitSetId: null,
       pitFromCompound: null,
       lapTimingInvalidated: false,
+      hadNeutralizationThisLap: false,
       trafficState: 'clean_air',
       blockedByDriverId: null,
       trafficTimeLostMs: 0,
@@ -244,6 +250,12 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       },
     ],
     pitStopRecords: [],
+    liveTelemetry: createInitialLiveTelemetry({
+      scenario,
+      circuit,
+      drivers: driverMap,
+      cars,
+    }),
     postRaceReference: scenario.historicalReference
       ? structuredClone(scenario.historicalReference)
       : undefined,
@@ -334,6 +346,11 @@ function applyCommand(
       car.activePitCommandId = null;
       car.pendingPitCompound = null;
       car.pendingPitSetId = null;
+      recordObservedStintTransition(state, car, {
+        newSetId: set.setId,
+        newCompound: set.compound,
+        isRedFlagSwap: true,
+      });
 
       const curStandings = computeStandings(state);
       const curPos = curStandings.find((s) => s.car.driverId === car.driverId)?.position ?? 1;
@@ -609,6 +626,9 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
 
     for (const car of state.cars) {
       if (car.status !== 'running') continue;
+      if (state.phase === 'vsc' || state.phase === 'safety_car') {
+        car.hadNeutralizationThisLap = true;
+      }
 
       if (car.path !== 'track') {
         car.trafficState = 'clean_air';
@@ -820,9 +840,11 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
             state.sessionBestLapMs = completedLapTimeMs;
           }
         }
-        car.lapTimingInvalidated = false;
+        const wasOutLap = car.isOutLap;
+        const hadNeutralization = Boolean(car.hadNeutralizationThisLap);
         car.completedLaps += 1;
         car.isOutLap = false;
+        car.hadNeutralizationThisLap = false;
         car.lapDistanceM = overflowM;
         car.sectorIndex = findSectorIndex(state, overflowM);
         car.currentLapTimeMs = overflowMs;
@@ -831,6 +853,12 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         car.currentMiniSectorElapsedMs = overflowMs;
         // Reset mini-sector bar for new lap while preserving completed S1/S2/S3 statuses until overwritten
         car.miniSectorStatuses = Array(MINI_SECTOR_COUNT).fill('none');
+        recordObservedLapCompletion(state, car, car.completedLaps, completedLapTimeMs, overflowMs, {
+          isPitLap: false,
+          isOutLap: wasOutLap,
+          hadNeutralization,
+        });
+        car.lapTimingInvalidated = false;
 
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
@@ -909,6 +937,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
     for (const car of state.cars) {
       if (car.status === 'running') {
         car.lastSpeedMps = 0;
+        car.hadNeutralizationThisLap = true;
       }
     }
   }

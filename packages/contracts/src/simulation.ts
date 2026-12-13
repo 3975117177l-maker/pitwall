@@ -92,6 +92,7 @@ export interface CarState {
   pendingPitSetId: string | null;
   pitFromCompound?: TyreCompound | null;
   lapTimingInvalidated?: boolean;
+  hadNeutralizationThisLap?: boolean;
   trafficState: TrafficState;
   blockedByDriverId: string | null;
   trafficTimeLostMs: number;
@@ -252,6 +253,53 @@ export interface DiagnosticLogEntry {
   details?: Record<string, unknown>;
 }
 
+export interface ObservedLapRecord {
+  lap: number;
+  driverId: string;
+  driverCode: string;
+  lapTimeMs: number;
+  cumulativeTimeMs: number;
+  compound: TyreCompound;
+  setId: string;
+  tyreAgeLaps: number;
+  position: number;
+  isPitLap: boolean;
+  isOutLap: boolean;
+  hadNeutralization: boolean;
+  isValidCleanLap: boolean;
+  source: 'simulated' | 'takeover_snapshot';
+}
+
+export interface ObservedStintRecord {
+  driverId: string;
+  driverCode: string;
+  stintIndex: number;
+  setId: string;
+  compound: TyreCompound;
+  startLap: number;
+  endLap: number;
+  isActive: boolean;
+  isRedFlagSwap: boolean;
+  startedBeforeTakeover: boolean;
+  cleanLapCount: number;
+  avgCleanLapMs: number | null;
+}
+
+export interface ObservedFlagSpan {
+  type: 'vsc' | 'sc' | 'red_flag';
+  startLap: number;
+  endLap: number;
+  isActive: boolean;
+}
+
+export interface LiveTelemetryHistory {
+  observedUpToLap: number;
+  referenceBaselineLapMs: number;
+  completedLaps: ObservedLapRecord[];
+  stints: ObservedStintRecord[];
+  flagSpans: ObservedFlagSpan[];
+}
+
 export interface RaceState {
   schemaVersion: number;
   revision: number;
@@ -301,6 +349,7 @@ export interface RaceState {
   sessionBestLapMs: number | null;
   lapHistory: LapPositionSnapshot[];
   pitStopRecords: PitStopRecord[];
+  liveTelemetry: LiveTelemetryHistory;
   /** Internal reference benchmark/historical result — NEVER exposed until phase === 'finished' */
   postRaceReference?: ScenarioSchema['historicalReference'];
   provenance: DataProvenance;
@@ -442,6 +491,7 @@ export interface PlayerObservation {
   recentEvents: RaceEvent[];
   pitBoxStatus: TeamPitBoxState;
   objectives: ScenarioObjective[];
+  liveTelemetry: LiveTelemetryHistory;
   summary: RaceSummaryView | null;
 }
 
