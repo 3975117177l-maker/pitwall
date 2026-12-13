@@ -82,5 +82,16 @@ export function validateCommand(
     return { valid: true, reason: 'ok' };
   }
 
+  if (command.type === 'SET_TEAM_ORDER') {
+    if (
+      command.teamOrder !== 'free' &&
+      command.teamOrder !== 'hold' &&
+      command.teamOrder !== 'swap'
+    ) {
+      return { valid: false, reason: `非法车队指令 ${String(command.teamOrder)}` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
   return { valid: false, reason: '未知指令类型' };
 }

@@ -380,6 +380,10 @@ export function SettlementScreen({
                               ? '0.0s'
                               : `${(stop.pitLossMs / 1000).toFixed(1)}s${
                                   stop.queueWaitMs > 0 ? ` (+排队 ${(stop.queueWaitMs / 1000).toFixed(1)}s)` : ''
+                                }${
+                                  stop.isSlowStop && stop.serviceMs
+                                    ? ` · 慢停 ${(stop.serviceMs / 1000).toFixed(1)}s`
+                                    : ''
                                 }`}
                           </td>
                           <td>
@@ -452,7 +456,9 @@ export function SettlementScreen({
                       <td className="mono">{car.pitStops}</td>
                       <td className="mono">{formatLapTime(car.bestLapMs)}</td>
                       <td className="mono">
-                        {formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
+                        {car.status === 'retired'
+                          ? 'RET 退赛'
+                          : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
                       </td>
                     </tr>
                   );

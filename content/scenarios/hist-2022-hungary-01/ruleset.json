@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "ruleset-2022-hungary",
+  "version": "1.0.0",
+  "year": 2022,
+  "requiredCapabilities": [
+    "pit_stop_basic",
+    "tyre_compounds",
+    "flag_states_basic",
+    "race_clock",
+    "local_yellow_flags",
+    "virtual_safety_car",
+    "safety_car",
+    "red_flag_restart",
+    "overtaking_traffic",
+    "blue_flag_lapping",
+    "rival_strategy_ai",
+    "pit_rejoin_prediction",
+    "team_orders",
+    "dynamic_incidents"
+  ],
+  "maxRaceTimeMs": 7200000,
+  "maxTotalElapsedMs": 10800000,
+  "mandatoryDryCompounds": 2,
+  "pitSpeedLimitKph": 80,
+  "pointsTable": [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
+  "allowPitUnderFlags": {
+    "green": true,
+    "yellow": true,
+    "sc": true,
+    "vsc": true,
+    "red": false,
+    "checkered": false
+  },
+  "allowFreeTyreChangeUnderRedFlag": true,
+  "speedLimitFactorByPhase": {
+    "running": 1.0,
+    "vsc": 0.65,
+    "safety_car": 0.48,
+    "red_flag": 0.0,
+    "finished": 1.0
+  },
+  "localYellowSpeedFactor": 0.84,
+  "allowOvertakeByPhase": {
+    "running": true,
+    "vsc": false,
+    "safety_car": false,
+    "red_flag": false,
+    "finished": false
+  },
+  "allowOvertakeUnderLocalYellow": false,
+  "pauseRaceClockUnderRedFlag": true
+}

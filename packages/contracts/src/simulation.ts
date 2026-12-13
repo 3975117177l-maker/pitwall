@@ -19,6 +19,7 @@ export const MINI_SECTOR_COUNT = 9;
 
 export type CarPath = 'track' | 'pit_entry' | 'pit_lane' | 'pit_box' | 'pit_exit';
 export type PaceMode = 'save' | 'normal' | 'push';
+export type TeamOrderMode = 'free' | 'hold' | 'swap';
 export type CarStatus = 'running' | 'finished' | 'retired';
 export type GameDifficulty = 'casual' | 'pro';
 export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yielding';
@@ -66,6 +67,8 @@ export interface CarState {
   pitEntrySimTimeMs: number | null;
   pitWaitStartedMs: number | null;
   pitEntryPosition?: number | null;
+  pitBoxServiceMs?: number | null;
+  pitBoxIsSlow?: boolean;
   currentLapTimeMs: number;
   lastLapMs: number | null;
   bestLapMs: number | null;
@@ -82,7 +85,9 @@ export interface CarState {
   tyreInventory: TyreSetState[];
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
+  teamOrder: TeamOrderMode;
   status: CarStatus;
+  retirementReason?: string | null;
   finishTimeMs: number | null;
   pitStops: number;
   totalPitLossMs: number;
@@ -133,6 +138,8 @@ export interface PitStopRecord {
   fromCompound: TyreCompound;
   toCompound: TyreCompound;
   pitLossMs: number;
+  serviceMs?: number;
+  isSlowStop?: boolean;
   queueWaitMs: number;
   positionBefore: number;
   positionAfter: number;
@@ -149,6 +156,7 @@ export interface WeatherState {
 export interface TrackState {
   sectorWetness: [number, number, number];
   gripLevel: number;
+  rubberLevel: number;
 }
 
 export interface TeamPitBoxState {
@@ -188,6 +196,14 @@ export type RaceCommand =
       type: 'SET_PACE';
       paceMode: PaceMode;
       source?: 'player' | 'rival';
+    }
+  | {
+      id: string;
+      driverId: string;
+      issuedAtMs: number;
+      type: 'SET_TEAM_ORDER';
+      teamOrder: TeamOrderMode;
+      source?: 'player' | 'rival';
     };
 
 export interface CommandRecord {
@@ -199,6 +215,7 @@ export interface CommandRecord {
   updatedAtMs: number;
   compound?: TyreCompound;
   paceMode?: PaceMode;
+  teamOrder?: TeamOrderMode;
   reason?: string;
 }
 
@@ -212,6 +229,7 @@ export type RaceEventType =
   | 'PIT_QUEUED'
   | 'PIT_SERVICE_START'
   | 'PIT_SERVICE_COMPLETE'
+  | 'PIT_STOP_ISSUE'
   | 'PIT_EXIT'
   | 'SECTOR_COMPLETED'
   | 'LAP_COMPLETED'
@@ -221,6 +239,9 @@ export type RaceEventType =
   | 'RULE_WARNING'
   | 'OVERTAKE_COMPLETED'
   | 'BLUE_FLAG_YIELD'
+  | 'TEAM_ORDER_UPDATED'
+  | 'TEAM_ORDER_SWAP_COMPLETED'
+  | 'CAR_RETIRED'
   | 'SC_RESTART'
   | 'RIVAL_PIT_DECISION'
   | 'TYRE_CLIFF_WARNING'
@@ -330,6 +351,7 @@ export interface RaceState {
   /** Authoritative race control schedule — NEVER exposed directly to observations */
   raceControlSchedule: RaceControlScheduleEvent[];
   appliedRaceControlEventIds: string[];
+  incidentConfig?: ScenarioSchema['incidentConfig'];
   /** Authoritative hidden rival command queue — NEVER exposed to player observation */
   rivalPendingCommands: RaceCommand[];
   cars: CarState[];
@@ -344,6 +366,17 @@ export interface RaceState {
   leaderCompletedLaps: number;
   evaluatedOvertakeIds: string[];
   evaluatedBlueFlagIds: string[];
+  activeIncident?: {
+    id: string;
+    driverId: string;
+    sectorIndex: 1 | 2 | 3;
+    severity: 'yellow' | 'vsc' | 'sc' | 'red_flag';
+    stage: 'yellow' | 'vsc' | 'sc' | 'red_flag' | 'clearing';
+    startedAtMs: number;
+    nextTransitionAtMs: number;
+    reason: string;
+  } | null;
+  evaluatedIncidentLaps?: number[];
   sessionBestSectorMs: [number | null, number | null, number | null];
   sessionBestMiniSectorMs: Array<number | null>;
   sessionBestLapMs: number | null;
@@ -391,6 +424,7 @@ export interface CarStandingView {
   isOutLap: boolean;
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
+  teamOrder: TeamOrderMode;
   pitStops: number;
   totalPitLossMs: number;
   pitProgressNorm: number;
@@ -478,6 +512,7 @@ export interface PlayerObservation {
     sectorWetness: [number, number, number];
     avgWetness: number;
     gripLevel: number;
+    rubberLevel: number;
     pitCommitPointM: number;
     pitEntryM: number;
     pitExitM: number;

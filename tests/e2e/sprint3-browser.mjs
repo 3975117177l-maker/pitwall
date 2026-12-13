@@ -194,13 +194,23 @@ try {
     `Curated radio must exclude high-frequency sector/lap completion chatter, saw: ${radioText}`,
   );
   const pitwallShot = path.join(OUT_DIR, 'sprint3-desktop-monaco-pitwall.png');
-  if (!(await page.locator('[data-testid="settlement-screen"]').isVisible())) {
-    await page.screenshot({ path: pitwallShot, fullPage: false });
-  }
+  await page.screenshot({ path: pitwallShot, fullPage: false });
 
-  await page.locator('[data-testid="settlement-screen"]').waitFor({ state: 'visible', timeout: 90000 });
-  const settlementShot = path.join(OUT_DIR, 'sprint3-desktop-monaco-settlement.png');
-  await page.screenshot({ path: settlementShot, fullPage: true });
+  // Verify calibrated Monaco advances smoothly through L17+ and completes LEC pit stop
+  await page.waitForFunction(
+    () => {
+      const lapEl = document.querySelector('[data-testid="lap-counter"]');
+      const lecStat = document.querySelector('[data-testid="pit-status-drv-lec"]');
+      return (
+        lapEl &&
+        /^1[789]|^[2-7]\d/.test(lapEl.textContent || '') &&
+        lecStat &&
+        lecStat.textContent?.includes('已完成 1 停')
+      );
+    },
+    { timeout: 25000 },
+  );
+  const lapAfterPit = await page.locator('[data-testid="lap-counter"]').innerText();
   await desktopCtx.close();
 
   // 2. Mobile 390x844 — 2022 Monaco 4-Tab Zero-Overflow & Panel Containment Check
@@ -278,12 +288,12 @@ try {
         animStats1x,
         animStats10x,
         overflowByTab,
+        lapAfterPit,
         consoleErrorCount: consoleErrors.length,
         pageErrorCount: pageErrors.length,
         screenshots: [
           briefingShot,
           pitwallShot,
-          settlementShot,
           mobileMapShot,
           mobileTimingShot,
           mobileStrategyShot,

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "id": "hist-2022-hungary-01",
+  "version": "1.0.0",
+  "synthetic": false,
+  "title": "2022 匈牙利大奖赛 · 第 38 圈冷赛道策略抉择（70 圈）",
+  "subtitle": "FIA 第 37 圈末顺位接管 · 25.5°C 低温硬胎陷阱 · licenseStatus: pending",
+  "briefing": "2022 年 7 月 31 日布达佩斯亨格罗宁（70 圈），赛前阵雨后赛温仅 25.5°C 且尾声存在微量零星细雨威胁。按 FIA 第 37 圈末序位接入第 38 圈：你执掌 Ferrari 双车（LEC 领跑 P1、SAI 紧随 P3），Red Bull 与 Mercedes 正在身后虎视眈眈。请避开冷赛道硬胎 H 升温挣扎，择机在 M / S 之间做出胜负决策。",
+  "tags": ["历史原型", "2022 匈牙利", "70圈干地双停", "冷赛道H胎陷阱", "授权待审"],
+  "difficultyLabel": "Sprint 5 历史原型（非商用）",
+  "refs": {
+    "circuit": { "id": "circuit-hungary-2022", "version": "1.0.0" },
+    "season": { "id": "season-2022", "version": "1.1.0" },
+    "drivers": { "id": "drivers-2022-hungary", "version": "1.0.0" },
+    "ruleset": { "id": "ruleset-2022-hungary", "version": "1.0.0" }
+  },
+  "scheduledLaps": 70,
+  "takeoverLap": 38,
+  "takeoverTimeMs": 3040000,
+  "initialTotalElapsedMs": 3040000,
+  "initialRubberLevel": 0.42,
+  "incidentConfig": {
+    "enabled": true,
+    "baseRatePerLap": 0.03,
+    "minLapBeforeSevere": 45,
+    "severeRedFlagProb": 0.15
+  },
+  "playerTeamId": "team-fer",
+  "playerDriverIds": ["drv-lec", "drv-sai"],
+  "initialWeather": {
+    "rainIntensity": 0.0,
+    "airTempC": 20.5,
+    "trackTempC": 25.5,
+    "sectorWetness": [0.0, 0.0, 0.0]
+  },
+  "weatherSchedule": [
+    {
+      "atMs": 4850000,
+      "rainIntensity": 0.06,
+      "airTempC": 19.5,
+      "trackTempC": 24.0,
+      "summary": "赛道北侧出现微弱小雨飘落，路面湿度维持可控干胎窗口"
+    },
+    {
+      "atMs": 5300000,
+      "rainIntensity": 0.0,
+      "airTempC": 19.5,
+      "trackTempC": 24.5,
+      "summary": "微量小雨迅速停止，干胎冲刺收官"
+    }
+  ],
+  "raceControlSchedule": [],
+  "initialCars": [
+    { "driverId": "drv-lec", "completedLaps": 37, "lapDistanceM": 3210, "currentLapTimeMs": 60200, "lastLapMs": 81900, "sectorTimesMs": [27800, 29400, 24700], "currentTyre": { "setId": "lec-m2", "compound": "M", "ageLaps": 16, "wear": 0.42 }, "tyreInventory": [{ "setId": "lec-m3", "compound": "M", "usedLaps": 2, "wear": 0.06, "available": true }, { "setId": "lec-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lec-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-rus", "completedLaps": 37, "lapDistanceM": 2860, "currentLapTimeMs": 54100, "lastLapMs": 82200, "sectorTimesMs": [27900, 29500, 24800], "currentTyre": { "setId": "rus-m2", "compound": "M", "ageLaps": 21, "wear": 0.51 }, "tyreInventory": [{ "setId": "rus-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "rus-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "rus-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-sai", "completedLaps": 37, "lapDistanceM": 2740, "currentLapTimeMs": 52100, "lastLapMs": 82400, "sectorTimesMs": [28000, 29600, 24800], "currentTyre": { "setId": "sai-m2", "compound": "M", "ageLaps": 20, "wear": 0.46 }, "tyreInventory": [{ "setId": "sai-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sai-s2", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sai-m3", "compound": "M", "usedLaps": 3, "wear": 0.09, "available": true }, { "setId": "sai-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-ver", "completedLaps": 37, "lapDistanceM": 2610, "currentLapTimeMs": 49600, "lastLapMs": 81500, "sectorTimesMs": [27700, 29200, 24600], "currentTyre": { "setId": "ver-m2", "compound": "M", "ageLaps": 21, "wear": 0.49 }, "tyreInventory": [{ "setId": "ver-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "ver-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-ham", "completedLaps": 37, "lapDistanceM": 2250, "currentLapTimeMs": 43000, "lastLapMs": 81800, "sectorTimesMs": [27900, 29300, 24600], "currentTyre": { "setId": "ham-m2", "compound": "M", "ageLaps": 18, "wear": 0.39 }, "tyreInventory": [{ "setId": "ham-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "ham-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-per", "completedLaps": 37, "lapDistanceM": 1980, "currentLapTimeMs": 37800, "lastLapMs": 82300, "sectorTimesMs": [28000, 29500, 24800], "currentTyre": { "setId": "per-m2", "compound": "M", "ageLaps": 19, "wear": 0.44 }, "tyreInventory": [{ "setId": "per-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "per-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-nor", "completedLaps": 37, "lapDistanceM": 1680, "currentLapTimeMs": 32100, "lastLapMs": 82700, "sectorTimesMs": [28200, 29600, 24900], "currentTyre": { "setId": "nor-m2", "compound": "M", "ageLaps": 22, "wear": 0.50 }, "tyreInventory": [{ "setId": "nor-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "nor-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-alo", "completedLaps": 37, "lapDistanceM": 1460, "currentLapTimeMs": 28000, "lastLapMs": 83000, "sectorTimesMs": [28300, 29700, 25000], "currentTyre": { "setId": "alo-h1", "compound": "H", "ageLaps": 16, "wear": 0.25 }, "tyreInventory": [{ "setId": "alo-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "alo-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-oco", "completedLaps": 37, "lapDistanceM": 1310, "currentLapTimeMs": 25200, "lastLapMs": 83200, "sectorTimesMs": [28400, 29800, 25000], "currentTyre": { "setId": "oco-h1", "compound": "H", "ageLaps": 14, "wear": 0.22 }, "tyreInventory": [{ "setId": "oco-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-ric", "completedLaps": 37, "lapDistanceM": 1180, "currentLapTimeMs": 22800, "lastLapMs": 83500, "sectorTimesMs": [28500, 29900, 25100], "currentTyre": { "setId": "ric-h1", "compound": "H", "ageLaps": 13, "wear": 0.21 }, "tyreInventory": [{ "setId": "ric-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-vet", "completedLaps": 37, "lapDistanceM": 1030, "currentLapTimeMs": 20000, "lastLapMs": 83600, "sectorTimesMs": [28500, 30000, 25100], "currentTyre": { "setId": "vet-m2", "compound": "M", "ageLaps": 19, "wear": 0.42 }, "tyreInventory": [{ "setId": "vet-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "vet-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-str", "completedLaps": 37, "lapDistanceM": 910, "currentLapTimeMs": 17700, "lastLapMs": 83800, "sectorTimesMs": [28600, 30000, 25200], "currentTyre": { "setId": "str-m2", "compound": "M", "ageLaps": 18, "wear": 0.43 }, "tyreInventory": [{ "setId": "str-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "str-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-bot", "completedLaps": 37, "lapDistanceM": 790, "currentLapTimeMs": 15400, "lastLapMs": 84100, "sectorTimesMs": [28700, 30100, 25300], "currentTyre": { "setId": "bot-h1", "compound": "H", "ageLaps": 15, "wear": 0.24 }, "tyreInventory": [{ "setId": "bot-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-gas", "completedLaps": 37, "lapDistanceM": 680, "currentLapTimeMs": 13300, "lastLapMs": 84200, "sectorTimesMs": [28800, 30100, 25300], "currentTyre": { "setId": "gas-m2", "compound": "M", "ageLaps": 17, "wear": 0.41 }, "tyreInventory": [{ "setId": "gas-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "gas-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-zho", "completedLaps": 37, "lapDistanceM": 560, "currentLapTimeMs": 11000, "lastLapMs": 84400, "sectorTimesMs": [28800, 30200, 25400], "currentTyre": { "setId": "zho-m2", "compound": "M", "ageLaps": 16, "wear": 0.39 }, "tyreInventory": [{ "setId": "zho-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-mag", "completedLaps": 37, "lapDistanceM": 460, "currentLapTimeMs": 9100, "lastLapMs": 84700, "sectorTimesMs": [28900, 30300, 25500], "currentTyre": { "setId": "mag-h1", "compound": "H", "ageLaps": 18, "wear": 0.29 }, "tyreInventory": [{ "setId": "mag-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-alb", "completedLaps": 37, "lapDistanceM": 360, "currentLapTimeMs": 7200, "lastLapMs": 84800, "sectorTimesMs": [29000, 30300, 25500], "currentTyre": { "setId": "alb-m2", "compound": "M", "ageLaps": 19, "wear": 0.44 }, "tyreInventory": [{ "setId": "alb-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-msc", "completedLaps": 37, "lapDistanceM": 260, "currentLapTimeMs": 5300, "lastLapMs": 85000, "sectorTimesMs": [29100, 30400, 25500], "currentTyre": { "setId": "msc-h1", "compound": "H", "ageLaps": 14, "wear": 0.23 }, "tyreInventory": [{ "setId": "msc-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-tsu", "completedLaps": 37, "lapDistanceM": 150, "currentLapTimeMs": 3200, "lastLapMs": 85200, "sectorTimesMs": [29100, 30500, 25600], "currentTyre": { "setId": "tsu-s2", "compound": "S", "ageLaps": 11, "wear": 0.36 }, "tyreInventory": [{ "setId": "tsu-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 2 },
+    { "driverId": "drv-lat", "completedLaps": 37, "lapDistanceM": 60, "currentLapTimeMs": 1300, "lastLapMs": 85600, "sectorTimesMs": [29300, 30600, 25700], "currentTyre": { "setId": "lat-h1", "compound": "H", "ageLaps": 17, "wear": 0.28 }, "tyreInventory": [{ "setId": "lat-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 }
+  ],
+  "objectives": [
+    {
+      "id": "obj-win",
+      "label": "夺取亨格罗宁分站冠军",
+      "targetPosition": 1,
+      "description": "任一 Ferrari 车手 P1 完赛（避开低温硬胎陷阱，抵挡 Red Bull 与 Mercedes）"
+    },
+    {
+      "id": "obj-double-podium",
+      "label": "双车登上领奖台或稳居前四",
+      "targetPosition": 4,
+      "description": "两名车手均在前 4 完赛并严格满足双干胎使用规定"
+    }
+  ],
+  "provenance": {
+    "dataClass": "estimated",
+    "sourceNote": "2022 匈牙利大奖赛研发原型（licenseStatus: pending，默认公网产物已物理剔除）：对齐 70 圈、4.381 km MIT GeoJSON 实景轮廓、FIA L37 顺位与 25.5°C 冷赛道背景；单圈、磨损及赛道物理系数均为估算值。",
+    "licenseStatus": "pending"
+  },
+  "calibration": {
+    "version": "hungary-proto-1.0",
+    "note": "已整合 FIA L37 顺位、20.8s 维修区参考损失及 25°C 低温硬胎升温特性，未经授权商业遥测。"
+  },
+  "historicalReference": {
+    "kind": "historical_result",
+    "note": "FIA 官方 2022 匈牙利大奖赛（2022-07-31，70 圈）真实正赛前六对照。",
+    "winnerDriverId": "drv-ver",
+    "winnerLabel": "M. Verstappen (RBR · 1:39:35.912)",
+    "playerTeamPoints": 20,
+    "driverFinishPositions": {
+      "drv-ver": 1,
+      "drv-ham": 2,
+      "drv-rus": 3,
+      "drv-sai": 4,
+      "drv-per": 5,
+      "drv-lec": 6
+    },
+    "keyMoments": [
+      "第 38 圈：VER 二停换中性胎 M 抢占先机",
+      "第 39 圈：LEC 换上低温硬胎 H 升温极慢并被 VER 两次超越",
+      "第 54 圈：LEC 被迫第三次进站换软胎 S，最终止步 P6",
+      "全赛两停：VER (S→M→M) 与 HAM (M→M→S) 囊括冠亚军"
+    ]
+  }
+}

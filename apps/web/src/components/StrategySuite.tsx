@@ -1,6 +1,7 @@
 import type {
   DualCarStrategyPrediction,
   GameDifficulty,
+  MultiStopStrategySummary,
   PitRejoinPrediction,
   PitWindowOption,
   PlayerObservation,
@@ -28,6 +29,7 @@ interface StrategySuiteProps {
   crossover: TyreCrossoverSummary;
   tyreAnalysis: TyreStrategyAnalysis;
   tyreAnalyses?: Record<string, TyreStrategyAnalysis>;
+  multiStopPlans?: Record<string, MultiStopStrategySummary>;
   onSelectDriver: (driverId: string) => void;
 }
 
@@ -87,6 +89,7 @@ function DriverFullPredictionColumn({
   prediction,
   observation,
   isFocused,
+  hideRecommendations,
   windowTestId,
   onSelect,
 }: {
@@ -96,6 +99,7 @@ function DriverFullPredictionColumn({
   prediction: PitRejoinPrediction | null;
   observation: PlayerObservation;
   isFocused: boolean;
+  hideRecommendations: boolean;
   windowTestId: string;
   onSelect: () => void;
 }) {
@@ -183,7 +187,7 @@ function DriverFullPredictionColumn({
           return (
             <div
               key={opt.pitInLaps}
-              className={`pit-win-cell ${opt.isRecommended ? 'is-best' : ''} ${
+              className={`pit-win-cell ${!hideRecommendations && opt.isRecommended ? 'is-best' : ''} ${
                 !opt.valid ? 'is-disabled' : ''
               }`}
               title={
@@ -215,10 +219,12 @@ export function StrategySuite({
   crossover,
   tyreAnalysis,
   tyreAnalyses,
+  multiStopPlans,
   onSelectDriver,
 }: StrategySuiteProps) {
-  const [tyreViewTab, setTyreViewTab] = useState<'curves' | 'table'>('curves');
+  const [tyreViewTab, setTyreViewTab] = useState<'curves' | 'table' | 'plans'>('curves');
   const [trendTab, setTrendTab] = useState<'trace' | 'pace'>('trace');
+  const isProMode = difficulty === 'pro';
   const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
   const [expandedOpen, setExpandedOpen] = useState(false);
 
@@ -411,7 +417,11 @@ export function StrategySuite({
           : { label: '工位无冲突', tone: 'ok' };
 
   return (
-    <section className="panel strategy-panel" aria-label="双车策略预测与图表分析">
+    <section
+      className="panel strategy-panel"
+      aria-label="双车策略预测与图表分析"
+      data-pro-mode={isProMode ? 'true' : 'false'}
+    >
       {/* Panel 1: Simultaneous Dual-Car Strategy Predictions + Both Pit Windows + Joint Conflict */}
       <div className="strat-card" data-testid="pit-rejoin-card">
         <div className="strat-card-head" data-testid="dual-car-prediction-card">
@@ -433,6 +443,7 @@ export function StrategySuite({
             prediction={dualPrediction?.carA ?? null}
             observation={observation}
             isFocused={selectedDriverId === carAId}
+            hideRecommendations={isProMode}
             windowTestId="pit-window-strip"
             onSelect={() => onSelectDriver(carAId)}
           />
@@ -443,6 +454,7 @@ export function StrategySuite({
             prediction={dualPrediction?.carB ?? null}
             observation={observation}
             isFocused={selectedDriverId === carBId}
+            hideRecommendations={isProMode}
             windowTestId="pit-window-strip-B"
             onSelect={() => onSelectDriver(carBId)}
           />
@@ -461,7 +473,7 @@ export function StrategySuite({
         {dualPrediction && dualPrediction.jointOptions.length > 0 && (
           <div className="joint-seq-strip" aria-label="双车进站顺序方案对比">
             {dualPrediction.jointOptions.map((opt) => {
-              const isBest = opt.planId === dualPrediction.recommendedSequence;
+              const isBest = !isProMode && opt.planId === dualPrediction.recommendedSequence;
               const deltaFmt =
                 opt.combinedTimeDeltaVsSameLapMs === null
                   ? '—'
@@ -512,6 +524,16 @@ export function StrategySuite({
                 onClick={() => setTyreViewTab('table')}
               >
                 五胎对比
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tyreViewTab === 'plans'}
+                data-testid="tyre-tab-plans"
+                className={`btn-filter ${tyreViewTab === 'plans' ? 'active' : ''}`}
+                onClick={() => setTyreViewTab('plans')}
+              >
+                多停规划
               </button>
             </div>
             <button
@@ -581,7 +603,7 @@ export function StrategySuite({
               </span>
             </div>
           </>
-        ) : (
+        ) : tyreViewTab === 'table' ? (
           <div className="compound-table-wrap" data-testid="compound-strategy-table">
             <table className="compound-table mono">
               <thead>
@@ -599,7 +621,7 @@ export function StrategySuite({
                   return (
                     <tr
                       key={row.compound}
-                      className={`${row.isOptimalNow ? 'is-optimal-comp' : ''} ${
+                      className={`${!isProMode && row.isOptimalNow ? 'is-optimal-comp' : ''} ${
                         row.compound === selectedCompound ? 'is-target-comp' : ''
                       }`}
                     >
@@ -620,6 +642,47 @@ export function StrategySuite({
                 })}
               </tbody>
             </table>
+          </div>
+        ) : (
+          <div className="multi-stop-panel" data-testid="multi-stop-plans">
+            {observation.weather.trackTempC <= 27 && (
+              <div className="multi-stop-cold-warn mono">
+                赛温 {observation.weather.trackTempC.toFixed(1)}°C 偏低：硬胎 (H) 出站升温较慢，前两圈损失明显
+              </div>
+            )}
+            <div className="multi-stop-grid">
+              {[carAId, carBId].map((cid) => {
+                const summary = multiStopPlans?.[cid];
+                const topPlans = (summary?.plans ?? []).slice(0, 3);
+                return (
+                  <div key={cid} className="multi-stop-car-col">
+                    <div className="multi-stop-car-head mono">
+                      <strong>{summary?.driverCode ?? cid}</strong>
+                      <span className="muted-xs">余 {summary?.remainingLaps ?? '--'} 圈</span>
+                    </div>
+                    {topPlans.map((plan) => (
+                      <div
+                        key={plan.planId}
+                        className={`multi-stop-row mono ${
+                          !isProMode && plan.isRecommended ? 'is-best' : ''
+                        }`}
+                        title={plan.note}
+                      >
+                        <span className="multi-stop-label">
+                          {plan.label}
+                          {!plan.satisfiesDryRule && ' · 缺干胎种'}
+                        </span>
+                        <span className={plan.deltaVsBestMs === 0 ? 'text-ok' : 'muted-xs'}>
+                          {plan.deltaVsBestMs === 0
+                            ? '基准'
+                            : `+${(plan.deltaVsBestMs / 1000).toFixed(1)}s`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -642,7 +705,9 @@ export function StrategySuite({
             />
           </div>
           <div className="muted-xs crossover-explain">
-            {difficulty === 'casual' ? crossover.explanation : tyreAnalysis.modelNote}
+            {isProMode
+              ? `实测赛温 ${observation.weather.trackTempC.toFixed(1)}°C · 路面湿度 ${crossover.currentWetnessPct}% · 磨损仅统计模拟实跑圈`
+              : crossover.explanation}
           </div>
         </div>
       </div>

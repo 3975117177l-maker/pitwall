@@ -81,7 +81,9 @@ export function advanceTyreState(args: {
     }
   }
 
-  const tau = Math.max(0.18, spec.warmupLaps * 0.65);
+  const coldHardSlowdown =
+    spec.code === 'H' && trackTempC <= 27 ? 1 + (27 - Math.max(18, trackTempC)) * 0.08 : 1.0;
+  const tau = Math.max(0.18, spec.warmupLaps * 0.65 * coldHardSlowdown);
   const decay = Math.exp(-Math.max(0, lapFraction) / tau);
   const nextTemp = clamp(equilibriumTemp + (temperatureNorm - equilibriumTemp) * decay, 0.25, 1.35);
 
@@ -142,10 +144,16 @@ export function computeTyreWearPenaltyMs(wear: number, spec: TyreCompoundSpec): 
   return a * x + b * x * x + cliffDeg;
 }
 
-export function computeThermalPenaltyMs(temperatureNorm: number, spec: TyreCompoundSpec): number {
+export function computeThermalPenaltyMs(
+  temperatureNorm: number,
+  spec: TyreCompoundSpec,
+  trackTempC = 28,
+): number {
+  const coldTrackBoost =
+    spec.code === 'H' && trackTempC <= 27 ? 1 + (27 - Math.max(18, trackTempC)) * 0.14 : 1.0;
   const coldPenalty =
     temperatureNorm < 0.95
-      ? spec.warmupPenaltyMs * clamp((0.95 - temperatureNorm) / 0.65, 0, 1)
+      ? spec.warmupPenaltyMs * coldTrackBoost * clamp((0.95 - temperatureNorm) / 0.65, 0, 1)
       : 0;
   const overheatPenalty =
     temperatureNorm > 1.05 ? 320 * clamp((temperatureNorm - 1.05) / 0.25, 0, 1) : 0;
@@ -168,10 +176,11 @@ export function computeTyreDeltaMs(
   car: CarState,
   season: SeasonSchema,
   sectorWetness: number,
+  trackTempC = 28,
 ): number {
   const spec = season.compounds[car.tyre.compound];
   const degMs = computeTyreWearPenaltyMs(car.tyre.wear, spec);
-  const thermalDelta = computeThermalPenaltyMs(car.tyre.temperatureNorm, spec);
+  const thermalDelta = computeThermalPenaltyMs(car.tyre.temperatureNorm, spec, trackTempC);
   const mismatchDelta = computeWetnessMismatchMs(sectorWetness, spec);
   return spec.baseLapDeltaMs + degMs + thermalDelta + mismatchDelta;
 }
@@ -184,10 +193,15 @@ export function evaluateCompoundLapTimeMs(args: {
   temperatureNorm: number;
   avgWetness: number;
   gripLevel: number;
+  trackTempC?: number;
 }): number {
   const spec = args.season.compounds[args.compound];
   const degMs = computeTyreWearPenaltyMs(args.wear, spec);
-  const thermalDelta = computeThermalPenaltyMs(args.temperatureNorm, spec);
+  const thermalDelta = computeThermalPenaltyMs(
+    args.temperatureNorm,
+    spec,
+    args.trackTempC ?? 28,
+  );
   const mismatchDelta = computeWetnessMismatchMs(args.avgWetness, spec);
   const trackWetSlowdownMs = args.avgWetness * 4200;
   const gripDeltaMs = (1 - args.gripLevel) * 1400;
@@ -251,6 +265,7 @@ export function buildTyreDegradationCurve(args: {
       temperatureNorm: temp,
       avgWetness: args.avgWetness,
       gripLevel: args.gripLevel,
+      trackTempC: args.trackTempC ?? 28,
     });
     if (baselineMs === undefined) {
       baselineMs = projectedLapTimeMs;

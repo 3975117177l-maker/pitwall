@@ -2,7 +2,14 @@ import { getHist2022Monaco01Bundle, getSynRivieraGp01Bundle } from '../packages/
 import { FIXED_STEP_MS, initialize, step } from '../packages/simulation/dist/index.js';
 
 function measureCleanFlyingLaps(bundle) {
-  let state = initialize(bundle, 202604);
+  const probeBundle = structuredClone(bundle);
+  probeBundle.ruleset.requiredCapabilities = probeBundle.ruleset.requiredCapabilities.filter(
+    (c) => c !== 'rival_strategy_ai',
+  );
+  probeBundle.scenario.raceControlSchedule = [];
+  probeBundle.scenario.incidentConfig = { enabled: false };
+
+  let state = initialize(probeBundle, 202604);
   const startTimeMs = state.simulationTimeMs;
   const horizonMs = startTimeMs + 240_000;
   const firstCleanLapByDriver = new Map();

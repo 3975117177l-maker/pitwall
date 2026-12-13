@@ -279,7 +279,7 @@ export function TrackMap({
       <div className="panel-header">
         <h2>赛道与维修区追踪</h2>
         <span className="mono muted-sm" data-testid="track-map-meta">
-          湿度 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}%
+          湿度 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}% · 橡胶 {Math.round(observation.track.rubberLevel * 100)}%
           {activeYellowSectors.length > 0 && ` · 黄旗 ${activeYellowSectors.join('/')}`}
         </span>
       </div>

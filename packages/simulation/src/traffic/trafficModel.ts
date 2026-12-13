@@ -160,7 +160,7 @@ export function resolveTrackTrafficAndMovement(
     }
   }
 
-  // 3. Same-lap dirty air, blocking & logistic overtaking
+  // 3. Same-lap dirty air, blocking, S02 team orders (HOLD/SWAP) & logistic overtaking
   const resolvedTotals = new Map<string, number>();
 
   for (let i = 0; i < sorted.length; i += 1) {
@@ -174,6 +174,20 @@ export function resolveTrackTrafficAndMovement(
     }
 
     if (i === 0) {
+      // S02 SWAP yield check when leading car yields for trailing teammate behind within safe gap
+      const second = sorted[1];
+      if (
+        second &&
+        second.car.teamId === curr.car.teamId &&
+        curr.car.completedLaps === second.car.completedLaps &&
+        (curr.car.teamOrder === 'swap' || second.car.teamOrder === 'swap') &&
+        isOvertakingAllowed(state, curr.car)
+      ) {
+        const pairGap = curr.car.totalDistanceM - second.car.totalDistanceM;
+        if (pairGap > 0 && pairGap <= 110) {
+          deltaDist *= 0.9;
+        }
+      }
       resolvedTotals.set(curr.car.driverId, curr.car.totalDistanceM + deltaDist);
       resolvedDeltas.set(curr.car.driverId, deltaDist);
       continue;
@@ -190,7 +204,29 @@ export function resolveTrackTrafficAndMovement(
       continue;
     }
 
-    if (gapM < DIRTY_AIR_RANGE_M) {
+    const isSameTeam = ahead.car.teamId === curr.car.teamId;
+    const isSwapOrderActive =
+      isSameTeam &&
+      curr.car.completedLaps === ahead.car.completedLaps &&
+      (curr.car.teamOrder === 'swap' || ahead.car.teamOrder === 'swap') &&
+      gapM <= 110;
+    const isHoldOrderActive =
+      isSameTeam && curr.car.teamOrder === 'hold' && ahead.car.teamOrder !== 'swap';
+
+    // If trailing a teammate in SWAP or about to yield to a trailing car in SWAP, adjust smoothly
+    const behind = sorted[i + 1];
+    if (
+      behind &&
+      behind.car.teamId === curr.car.teamId &&
+      behind.car.completedLaps === curr.car.completedLaps &&
+      (curr.car.teamOrder === 'swap' || behind.car.teamOrder === 'swap') &&
+      isOvertakingAllowed(state, curr.car) &&
+      curr.car.totalDistanceM - behind.car.totalDistanceM <= 110
+    ) {
+      deltaDist *= 0.9;
+    }
+
+    if (gapM < DIRTY_AIR_RANGE_M && !isSwapOrderActive) {
       const dirtyLossFactor = 0.012 * (1 - Math.max(0, gapM) / DIRTY_AIR_RANGE_M);
       deltaDist *= 1 - dirtyLossFactor;
       if (!curr.car.blueFlagActive) {
@@ -202,8 +238,46 @@ export function resolveTrackTrafficAndMovement(
     const aheadResolvedTotal = resolvedTotals.get(ahead.car.driverId)!;
     const proposedTotal = curr.car.totalDistanceM + deltaDist;
 
+    // S02 Team Order SWAP smooth physical pass when safe (no rival immediately forcing interference)
+    if (isSwapOrderActive && isOvertakingAllowed(state, curr.car) && proposedTotal > aheadResolvedTotal - BLOCK_GAP_M) {
+      const behindRivalGap =
+        behind && behind.car.teamId !== curr.car.teamId
+          ? ahead.car.totalDistanceM - behind.car.totalDistanceM
+          : 999;
+      if (behindRivalGap >= 22) {
+        const swapAdvance = curr.proposedDeltaDistM * 1.06;
+        const passTotal = Math.max(proposedTotal, aheadResolvedTotal + 5);
+        const finalDelta = Math.min(swapAdvance + BLOCK_GAP_M, Math.max(deltaDist, passTotal - curr.car.totalDistanceM));
+        curr.car.teamOrder = 'free';
+        ahead.car.teamOrder = 'free';
+        curr.car.overtakesCompleted += 1;
+        curr.car.trafficState = 'clean_air';
+        resolvedTotals.set(curr.car.driverId, curr.car.totalDistanceM + finalDelta);
+        resolvedDeltas.set(curr.car.driverId, finalDelta);
+
+        const behindCode = state.drivers[curr.car.driverId]?.code ?? curr.car.driverId;
+        const aheadCode = state.drivers[ahead.car.driverId]?.code ?? ahead.car.driverId;
+        emitEvent(state, events, {
+          simulationTimeMs: nextTimeMs,
+          priority: EVENT_PRIORITY.COMMAND,
+          type: 'TEAM_ORDER_SWAP_COMPLETED',
+          driverId: curr.car.driverId,
+          message: `车队指令执行完成：${aheadCode} 平滑让车，${behindCode} 接管位置`,
+          payload: { aheadDriverId: ahead.car.driverId, behindDriverId: curr.car.driverId },
+        });
+        emitDiagnostic(state, diagnostics, {
+          simulationTimeMs: nextTimeMs,
+          category: 'traffic',
+          driverId: curr.car.driverId,
+          reason: 'TEAM_ORDER_SWAP_COMPLETED',
+          summary: `队内让位完成：${behindCode} 超过 ${aheadCode}`,
+        });
+        continue;
+      }
+    }
+
     if (proposedTotal > aheadResolvedTotal - BLOCK_GAP_M) {
-      const canTryOvertake = isOvertakingAllowed(state, curr.car);
+      const canTryOvertake = isOvertakingAllowed(state, curr.car) && !isHoldOrderActive;
       if (!canTryOvertake) {
         const clampedTotal = Math.max(curr.car.totalDistanceM, aheadResolvedTotal - BLOCK_GAP_M);
         const finalDelta = clampedTotal - curr.car.totalDistanceM;

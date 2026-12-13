@@ -15,7 +15,8 @@
     "overtaking_traffic",
     "blue_flag_lapping",
     "rival_strategy_ai",
-    "pit_rejoin_prediction"
+    "pit_rejoin_prediction",
+    "team_orders"
   ],
   "maxRaceTimeMs": 7200000,
   "maxTotalElapsedMs": 10800000,

@@ -76,6 +76,75 @@ function compressPackForRestart(state: RaceState): void {
   }
 }
 
+export function transitionRacePhase(
+  state: RaceState,
+  targetPhase: RaceState['phase'],
+  nextTimeMs: number,
+  reason: string,
+  events: RaceEvent[],
+  diagnostics: DiagnosticLogEntry[],
+  triggerId = 'rc',
+): void {
+  const prevPhase = state.phase;
+  if (prevPhase === 'finished') return;
+
+  state.phase = targetPhase;
+  if (targetPhase === 'vsc') {
+    state.globalFlag = 'vsc';
+  } else if (targetPhase === 'safety_car') {
+    state.globalFlag = 'sc';
+  } else if (targetPhase === 'red_flag') {
+    state.globalFlag = 'red';
+  } else if (targetPhase === 'running') {
+    state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
+  }
+
+  updateObservedFlagSpans(state, prevPhase, state.phase);
+
+  if (targetPhase === 'running' && prevPhase !== 'running') {
+    if (prevPhase === 'red_flag') {
+      compressPackForRestart(state);
+    }
+    if (prevPhase === 'safety_car' || prevPhase === 'red_flag') {
+      state.evaluatedOvertakeIds = [];
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.RACE_CONTROL,
+        type: 'SC_RESTART',
+        message:
+          prevPhase === 'red_flag'
+            ? '红旗结束！安全车引领滚动重启，恢复绿旗竞争'
+            : '安全车回库，比赛恢复绿旗竞争',
+        payload: { previousPhase: prevPhase, scheduleId: triggerId },
+      });
+      emitDiagnostic(state, diagnostics, {
+        simulationTimeMs: nextTimeMs,
+        category: 'race_control',
+        reason: 'RESTART_GREEN',
+        summary: `由 ${prevPhase} 重启恢复绿旗`,
+      });
+    }
+  }
+
+  emitEvent(state, events, {
+    simulationTimeMs: nextTimeMs,
+    priority: EVENT_PRIORITY.RACE_CONTROL,
+    type: 'GLOBAL_PHASE_CHANGED',
+    message: `赛会指令：${reason}`,
+    payload: {
+      phase: state.phase,
+      globalFlag: state.globalFlag,
+      scheduleId: triggerId,
+    },
+  });
+  emitDiagnostic(state, diagnostics, {
+    simulationTimeMs: nextTimeMs,
+    category: 'race_control',
+    reason: `PHASE_${state.phase.toUpperCase()}`,
+    summary: `全局阶段 -> ${state.phase} (${reason})`,
+  });
+}
+
 export function applyScheduledRaceControl(
   state: RaceState,
   nextTimeMs: number,
@@ -115,64 +184,21 @@ export function applyScheduledRaceControl(
       continue;
     }
 
-    const prevPhase = state.phase;
-    if (rcEvt.kind === 'GLOBAL_VSC_ON') {
-      state.phase = 'vsc';
-      state.globalFlag = 'vsc';
-      updateObservedFlagSpans(state, prevPhase, state.phase);
-    } else if (rcEvt.kind === 'GLOBAL_SC_ON') {
-      state.phase = 'safety_car';
-      state.globalFlag = 'sc';
-      updateObservedFlagSpans(state, prevPhase, state.phase);
-    } else if (rcEvt.kind === 'GLOBAL_RED_ON') {
-      state.phase = 'red_flag';
-      state.globalFlag = 'red';
-      updateObservedFlagSpans(state, prevPhase, state.phase);
-    } else if (rcEvt.kind === 'GLOBAL_GREEN_RESUME') {
-      state.phase = 'running';
-      state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
-      updateObservedFlagSpans(state, prevPhase, state.phase);
-      if (prevPhase === 'red_flag') {
-        compressPackForRestart(state);
-      }
-      if (prevPhase === 'safety_car' || prevPhase === 'red_flag') {
-        state.evaluatedOvertakeIds = [];
-        emitEvent(state, events, {
-          simulationTimeMs: nextTimeMs,
-          priority: EVENT_PRIORITY.RACE_CONTROL,
-          type: 'SC_RESTART',
-          message:
-            prevPhase === 'red_flag'
-              ? '红旗结束！安全车引领滚动重启，恢复绿旗竞争'
-              : '安全车回库，比赛恢复绿旗竞争',
-          payload: { previousPhase: prevPhase, scheduleId: rcEvt.id },
-        });
-        emitDiagnostic(state, diagnostics, {
-          simulationTimeMs: nextTimeMs,
-          category: 'race_control',
-          reason: 'RESTART_GREEN',
-          summary: `由 ${prevPhase} 重启恢复绿旗`,
-        });
-      }
-    }
-
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.RACE_CONTROL,
-      type: 'GLOBAL_PHASE_CHANGED',
-      message: `赛会指令：${rcEvt.reason}`,
-      payload: {
-        phase: state.phase,
-        globalFlag: state.globalFlag,
-        scheduleId: rcEvt.id,
-      },
-    });
-    emitDiagnostic(state, diagnostics, {
-      simulationTimeMs: nextTimeMs,
-      category: 'race_control',
-      reason: rcEvt.kind,
-      summary: `全局阶段 -> ${state.phase} (${rcEvt.reason})`,
-    });
+    const nextPhaseMap = {
+      GLOBAL_VSC_ON: 'vsc',
+      GLOBAL_SC_ON: 'safety_car',
+      GLOBAL_RED_ON: 'red_flag',
+      GLOBAL_GREEN_RESUME: 'running',
+    } as const;
+    transitionRacePhase(
+      state,
+      nextPhaseMap[rcEvt.kind],
+      nextTimeMs,
+      rcEvt.reason,
+      events,
+      diagnostics,
+      rcEvt.id,
+    );
   }
 }
 

@@ -24,12 +24,23 @@ export function computeFreeSpeedMps(args: {
   season: SeasonSchema;
   sectorWetness: number;
   gripLevel: number;
+  trackTempC?: number;
   rngState: RandomStreamState;
 }): { speedMps: number; nextRngState: RandomStreamState } {
-  const { car, driver, team, circuit, season, sectorWetness, gripLevel, rngState } = args;
+  const { car, driver, team, circuit, season, sectorWetness, gripLevel, trackTempC = 28, rngState } = args;
 
-  const tyreDeltaMs = computeTyreDeltaMs(car, season, sectorWetness);
+  const tyreDeltaMs = computeTyreDeltaMs(car, season, sectorWetness, trackTempC);
   const paceDeltaMs = PACE_MODE_DELTA_MS[car.paceMode];
+
+  // D01 per-sector chassis/powerunit/traction affinity
+  const sectorTrait = circuit.sectorTraits?.[car.sectorIndex - 1];
+  const carProf = team.carProfile;
+  const sectorAffinityDeltaMs =
+    sectorTrait && carProf
+      ? sectorTrait.power * carProf.powerDeltaMs +
+        sectorTrait.aero * carProf.aeroDeltaMs +
+        sectorTrait.traction * carProf.tractionDeltaMs
+      : 0;
 
   // Wetness track penalty separate from tyre mismatch (no double counting of tyre effect)
   const trackWetSlowdownMs = sectorWetness * 4200 * (1 - (driver.wetSkill - 0.75) * 0.45);
@@ -47,6 +58,7 @@ export function computeFreeSpeedMps(args: {
     circuit.baseLapTimeMs * 0.85,
     circuit.baseLapTimeMs +
       team.carPaceDeltaMs +
+      sectorAffinityDeltaMs +
       driver.basePaceDeltaMs +
       tyreDeltaMs +
       paceDeltaMs +

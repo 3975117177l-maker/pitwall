@@ -58,7 +58,9 @@ describe('Sprint 3 — Rival AI, Mini-Sectors, Warmup & 20-Car 2022 Monaco Regre
   });
 
   it('completes 20-car 2022 Monaco scenario cleanly with unique ranks and step === advanceUntil', () => {
-    const s0 = initialize(monacoBundle, 5555);
+    const monacoSprint3 = structuredClone(monacoBundle);
+    monacoSprint3.scenario.initialTotalElapsedMs = 10_200_000;
+    const s0 = initialize(monacoSprint3, 5555);
     const t0 = s0.simulationTimeMs;
     const cmds = [
       {
@@ -177,7 +179,9 @@ describe('Sprint 3 — Rival AI, Mini-Sectors, Warmup & 20-Car 2022 Monaco Regre
   });
 
   it('passes regression across all 3 scenarios (wet synthetic, dry synthetic, 2022 Monaco) on same engine', () => {
-    for (const bundle of [wetBundle, dryBundle, monacoBundle]) {
+    const monacoSprint3 = structuredClone(monacoBundle);
+    monacoSprint3.scenario.initialTotalElapsedMs = 10_200_000;
+    for (const bundle of [wetBundle, dryBundle, monacoSprint3]) {
       const s0 = initialize(bundle, 8888);
       const res = advanceUntil(s0, s0.simulationTimeMs + 950_000);
       expect(res.state.phase).toBe('finished');

@@ -59,6 +59,15 @@ class MitGeometryImportTests(unittest.TestCase):
             self.assertGreaterEqual(p["y"], 23.9)
             self.assertLessEqual(p["y"], 336.1)
 
+        hungary_pit = build_offset_pit_lane(
+            pts,
+            circuit_length_m=4381.0,
+            entry_m=4040.0,
+            exit_m=380.0,
+            offset_px=15.0,
+        )
+        self.assertEqual(len(hungary_pit), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -183,12 +183,55 @@ def apply_monaco_mit_geometry(repo_root: Path, geojson_payload: dict) -> dict:
     return circuit
 
 
+def apply_hungary_mit_geometry(repo_root: Path, geojson_payload: dict) -> dict:
+    coords = geojson_payload["features"][0]["geometry"]["coordinates"]
+    # Index 0 sits cleanly on Hungaroring main straight heading toward T1; +20 deg aligns main straight horizontally
+    track_points = project_geojson_ring(
+        coords,
+        sf_index=0,
+        num_samples=54,
+        rotation_deg=20.0,
+        box_min_x=24.0,
+        box_max_x=576.0,
+        box_min_y=24.0,
+        box_max_y=336.0,
+    )
+    circuit_path = repo_root / "content" / "scenarios" / "hist-2022-hungary-01" / "circuit.json"
+    circuit = json.loads(circuit_path.read_text(encoding="utf-8"))
+    pit_points = build_offset_pit_lane(
+        track_points,
+        circuit_length_m=float(circuit["lengthM"]),
+        entry_m=float(circuit["pitLane"]["entryM"]),
+        exit_m=float(circuit["pitLane"]["exitM"]),
+        offset_px=15.0,
+    )
+    circuit["trackPoints"] = track_points
+    circuit["pitPoints"] = pit_points
+    circuit["name"] = "亨格罗宁赛道"
+    circuit_path.write_text(json.dumps(circuit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return circuit
+
+
 if __name__ == "__main__":
     import urllib.request
 
-    url = "https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/mc-1929.geojson"
-    req = urllib.request.Request(url, headers={"User-Agent": "PitwallResearch/0.4"})
-    geo = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
     root = Path(__file__).resolve().parents[3]
-    updated = apply_monaco_mit_geometry(root, geo)
-    print(f"Updated Monaco circuit geometry: {len(updated['trackPoints'])} trackPoints, {len(updated['pitPoints'])} pitPoints")
+    sources = [
+        (
+            "https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/mc-1929.geojson",
+            apply_monaco_mit_geometry,
+            "Monaco",
+        ),
+        (
+            "https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/hu-1986.geojson",
+            apply_hungary_mit_geometry,
+            "Hungaroring",
+        ),
+    ]
+    for url, fn, label in sources:
+        req = urllib.request.Request(url, headers={"User-Agent": "PitwallResearch/0.5"})
+        geo = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
+        updated = fn(root, geo)
+        print(
+            f"Updated {label} circuit geometry: {len(updated['trackPoints'])} trackPoints, {len(updated['pitPoints'])} pitPoints"
+        )

@@ -5,16 +5,16 @@
   "year": 2026,
   "provenance": "synthetic",
   "teams": [
-    { "id": "team-apx", "name": "Apex Racing（玩家车队）", "shortName": "APX", "color": "#E53935", "carPaceDeltaMs": -250 },
-    { "id": "team-vol", "name": "Volt Motorsport", "shortName": "VOL", "color": "#4E92DF", "carPaceDeltaMs": -230 },
-    { "id": "team-sol", "name": "Solis GP", "shortName": "SOL", "color": "#E8BC42", "carPaceDeltaMs": -60 },
-    { "id": "team-nrd", "name": "Nordik Racing", "shortName": "NRD", "color": "#3DBB78", "carPaceDeltaMs": 30 },
-    { "id": "team-msc", "name": "Mistral Corsa", "shortName": "MSC", "color": "#27F4D2", "carPaceDeltaMs": 120 },
-    { "id": "team-ttn", "name": "Titan Arrow", "shortName": "TTN", "color": "#FF8000", "carPaceDeltaMs": 160 },
-    { "id": "team-brl", "name": "Borealis Sport", "shortName": "BRL", "color": "#2293D1", "carPaceDeltaMs": 220 },
-    { "id": "team-cbl", "name": "Cobalt Works", "shortName": "CBL", "color": "#5E8FAA", "carPaceDeltaMs": 270 },
-    { "id": "team-mrd", "name": "Meridian F1", "shortName": "MRD", "color": "#B12039", "carPaceDeltaMs": 310 },
-    { "id": "team-vlc", "name": "Veloce Union", "shortName": "VLC", "color": "#B6BABD", "carPaceDeltaMs": 390 }
+    { "id": "team-apx", "name": "Apex Racing（玩家车队）", "shortName": "APX", "color": "#E53935", "carPaceDeltaMs": -250, "carProfile": { "powerDeltaMs": -90, "aeroDeltaMs": -150, "tractionDeltaMs": -140 }, "strategyRisk": "balanced" },
+    { "id": "team-vol", "name": "Volt Motorsport", "shortName": "VOL", "color": "#4E92DF", "carPaceDeltaMs": -230, "carProfile": { "powerDeltaMs": -180, "aeroDeltaMs": -100, "tractionDeltaMs": -100 }, "strategyRisk": "aggressive" },
+    { "id": "team-sol", "name": "Solis GP", "shortName": "SOL", "color": "#E8BC42", "carPaceDeltaMs": -60, "carProfile": { "powerDeltaMs": -60, "aeroDeltaMs": -85, "tractionDeltaMs": -70 }, "strategyRisk": "conservative" },
+    { "id": "team-nrd", "name": "Nordik Racing", "shortName": "NRD", "color": "#3DBB78", "carPaceDeltaMs": 30, "carProfile": { "powerDeltaMs": 15, "aeroDeltaMs": 20, "tractionDeltaMs": 30 }, "strategyRisk": "balanced" },
+    { "id": "team-msc", "name": "Mistral Corsa", "shortName": "MSC", "color": "#27F4D2", "carPaceDeltaMs": 120, "carProfile": { "powerDeltaMs": -20, "aeroDeltaMs": 80, "tractionDeltaMs": 70 }, "strategyRisk": "aggressive" },
+    { "id": "team-ttn", "name": "Titan Arrow", "shortName": "TTN", "color": "#FF8000", "carPaceDeltaMs": 160, "carProfile": { "powerDeltaMs": 95, "aeroDeltaMs": 110, "tractionDeltaMs": 80 }, "strategyRisk": "balanced" },
+    { "id": "team-brl", "name": "Borealis Sport", "shortName": "BRL", "color": "#2293D1", "carPaceDeltaMs": 220, "carProfile": { "powerDeltaMs": 85, "aeroDeltaMs": 100, "tractionDeltaMs": 65 }, "strategyRisk": "conservative" },
+    { "id": "team-cbl", "name": "Cobalt Works", "shortName": "CBL", "color": "#5E8FAA", "carPaceDeltaMs": 270, "carProfile": { "powerDeltaMs": 110, "aeroDeltaMs": 125, "tractionDeltaMs": 105 }, "strategyRisk": "balanced" },
+    { "id": "team-mrd", "name": "Meridian F1", "shortName": "MRD", "color": "#B12039", "carPaceDeltaMs": 310, "carProfile": { "powerDeltaMs": -25, "aeroDeltaMs": 220, "tractionDeltaMs": 180 }, "strategyRisk": "conservative" },
+    { "id": "team-vlc", "name": "Veloce Union", "shortName": "VLC", "color": "#B6BABD", "carPaceDeltaMs": 390, "carProfile": { "powerDeltaMs": 135, "aeroDeltaMs": 170, "tractionDeltaMs": 130 }, "strategyRisk": "aggressive" }
   ],
   "compounds": {
     "S": {

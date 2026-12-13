@@ -24,6 +24,7 @@ import { computeFreeSpeedMps } from '../pace/paceModel.js';
 import { advanceTyreState, computeTyreCliffRisk } from '../tyres/tyreModel.js';
 import { advanceCarInPit } from '../pit/pitModel.js';
 import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
+import { evaluateAndAdvanceIncidents } from '../race-control/incidentModel.js';
 import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
 import { resolveTrackTrafficAndMovement, type TrackCarProposal } from '../traffic/trafficModel.js';
 import { evaluateRivalCommands } from '../rivals/rivalAi.js';
@@ -145,7 +146,9 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       tyreInventory: spec.tyreInventory.map((s) => ({ ...s })),
       usedDryCompounds,
       paceMode: 'normal',
+      teamOrder: 'free',
       status: 'running',
+      retirementReason: null,
       finishTimeMs: null,
       pitStops: spec.pitStops,
       totalPitLossMs: 0,
@@ -177,6 +180,10 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     initialPositions[c.driverId] = idx + 1;
     initialCompounds[c.driverId] = c.tyre.compound;
   });
+
+  const initialRubberLevel =
+    scenario.initialRubberLevel ??
+    (scenario.initialWeather.sectorWetness[0] > 0.2 ? 0.08 : 0.35);
 
   return {
     schemaVersion: scenario.schemaVersion,
@@ -216,7 +223,20 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     },
     track: {
       sectorWetness: [...scenario.initialWeather.sectorWetness] as [number, number, number],
-      gripLevel: circuit.baseGrip,
+      gripLevel: Math.max(
+        0.52,
+        Math.min(
+          1,
+          circuit.baseGrip +
+            initialRubberLevel * 0.07 -
+            ((scenario.initialWeather.sectorWetness[0] +
+              scenario.initialWeather.sectorWetness[1] +
+              scenario.initialWeather.sectorWetness[2]) /
+              3) *
+              0.22,
+        ),
+      ),
+      rubberLevel: initialRubberLevel,
     },
     circuit,
     season,
@@ -226,6 +246,9 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     weatherSchedule: [...scenario.weatherSchedule].sort((a, b) => a.atMs - b.atMs),
     raceControlSchedule: [...(scenario.raceControlSchedule ?? [])].sort((a, b) => a.atMs - b.atMs),
     appliedRaceControlEventIds: [],
+    incidentConfig: scenario.incidentConfig ? { ...scenario.incidentConfig } : undefined,
+    activeIncident: null,
+    evaluatedIncidentLaps: [],
     rivalPendingCommands: [],
     cars,
     pitResources: { boxes: teamBoxes },
@@ -286,6 +309,7 @@ function applyCommand(
           updatedAtMs: nextTimeMs,
           compound: command.type === 'BOX' ? command.compound : undefined,
           paceMode: command.type === 'SET_PACE' ? command.paceMode : undefined,
+          teamOrder: command.type === 'SET_TEAM_ORDER' ? command.teamOrder : undefined,
           reason: validation.reason,
         };
       }
@@ -509,6 +533,48 @@ function applyCommand(
       reason: 'PACE_UPDATED',
       summary: `${command.driverId} 节奏设为 ${command.paceMode}`,
     });
+    return;
+  }
+
+  if (command.type === 'SET_TEAM_ORDER') {
+    car.teamOrder = command.teamOrder;
+    const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+    const orderLabel =
+      command.teamOrder === 'hold'
+        ? '保持位置 (HOLD)'
+        : command.teamOrder === 'swap'
+          ? '条件换位 (SWAP)'
+          : '自由竞争 (FREE)';
+
+    state.commandRecords[command.id] = {
+      commandId: command.id,
+      driverId: command.driverId,
+      type: 'SET_TEAM_ORDER',
+      status: 'completed',
+      issuedAtMs: command.issuedAtMs,
+      updatedAtMs: nextTimeMs,
+      teamOrder: command.teamOrder,
+      reason: `队内指令设为 ${orderLabel}`,
+    };
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'TEAM_ORDER_UPDATED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${driverCode} 收到队内指令：${orderLabel}`,
+        payload: { teamOrder: command.teamOrder },
+      });
+    }
+    emitDiagnostic(state, diagnostics, {
+      simulationTimeMs: nextTimeMs,
+      category: 'command',
+      commandId: command.id,
+      driverId: command.driverId,
+      reason: 'TEAM_ORDER_UPDATED',
+      summary: `${driverCode} 队内指令设为 ${command.teamOrder}`,
+    });
   }
 }
 
@@ -564,7 +630,26 @@ function updateEnvironment(
 
   const avgWetness =
     (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
-  state.track.gripLevel = Math.max(0.55, Math.min(1, state.circuit.baseGrip - avgWetness * 0.22));
+
+  // W02 Track Evolution: dry running lays down saturating rubber (+grip), heavy rain washes rubber away
+  const activeCarsOnTrack =
+    state.phase === 'red_flag'
+      ? 0
+      : state.cars.filter((c) => c.status === 'running' && c.path === 'track').length;
+  if (state.weather.rainIntensity > 0.25 || avgWetness > 0.35) {
+    const washRatePerMin = 0.08 + state.weather.rainIntensity * 0.28;
+    state.track.rubberLevel = Math.max(0.02, state.track.rubberLevel - washRatePerMin * dtMin);
+  } else if (activeCarsOnTrack > 0) {
+    const buildupRatePerMin = (activeCarsOnTrack / 20) * 0.032 * (state.phase === 'running' ? 1 : 0.45);
+    const nextRubber =
+      state.track.rubberLevel + (1 - state.track.rubberLevel) * buildupRatePerMin * dtMin;
+    state.track.rubberLevel = Math.max(0, Math.min(1, nextRubber));
+  }
+
+  state.track.gripLevel = Math.max(
+    0.52,
+    Math.min(1, state.circuit.baseGrip + state.track.rubberLevel * 0.07 - avgWetness * 0.22),
+  );
 }
 
 function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
@@ -650,6 +735,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         season: state.season,
         sectorWetness,
         gripLevel: state.track.gripLevel,
+        trackTempC: state.weather.trackTempC,
         rngState: state.rngState,
       });
       state.rngState = nextRngState;
@@ -942,6 +1028,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
     }
   }
 
+  evaluateAndAdvanceIncidents(state, nextTimeMs, events, diagnostics);
   updateRaceControl(state, nextTimeMs, events, diagnostics);
 
   return { state, events: sortStepEvents(events), diagnostics };

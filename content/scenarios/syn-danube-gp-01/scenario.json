@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-danube-gp-01",
+  "version": "1.0.0",
+  "synthetic": true,
+  "title": "多瑙河谷大奖赛 · 冷赛道硬胎陷阱与双车协同（68 圈）",
+  "subtitle": "原创公开干地多停策略挑战（虚构车队/车手/赛道）· 25.0°C 低温硬胎挣扎与 S→M 多停冲刺",
+  "briefing": "阴云笼罩多瑙河谷，赛道地表温度仅有 25.0°C。你执掌 Apex Racing 双车从第 36 圈接管：#12 Vance 领跑、#27 Sato 稳居前三，但身后 Volt 赛车全速追近且尾盘随时可能出现零星飘雨与事故。这里强迫使用两套以上干地配方（mandatoryDryCompounds: 2），冷赛道硬胎 H 升温极其缓慢，请借助多停方案与双车指令把握 Undercut 与最后冲刺窗口。",
+  "tags": ["原创多停挑战", "冷赛道H胎陷阱", "双车协同指令", "68圈干地", "强制两套配方"],
+  "difficultyLabel": "Sprint 5 原创多停对抗",
+  "refs": {
+    "circuit": { "id": "circuit-danube-valley", "version": "1.0.0" },
+    "season": { "id": "season-danube-2026", "version": "1.0.0" },
+    "drivers": { "id": "drivers-danube-2026", "version": "1.0.0" },
+    "ruleset": { "id": "ruleset-danube-2026", "version": "1.0.0" }
+  },
+  "scheduledLaps": 68,
+  "takeoverLap": 36,
+  "takeoverTimeMs": 2880000,
+  "initialTotalElapsedMs": 2880000,
+  "initialRubberLevel": 0.40,
+  "incidentConfig": {
+    "enabled": true,
+    "minLapBeforeSevere": 44,
+    "baseRatePerLap": 0.04,
+    "severeRedFlagProb": 0.18
+  },
+  "playerTeamId": "team-apx",
+  "playerDriverIds": ["drv-van", "drv-sat"],
+  "initialWeather": {
+    "rainIntensity": 0.0,
+    "airTempC": 20.0,
+    "trackTempC": 25.0,
+    "sectorWetness": [0.0, 0.0, 0.0]
+  },
+  "weatherSchedule": [
+    {
+      "atMs": 4560000,
+      "rainIntensity": 0.05,
+      "airTempC": 19.0,
+      "trackTempC": 23.8,
+      "summary": "河谷上游飘过微量云雨，赛温进一步下探至 23.8°C"
+    },
+    {
+      "atMs": 5020000,
+      "rainIntensity": 0.0,
+      "airTempC": 19.5,
+      "trackTempC": 24.4,
+      "summary": "短暂云雨消散，维持低温干地冲刺至方格旗"
+    }
+  ],
+  "raceControlSchedule": [],
+  "initialCars": [
+    { "driverId": "drv-van", "completedLaps": 35, "lapDistanceM": 3180, "currentLapTimeMs": 58400, "lastLapMs": 80800, "sectorTimesMs": [27400, 28900, 24500], "currentTyre": { "setId": "van-m2", "compound": "M", "ageLaps": 15, "wear": 0.39 }, "tyreInventory": [{ "setId": "van-m3", "compound": "M", "usedLaps": 1, "wear": 0.03, "available": true }, { "setId": "van-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "van-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-sil", "completedLaps": 35, "lapDistanceM": 2840, "currentLapTimeMs": 52400, "lastLapMs": 80900, "sectorTimesMs": [27400, 29000, 24500], "currentTyre": { "setId": "sil-m2", "compound": "M", "ageLaps": 19, "wear": 0.47 }, "tyreInventory": [{ "setId": "sil-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sil-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-sat", "completedLaps": 35, "lapDistanceM": 2690, "currentLapTimeMs": 49800, "lastLapMs": 81300, "sectorTimesMs": [27600, 29100, 24600], "currentTyre": { "setId": "sat-m2", "compound": "M", "ageLaps": 18, "wear": 0.44 }, "tyreInventory": [{ "setId": "sat-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-s2", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-m3", "compound": "M", "usedLaps": 2, "wear": 0.06, "available": true }, { "setId": "sat-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-bec", "completedLaps": 35, "lapDistanceM": 2540, "currentLapTimeMs": 47100, "lastLapMs": 81100, "sectorTimesMs": [27500, 29000, 24600], "currentTyre": { "setId": "bec-m2", "compound": "M", "ageLaps": 17, "wear": 0.42 }, "tyreInventory": [{ "setId": "bec-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "bec-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-lnd", "completedLaps": 35, "lapDistanceM": 2180, "currentLapTimeMs": 40500, "lastLapMs": 81600, "sectorTimesMs": [27700, 29200, 24700], "currentTyre": { "setId": "lnd-m2", "compound": "M", "ageLaps": 16, "wear": 0.38 }, "tyreInventory": [{ "setId": "lnd-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lnd-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-mor", "completedLaps": 35, "lapDistanceM": 1920, "currentLapTimeMs": 35800, "lastLapMs": 81900, "sectorTimesMs": [27800, 29300, 24800], "currentTyre": { "setId": "mor-h1", "compound": "H", "ageLaps": 13, "wear": 0.21 }, "tyreInventory": [{ "setId": "mor-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-alv", "completedLaps": 35, "lapDistanceM": 1640, "currentLapTimeMs": 30700, "lastLapMs": 82100, "sectorTimesMs": [27900, 29400, 24800], "currentTyre": { "setId": "alv-m2", "compound": "M", "ageLaps": 20, "wear": 0.48 }, "tyreInventory": [{ "setId": "alv-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "alv-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-cos", "completedLaps": 35, "lapDistanceM": 1440, "currentLapTimeMs": 27000, "lastLapMs": 82400, "sectorTimesMs": [28000, 29500, 24900], "currentTyre": { "setId": "cos-m2", "compound": "M", "ageLaps": 18, "wear": 0.43 }, "tyreInventory": [{ "setId": "cos-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-dub", "completedLaps": 35, "lapDistanceM": 1270, "currentLapTimeMs": 23900, "lastLapMs": 82700, "sectorTimesMs": [28100, 29600, 25000], "currentTyre": { "setId": "dub-h1", "compound": "H", "ageLaps": 14, "wear": 0.22 }, "tyreInventory": [{ "setId": "dub-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-pat", "completedLaps": 35, "lapDistanceM": 1120, "currentLapTimeMs": 21200, "lastLapMs": 82900, "sectorTimesMs": [28200, 29700, 25000], "currentTyre": { "setId": "pat-h1", "compound": "H", "ageLaps": 15, "wear": 0.24 }, "tyreInventory": [{ "setId": "pat-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-kow", "completedLaps": 35, "lapDistanceM": 960, "currentLapTimeMs": 18200, "lastLapMs": 83100, "sectorTimesMs": [28300, 29700, 25100], "currentTyre": { "setId": "kow-m2", "compound": "M", "ageLaps": 19, "wear": 0.44 }, "tyreInventory": [{ "setId": "kow-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-ros", "completedLaps": 35, "lapDistanceM": 830, "currentLapTimeMs": 15800, "lastLapMs": 83300, "sectorTimesMs": [28400, 29800, 25100], "currentTyre": { "setId": "ros-m2", "compound": "M", "ageLaps": 18, "wear": 0.41 }, "tyreInventory": [{ "setId": "ros-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-brg", "completedLaps": 35, "lapDistanceM": 700, "currentLapTimeMs": 13400, "lastLapMs": 83600, "sectorTimesMs": [28500, 29900, 25200], "currentTyre": { "setId": "brg-m2", "compound": "M", "ageLaps": 17, "wear": 0.40 }, "tyreInventory": [{ "setId": "brg-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-nav", "completedLaps": 35, "lapDistanceM": 590, "currentLapTimeMs": 11300, "lastLapMs": 83800, "sectorTimesMs": [28600, 30000, 25200], "currentTyre": { "setId": "nav-m2", "compound": "M", "ageLaps": 19, "wear": 0.45 }, "tyreInventory": [{ "setId": "nav-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-tan", "completedLaps": 35, "lapDistanceM": 480, "currentLapTimeMs": 9200, "lastLapMs": 84100, "sectorTimesMs": [28700, 30100, 25300], "currentTyre": { "setId": "tan-h1", "compound": "H", "ageLaps": 16, "wear": 0.26 }, "tyreInventory": [{ "setId": "tan-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-lhm", "completedLaps": 35, "lapDistanceM": 380, "currentLapTimeMs": 7300, "lastLapMs": 84200, "sectorTimesMs": [28700, 30100, 25400], "currentTyre": { "setId": "lhm-m2", "compound": "M", "ageLaps": 21, "wear": 0.49 }, "tyreInventory": [{ "setId": "lhm-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-oka", "completedLaps": 35, "lapDistanceM": 280, "currentLapTimeMs": 5400, "lastLapMs": 84500, "sectorTimesMs": [28800, 30200, 25500], "currentTyre": { "setId": "oka-m2", "compound": "M", "ageLaps": 18, "wear": 0.43 }, "tyreInventory": [{ "setId": "oka-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-iva", "completedLaps": 35, "lapDistanceM": 190, "currentLapTimeMs": 3700, "lastLapMs": 84700, "sectorTimesMs": [28900, 30300, 25500], "currentTyre": { "setId": "iva-h1", "compound": "H", "ageLaps": 18, "wear": 0.29 }, "tyreInventory": [{ "setId": "iva-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-chn", "completedLaps": 35, "lapDistanceM": 100, "currentLapTimeMs": 2000, "lastLapMs": 84900, "sectorTimesMs": [29000, 30400, 25500], "currentTyre": { "setId": "chn-m2", "compound": "M", "ageLaps": 22, "wear": 0.51 }, "tyreInventory": [{ "setId": "chn-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-now", "completedLaps": 35, "lapDistanceM": 30, "currentLapTimeMs": 600, "lastLapMs": 85200, "sectorTimesMs": [29100, 30500, 25600], "currentTyre": { "setId": "now-s1", "compound": "S", "ageLaps": 12, "wear": 0.34 }, "tyreInventory": [{ "setId": "now-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 }
+  ],
+  "objectives": [
+    {
+      "id": "obj-win",
+      "label": "夺取多瑙河谷站分站冠军",
+      "targetPosition": 1,
+      "description": "利用多停与车队指令配合，避开冷赛道硬胎 H 挣扎保住 P1 夺冠"
+    },
+    {
+      "id": "obj-double-podium",
+      "label": "双车同登领奖台",
+      "targetPosition": 3,
+      "description": "两名 Apex 车手均在前 3 名完赛并完成两套配方规则要求"
+    }
+  ],
+  "provenance": {
+    "dataClass": "synthetic",
+    "sourceNote": "原创多瑙河谷公开关卡（synthetic-internal）：使用独立虚构车手、车队与闭合赛道几何验证低温硬胎、双车指令与多停规划。",
+    "licenseStatus": "synthetic-internal"
+  },
+  "calibration": {
+    "version": "danube-syn-1.0",
+    "note": "原创公开合成多停关卡：用于验证低温硬胎升温惩罚、双车车队指令与多停策略规划。"
+  }
+}

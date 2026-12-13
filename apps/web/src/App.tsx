@@ -2,6 +2,7 @@ import type {
   DualCarStrategyPrediction,
   GameDifficulty,
   PaceMode,
+  TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
@@ -284,6 +285,22 @@ export function App() {
     setSnapshot(controllerRef.current!.setPace(driverId, paceMode));
   };
 
+  const handleSetTeamOrder = (driverId: string, teamOrder: TeamOrderMode) => {
+    setSnapshot(controllerRef.current!.setTeamOrder(driverId, teamOrder));
+  };
+
+  const handleToggleAutoPause = () => {
+    setSnapshot(
+      controllerRef.current!.setAutoPauseOnCritical(!snapshot.autoPauseOnCritical),
+    );
+  };
+
+  const handleToggleDifficulty = () => {
+    const nextDiff: GameDifficulty = snapshot.difficulty === 'casual' ? 'pro' : 'casual';
+    setDifficulty(nextDiff);
+    setSnapshot(controllerRef.current!.setDifficulty(nextDiff));
+  };
+
   if (screen === 'briefing') {
     return (
       <BriefingScreen
@@ -333,6 +350,8 @@ export function App() {
     compB,
   );
   const tyreAnalysis = selectedDriverId === carBId ? tyreAnalysisB : tyreAnalysisA;
+  const multiStopPlanA = controllerRef.current!.getMultiStopPlans(snapshot.observation, carAId);
+  const multiStopPlanB = controllerRef.current!.getMultiStopPlans(snapshot.observation, carBId);
 
   return (
     <div className="pitwall-shell">
@@ -341,9 +360,13 @@ export function App() {
         playerDriverIds={bundle.scenario.playerDriverIds}
         paused={snapshot.paused}
         speed={snapshot.speed}
+        difficulty={snapshot.difficulty}
+        autoPauseOnCritical={snapshot.autoPauseOnCritical}
         alertBanner={snapshot.alertBanner}
         onTogglePause={handleTogglePause}
         onSetSpeed={handleSetSpeed}
+        onToggleAutoPause={handleToggleAutoPause}
+        onToggleDifficulty={handleToggleDifficulty}
         onBackToBriefing={handleBackToBriefing}
       />
 
@@ -426,6 +449,7 @@ export function App() {
             crossover={crossover}
             tyreAnalysis={tyreAnalysis}
             tyreAnalyses={{ [carAId]: tyreAnalysisA, [carBId]: tyreAnalysisB }}
+            multiStopPlans={{ [carAId]: multiStopPlanA, [carBId]: multiStopPlanB }}
             onSelectDriver={setSelectedDriverId}
           />
         </div>
@@ -444,6 +468,7 @@ export function App() {
         onBox={handleBox}
         onCancelPit={handleCancelPit}
         onSetPace={handleSetPace}
+        onSetTeamOrder={handleSetTeamOrder}
       />
     </div>
   );

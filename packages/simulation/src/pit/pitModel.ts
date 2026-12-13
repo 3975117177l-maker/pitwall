@@ -9,7 +9,36 @@ import {
   recordObservedLapCompletion,
   recordObservedStintTransition,
 } from '../core/liveTelemetry.js';
+import { nextStreamFloat } from '../core/rng.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
+
+export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
+  serviceMs: number;
+  isSlowStop: boolean;
+  issueType: 'normal' | 'slow' | 'wheel_gun';
+} {
+  const baseMs = state.circuit.pitLane.baseServiceMs;
+  const key = `pit:${car.driverId}:stop${car.pitStops + 1}`;
+  const { value: r1, nextState: s1 } = nextStreamFloat(state.rngState, `${key}:roll`);
+  const { value: r2, nextState: s2 } = nextStreamFloat(s1, `${key}:mag`);
+  state.rngState = s2;
+
+  // P01 stochastic pit execution: ~0.8% severe wheel-gun issue (+8..13s), ~5.2% slow stop (+2..5.2s), else +/-220ms jitter
+  if (r1 < 0.008) {
+    const extraMs = Math.round(8000 + r2 * 5000);
+    return { serviceMs: baseMs + extraMs, isSlowStop: true, issueType: 'wheel_gun' };
+  }
+  if (r1 < 0.06) {
+    const extraMs = Math.round(2000 + r2 * 3200);
+    return { serviceMs: baseMs + extraMs, isSlowStop: true, issueType: 'slow' };
+  }
+  const jitterMs = Math.round((r2 - 0.5) * 440);
+  return {
+    serviceMs: Math.max(1800, baseMs + jitterMs),
+    isSlowStop: false,
+    issueType: 'normal',
+  };
+}
 
 export function getPitBypassSpanM(state: RaceState): number {
   const { lengthM, pitLane } = state.circuit;
@@ -53,9 +82,12 @@ export function advanceCarInPit(
       ) {
         teamBox.occupiedByDriverId = car.driverId;
         teamBox.queueDriverIds = teamBox.queueDriverIds.filter((id) => id !== car.driverId);
+        const sampledService = drawStochasticPitServiceMs(state, car);
         car.path = 'pit_box';
         car.pitProgressMs = 0;
-        car.pitTargetMs = serviceMs;
+        car.pitTargetMs = sampledService.serviceMs;
+        car.pitBoxServiceMs = sampledService.serviceMs;
+        car.pitBoxIsSlow = sampledService.isSlowStop;
         car.pitProgressNorm = 0.48;
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
@@ -64,8 +96,37 @@ export function advanceCarInPit(
           driverId: car.driverId,
           commandId: car.activePitCommandId ?? undefined,
           message: `${car.driverId} 进入 ${car.teamId} 工位开始换胎`,
-          payload: { teamId: car.teamId, compound: car.pendingPitCompound },
+          payload: {
+            teamId: car.teamId,
+            compound: car.pendingPitCompound,
+            serviceMs: sampledService.serviceMs,
+          },
         });
+        if (sampledService.isSlowStop) {
+          const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+          emitEvent(state, events, {
+            simulationTimeMs: nextTimeMs,
+            priority: EVENT_PRIORITY.PIT,
+            type: 'PIT_STOP_ISSUE',
+            driverId: car.driverId,
+            commandId: car.activePitCommandId ?? undefined,
+            message:
+              sampledService.issueType === 'wheel_gun'
+                ? `进站故障：${driverCode} 换胎螺母卡滞，工位停留约 ${(sampledService.serviceMs / 1000).toFixed(1)} 秒`
+                : `进站偏慢：${driverCode} 换胎耗时约 ${(sampledService.serviceMs / 1000).toFixed(1)} 秒`,
+            payload: {
+              serviceMs: sampledService.serviceMs,
+              issueType: sampledService.issueType,
+            },
+          });
+          emitDiagnostic(state, diagnostics, {
+            simulationTimeMs: nextTimeMs,
+            category: 'pit',
+            driverId: car.driverId,
+            reason: 'PIT_STOP_SLOW',
+            summary: `${driverCode} 停站异常 (${sampledService.issueType}, ${sampledService.serviceMs}ms)`,
+          });
+        }
       } else {
         if (car.pitWaitStartedMs === null) {
           car.pitWaitStartedMs = state.raceClock.elapsedMs;
@@ -122,11 +183,15 @@ export function advanceCarInPit(
         car.pitFromCompound = fromCompound;
       }
 
+      const recordedServiceMs = car.pitBoxServiceMs ?? serviceMs;
+      const recordedIsSlowStop = Boolean(car.pitBoxIsSlow);
       const queueWaitMs =
         car.pitWaitStartedMs !== null
-          ? Math.max(0, state.raceClock.elapsedMs - serviceMs - car.pitWaitStartedMs)
+          ? Math.max(0, state.raceClock.elapsedMs - recordedServiceMs - car.pitWaitStartedMs)
           : 0;
       car.pitWaitStartedMs = queueWaitMs > 0 ? queueWaitMs : null;
+      car.pitBoxServiceMs = recordedServiceMs;
+      car.pitBoxIsSlow = recordedIsSlowStop;
 
       car.pitStops += 1;
       if (car.activePitCommandId && state.commandRecords[car.activePitCommandId]) {
@@ -171,9 +236,14 @@ export function advanceCarInPit(
     if (car.pitProgressMs >= car.pitTargetMs) {
       const entryTime = car.pitEntrySimTimeMs ?? state.raceClock.elapsedMs - totalEstimatedPitMs;
       const actualPitDurationMs = Math.max(0, state.raceClock.elapsedMs - entryTime);
-      const equivalentTrackSpeed = lengthM / (state.circuit.baseLapTimeMs / 1000);
-      const equivalentTrackMs = (bypassSpanM / equivalentTrackSpeed) * 1000;
-      const pitLossMs = Math.max(0, Math.round(actualPitDurationMs - equivalentTrackMs));
+      const phaseFactor = Math.max(
+        0.42,
+        state.ruleset.speedLimitFactorByPhase[state.phase] ?? 1.0,
+      );
+      const baseTrackSpeed = lengthM / (state.circuit.baseLapTimeMs / 1000);
+      const effectiveTrackSpeed = baseTrackSpeed * phaseFactor;
+      const equivalentTrackMs = (bypassSpanM / effectiveTrackSpeed) * 1000;
+      const pitLossMs = Math.max(1200, Math.round(actualPitDurationMs - equivalentTrackMs));
 
       car.totalPitLossMs += pitLossMs;
       car.path = 'track';
@@ -235,6 +305,8 @@ export function advanceCarInPit(
         fromCompound: fromComp,
         toCompound: car.tyre.compound,
         pitLossMs,
+        serviceMs: car.pitBoxServiceMs ?? serviceMs,
+        isSlowStop: Boolean(car.pitBoxIsSlow),
         queueWaitMs,
         positionBefore: car.pitEntryPosition ?? posAfter,
         positionAfter: posAfter,
@@ -242,6 +314,8 @@ export function advanceCarInPit(
       car.pitEntryPosition = null;
       car.pitFromCompound = null;
       car.pendingPitSetId = null;
+      car.pitBoxServiceMs = null;
+      car.pitBoxIsSlow = false;
 
       emitEvent(state, events, {
         simulationTimeMs: nextTimeMs,

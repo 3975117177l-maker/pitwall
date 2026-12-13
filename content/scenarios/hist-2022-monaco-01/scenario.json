@@ -16,8 +16,9 @@
   },
   "scheduledLaps": 78,
   "takeoverLap": 16,
-  "takeoverTimeMs": 1380000,
-  "initialTotalElapsedMs": 10200000,
+  "takeoverTimeMs": 1560000,
+  "initialTotalElapsedMs": 5460000,
+  "initialRubberLevel": 0.08,
   "playerTeamId": "team-fer",
   "playerDriverIds": ["drv-lec", "drv-sai"],
   "initialWeather": {
@@ -28,40 +29,27 @@
   },
   "weatherSchedule": [
     {
-      "atMs": 1540000,
+      "atMs": 1720000,
       "rainIntensity": 0.12,
       "airTempC": 21.0,
       "trackTempC": 27.5,
       "summary": "地中海云层散去，蒙特卡洛赛道进入清晰半雨胎窗口"
     },
     {
-      "atMs": 1650000,
+      "atMs": 1830000,
       "rainIntensity": 0.0,
       "airTempC": 22.5,
       "trackTempC": 31.5,
-      "summary": "赛车线显著变干，VSC/红旗窗口后将切入光头胎"
+      "summary": "赛车线显著变干，将逐步切入光头胎"
     }
   ],
-  "raceControlSchedule": [
-    {
-      "id": "mc-vsc-1",
-      "atMs": 1680000,
-      "kind": "GLOBAL_VSC_ON",
-      "reason": "泳池弯碎片清理触发虚拟安全车 VSC（进站损失骤降）"
-    },
-    {
-      "id": "mc-red-1",
-      "atMs": 1710000,
-      "kind": "GLOBAL_RED_ON",
-      "reason": "护栏受损出示红旗停赛（2小时净赛时暂停，3小时总窗口继续推进，允许免费换胎）"
-    },
-    {
-      "id": "mc-resume-1",
-      "atMs": 1735000,
-      "kind": "GLOBAL_GREEN_RESUME",
-      "reason": "红旗结束，安全车引领滚动重启至总时限结束"
-    }
-  ],
+  "raceControlSchedule": [],
+  "incidentConfig": {
+    "enabled": true,
+    "minLapBeforeSevere": 24,
+    "baseRatePerLap": 0.08,
+    "severeRedFlagProb": 0.45
+  },
   "initialCars": [
     { "driverId": "drv-lec", "completedLaps": 15, "lapDistanceM": 2180, "currentLapTimeMs": 51500, "lastLapMs": 78900, "sectorTimesMs": [25400, 27300, 26200], "currentTyre": { "setId": "lec-w1", "compound": "W", "ageLaps": 15, "wear": 0.34 }, "tyreInventory": [{ "setId": "lec-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lec-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lec-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lec-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lec-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
     { "driverId": "drv-sai", "completedLaps": 15, "lapDistanceM": 2030, "currentLapTimeMs": 48300, "lastLapMs": 79400, "sectorTimesMs": [25600, 27500, 26300], "currentTyre": { "setId": "sai-w1", "compound": "W", "ageLaps": 15, "wear": 0.33 }, "tyreInventory": [{ "setId": "sai-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sai-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sai-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sai-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },

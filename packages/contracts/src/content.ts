@@ -19,6 +19,8 @@ export type RuleCapability =
   | 'blue_flag_lapping'
   | 'rival_strategy_ai'
   | 'pit_rejoin_prediction'
+  | 'team_orders'
+  | 'dynamic_incidents'
   | 'refueling_2008';
 
 export interface EntityRef {
@@ -60,6 +62,12 @@ export interface OvertakingZoneDef {
   difficulty: number;
 }
 
+export interface SectorTraitWeights {
+  power: number;
+  aero: number;
+  traction: number;
+}
+
 export interface CircuitSchema {
   schemaVersion: number;
   id: string;
@@ -70,6 +78,8 @@ export interface CircuitSchema {
   lengthM: number;
   baseLapTimeMs: number;
   sectors: SectorDef[];
+  sectorTraits?: [SectorTraitWeights, SectorTraitWeights, SectorTraitWeights];
+  incidentRiskFactor?: number;
   pitLane: PitLaneDef;
   overtakingZones: OvertakingZoneDef[];
   corners?: CornerDef[];
@@ -79,12 +89,22 @@ export interface CircuitSchema {
   pitPoints: Point2D[];
 }
 
+export type StrategyRiskProfile = 'aggressive' | 'balanced' | 'conservative';
+
+export interface TeamCarProfile {
+  powerDeltaMs: number;
+  aeroDeltaMs: number;
+  tractionDeltaMs: number;
+}
+
 export interface TeamDef {
   id: string;
   name: string;
   shortName: string;
   color: string;
   carPaceDeltaMs: number;
+  carProfile?: TeamCarProfile;
+  strategyRisk?: StrategyRiskProfile;
 }
 
 export interface TyreCompoundSpec {
@@ -236,6 +256,13 @@ export interface ScenarioSchema {
   takeoverLap?: number;
   takeoverTimeMs: number;
   initialTotalElapsedMs?: number;
+  initialRubberLevel?: number;
+  incidentConfig?: {
+    enabled: boolean;
+    baseRatePerLap?: number;
+    minLapBeforeSevere?: number;
+    severeRedFlagProb?: number;
+  };
   playerTeamId: string;
   playerDriverIds: [string, string];
   initialWeather: WeatherSnapshotInput;

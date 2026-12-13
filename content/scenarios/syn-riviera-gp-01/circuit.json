@@ -7,6 +7,12 @@
   "provenance": "synthetic",
   "lengthM": 3520,
   "baseLapTimeMs": 75200,
+  "incidentRiskFactor": 1.20,
+  "sectorTraits": [
+    { "power": 0.40, "aero": 0.45, "traction": 0.65 },
+    { "power": 0.20, "aero": 0.80, "traction": 0.80 },
+    { "power": 0.30, "aero": 0.75, "traction": 0.75 }
+  ],
   "sectors": [
     { "index": 1, "startM": 0, "endM": 1120 },
     { "index": 2, "startM": 1120, "endM": 2360 },

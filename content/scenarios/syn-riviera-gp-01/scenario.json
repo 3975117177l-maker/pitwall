@@ -18,6 +18,7 @@
   "takeoverLap": 14,
   "takeoverTimeMs": 1200000,
   "initialTotalElapsedMs": 1200000,
+  "initialRubberLevel": 0.10,
   "playerTeamId": "team-apx",
   "playerDriverIds": ["drv-van", "drv-sat"],
   "initialWeather": {

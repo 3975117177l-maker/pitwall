@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "drivers-danube-2026",
+  "version": "1.0.0",
+  "seasonId": "season-danube-2026",
+  "drivers": [
+    { "id": "drv-van", "code": "VAN", "name": "L. Vance", "number": 12, "teamId": "team-apx", "provenance": "synthetic", "basePaceDeltaMs": -200, "tyreManagement": 0.86, "wetSkill": 0.88, "overtakeSkill": 0.85, "defenseSkill": 0.84, "consistency": 0.88 },
+    { "id": "drv-sat", "code": "SAT", "name": "K. Sato", "number": 27, "teamId": "team-apx", "provenance": "synthetic", "basePaceDeltaMs": -130, "tyreManagement": 0.87, "wetSkill": 0.85, "overtakeSkill": 0.82, "defenseSkill": 0.84, "consistency": 0.86 },
+    { "id": "drv-bec", "code": "BEC", "name": "M. Becker", "number": 7, "teamId": "team-vol", "provenance": "synthetic", "basePaceDeltaMs": -170, "tyreManagement": 0.88, "wetSkill": 0.89, "overtakeSkill": 0.86, "defenseSkill": 0.86, "consistency": 0.87 },
+    { "id": "drv-sil", "code": "SIL", "name": "A. Silva", "number": 19, "teamId": "team-vol", "provenance": "synthetic", "basePaceDeltaMs": -215, "tyreManagement": 0.88, "wetSkill": 0.90, "overtakeSkill": 0.90, "defenseSkill": 0.89, "consistency": 0.90 },
+    { "id": "drv-lnd", "code": "LND", "name": "E. Lindqvist", "number": 33, "teamId": "team-sol", "provenance": "synthetic", "basePaceDeltaMs": -75, "tyreManagement": 0.85, "wetSkill": 0.85, "overtakeSkill": 0.83, "defenseSkill": 0.84, "consistency": 0.86 },
+    { "id": "drv-mor", "code": "MOR", "name": "J. Moreau", "number": 8, "teamId": "team-sol", "provenance": "synthetic", "basePaceDeltaMs": -50, "tyreManagement": 0.84, "wetSkill": 0.84, "overtakeSkill": 0.81, "defenseSkill": 0.82, "consistency": 0.85 },
+    { "id": "drv-alv", "code": "ALV", "name": "T. Alvarez", "number": 21, "teamId": "team-nrd", "provenance": "synthetic", "basePaceDeltaMs": -25, "tyreManagement": 0.87, "wetSkill": 0.88, "overtakeSkill": 0.86, "defenseSkill": 0.88, "consistency": 0.88 },
+    { "id": "drv-dub", "code": "DUB", "name": "L. Dubois", "number": 15, "teamId": "team-nrd", "provenance": "synthetic", "basePaceDeltaMs": 30, "tyreManagement": 0.82, "wetSkill": 0.82, "overtakeSkill": 0.78, "defenseSkill": 0.84, "consistency": 0.82 },
+    { "id": "drv-cos", "code": "COS", "name": "N. Costa", "number": 41, "teamId": "team-msc", "provenance": "synthetic", "basePaceDeltaMs": -35, "tyreManagement": 0.88, "wetSkill": 0.88, "overtakeSkill": 0.86, "defenseSkill": 0.85, "consistency": 0.88 },
+    { "id": "drv-kow", "code": "KOW", "name": "R. Kowalski", "number": 52, "teamId": "team-msc", "provenance": "synthetic", "basePaceDeltaMs": 60, "tyreManagement": 0.82, "wetSkill": 0.79, "overtakeSkill": 0.77, "defenseSkill": 0.79, "consistency": 0.83 },
+    { "id": "drv-pat", "code": "PAT", "name": "D. Patel", "number": 9, "teamId": "team-ttn", "provenance": "synthetic", "basePaceDeltaMs": 70, "tyreManagement": 0.80, "wetSkill": 0.82, "overtakeSkill": 0.81, "defenseSkill": 0.80, "consistency": 0.82 },
+    { "id": "drv-ros", "code": "ROS", "name": "F. Rossi", "number": 64, "teamId": "team-ttn", "provenance": "synthetic", "basePaceDeltaMs": 95, "tyreManagement": 0.81, "wetSkill": 0.83, "overtakeSkill": 0.80, "defenseSkill": 0.79, "consistency": 0.81 },
+    { "id": "drv-brg", "code": "BRG", "name": "S. Berg", "number": 17, "teamId": "team-brl", "provenance": "synthetic", "basePaceDeltaMs": 110, "tyreManagement": 0.79, "wetSkill": 0.80, "overtakeSkill": 0.79, "defenseSkill": 0.81, "consistency": 0.80 },
+    { "id": "drv-tan", "code": "TAN", "name": "H. Tanaka", "number": 29, "teamId": "team-brl", "provenance": "synthetic", "basePaceDeltaMs": 140, "tyreManagement": 0.78, "wetSkill": 0.79, "overtakeSkill": 0.78, "defenseSkill": 0.78, "consistency": 0.79 },
+    { "id": "drv-nav", "code": "NAV", "name": "C. Navarro", "number": 38, "teamId": "team-cbl", "provenance": "synthetic", "basePaceDeltaMs": 150, "tyreManagement": 0.82, "wetSkill": 0.81, "overtakeSkill": 0.79, "defenseSkill": 0.82, "consistency": 0.81 },
+    { "id": "drv-oka", "code": "OKA", "name": "B. Okafor", "number": 45, "teamId": "team-cbl", "provenance": "synthetic", "basePaceDeltaMs": 190, "tyreManagement": 0.77, "wetSkill": 0.76, "overtakeSkill": 0.75, "defenseSkill": 0.77, "consistency": 0.78 },
+    { "id": "drv-lhm", "code": "LHM", "name": "G. Lindholm", "number": 71, "teamId": "team-mrd", "provenance": "synthetic", "basePaceDeltaMs": 200, "tyreManagement": 0.80, "wetSkill": 0.77, "overtakeSkill": 0.76, "defenseSkill": 0.79, "consistency": 0.80 },
+    { "id": "drv-iva", "code": "IVA", "name": "P. Ivanov", "number": 82, "teamId": "team-mrd", "provenance": "synthetic", "basePaceDeltaMs": 240, "tyreManagement": 0.76, "wetSkill": 0.75, "overtakeSkill": 0.74, "defenseSkill": 0.76, "consistency": 0.77 },
+    { "id": "drv-chn", "code": "CHN", "name": "Y. Chen", "number": 88, "teamId": "team-vlc", "provenance": "synthetic", "basePaceDeltaMs": 260, "tyreManagement": 0.78, "wetSkill": 0.78, "overtakeSkill": 0.75, "defenseSkill": 0.78, "consistency": 0.79 },
+    { "id": "drv-now", "code": "NOW", "name": "K. Nowak", "number": 94, "teamId": "team-vlc", "provenance": "synthetic", "basePaceDeltaMs": 310, "tyreManagement": 0.75, "wetSkill": 0.73, "overtakeSkill": 0.71, "defenseSkill": 0.74, "consistency": 0.75 }
+  ]
+}

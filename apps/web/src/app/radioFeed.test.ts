@@ -132,4 +132,50 @@ describe('RadioFeedCurator', () => {
     );
     expect(curator.getAlertBanner()).toContain('半雨胎窗口打开');
   });
+
+  it('surfaces Sprint 5 team order, swap completion, slow stop, and car retirement events', () => {
+    const state = initialize(monacoBundle, 123);
+    const curator = new RadioFeedCurator();
+
+    curator.ingest(
+      [
+        makeEvent(10, {
+          simulationTimeMs: 30_000,
+          type: 'TEAM_ORDER_UPDATED',
+          driverId: 'drv-sai',
+          message: 'SAI hold',
+          payload: { teamOrder: 'hold' },
+        }),
+        makeEvent(11, {
+          simulationTimeMs: 32_000,
+          type: 'TEAM_ORDER_SWAP_COMPLETED',
+          driverId: 'drv-lec',
+          message: 'LEC 已让位给队友 SAI，车队指令自动恢复自由竞争',
+          payload: {},
+        }),
+        makeEvent(12, {
+          simulationTimeMs: 34_000,
+          type: 'PIT_STOP_ISSUE',
+          driverId: 'drv-lec',
+          message: '进站偏慢：LEC 换胎耗时约 5.8 秒',
+          payload: { serviceMs: 5800 },
+        }),
+        makeEvent(13, {
+          simulationTimeMs: 36_000,
+          type: 'CAR_RETIRED',
+          driverId: 'drv-ver',
+          message: 'VER 因机械故障遗憾退赛',
+          payload: { reason: '机械故障' },
+        }),
+      ],
+      state,
+    );
+
+    const msgs = curator.getMessages();
+    expect(msgs).toHaveLength(4);
+    expect(msgs[0]!.tag).toContain('车队指令');
+    expect(msgs[1]!.tag).toBe('车队换位');
+    expect(msgs[2]!.severity).toBe('critical');
+    expect(msgs[3]!.tag).toBe('退赛');
+  });
 });

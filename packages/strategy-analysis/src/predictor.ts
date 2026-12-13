@@ -434,6 +434,7 @@ export function predictPitRejoin(
     temperatureNorm: carView.tyreTemperatureNorm,
     avgWetness: observation.track.avgWetness,
     gripLevel: observation.track.gripLevel,
+    trackTempC: observation.weather.trackTempC,
   });
   const outLapPaceMs = evaluateCompoundLapTimeMs({
     circuit: meta.circuit,
@@ -443,6 +444,7 @@ export function predictPitRejoin(
     temperatureNorm: 0.3,
     avgWetness: observation.track.avgWetness,
     gripLevel: observation.track.gripLevel,
+    trackTempC: observation.weather.trackTempC,
   });
   const steadyTargetPaceMs = evaluateCompoundLapTimeMs({
     circuit: meta.circuit,
@@ -452,6 +454,7 @@ export function predictPitRejoin(
     temperatureNorm: 0.98,
     avgWetness: observation.track.avgWetness,
     gripLevel: observation.track.gripLevel,
+    trackTempC: observation.weather.trackTempC,
   });
   const outLapPaceDeltaMs = outLapPaceMs - currentPaceMs;
   const projectedLapPaceDeltaMs = steadyTargetPaceMs - currentPaceMs;

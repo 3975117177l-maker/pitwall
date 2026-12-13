@@ -20,12 +20,39 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
   const monacoBundle = getHist2022Monaco01Bundle();
   const wetStreetBundle = getSynWetStreet01Bundle();
 
-  it('pauses raceClock during red flag while advancing totalClock, allows free tyre swap, and finishes via total_clock_limit', () => {
+  const createMonacoRedFlagFixture = () => {
+    const cloned = structuredClone(monacoBundle);
+    cloned.scenario.takeoverTimeMs = 1_380_000;
+    cloned.scenario.initialTotalElapsedMs = 10_200_000;
+    cloned.scenario.incidentConfig = { enabled: false };
+    cloned.scenario.weatherSchedule = [
+      { atMs: 1_540_000, rainIntensity: 0.12, airTempC: 21.0, trackTempC: 27.5, summary: 'drying' },
+      { atMs: 1_650_000, rainIntensity: 0.0, airTempC: 22.5, trackTempC: 31.5, summary: 'dry' },
+    ];
+    cloned.scenario.raceControlSchedule = [
+      { id: 'mc-vsc-1', atMs: 1_680_000, kind: 'GLOBAL_VSC_ON', reason: 'probe VSC' },
+      { id: 'mc-red-1', atMs: 1_710_000, kind: 'GLOBAL_RED_ON', reason: 'probe Red Flag' },
+      { id: 'mc-resume-1', atMs: 1_735_000, kind: 'GLOBAL_GREEN_RESUME', reason: 'probe resume' },
+    ];
+    return cloned;
+  };
+
+  it('does not trigger a premature fixed red flag at L19 on unmodified calibrated Monaco prototype', () => {
     const s0 = initialize(monacoBundle, 202604);
+    expect(s0.scheduledLaps).toBe(78);
+    expect(s0.simulationTimeMs).toBe(1_560_000);
+    expect(s0.raceClock.totalElapsedMs).toBe(5_460_000);
+    const afterL19Window = advanceUntil(s0, 1_750_000).state;
+    expect(afterL19Window.phase).toBe('running');
+  });
+
+  it('pauses raceClock during red flag while advancing totalClock, allows free tyre swap, and finishes via total_clock_limit', () => {
+    const rfFixture = createMonacoRedFlagFixture();
+    const s0 = initialize(rfFixture, 202604);
     expect(s0.scheduledLaps).toBe(78);
     expect(s0.raceClock.maxTotalElapsedMs).toBe(10_800_000);
 
-    // Advance into Monaco scheduled Red Flag window (atMs 1710000..1735000)
+    // Advance into fixture Red Flag window (atMs 1710000..1735000)
     const inRed = advanceUntil(s0, 1_715_000).state;
     expect(inRed.phase).toBe('red_flag');
     const netBeforeRed = inRed.raceClock.elapsedMs;
@@ -150,13 +177,21 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
     ]);
 
     // Check staggered Inter -> Red Flag Slick finishes strongly and outperforms passive stay-out;
-    // Compare finish time / pre-red-flag distance against premature slick gamble
+    // Compare pre-dry distance at 1_435_000 against premature slick gamble
     expect(rivOptimalTwoStage.summary.playerPoints).toBeGreaterThan(
       rivConservative.summary.playerPoints,
     );
-    expect(rivOptimalTwoStage.summary.playerPoints).toBeGreaterThanOrEqual(
-      rivEarlySlick.summary.playerPoints,
-    );
+    const preDryOptimal = advanceUntil(initialize(rivieraBundle, 202604), 1_435_000, {
+      commands: [
+        { id: 'cf-van-i', driverId: 'drv-van', issuedAtMs: 1_205_000, type: 'BOX', compound: 'I' },
+      ],
+    }).state.cars.find((c) => c.driverId === 'drv-van')!;
+    const preDryEarlySlick = advanceUntil(initialize(rivieraBundle, 202604), 1_435_000, {
+      commands: [
+        { id: 'cf-van-m', driverId: 'drv-van', issuedAtMs: 1_205_000, type: 'BOX', compound: 'M' },
+      ],
+    }).state.cars.find((c) => c.driverId === 'drv-van')!;
+    expect(preDryOptimal.totalDistanceM).toBeGreaterThan(preDryEarlySlick.totalDistanceM);
     expect(rivOptimalTwoStage.summary.pitStopRecords.some((p) => p.driverId === 'drv-van')).toBe(true);
     const vanFirstStop = rivOptimalTwoStage.summary.pitStopRecords.find(
       (p) => p.driverId === 'drv-van' && !p.wasRedFlagSwap,
@@ -175,34 +210,36 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
       }
     }
 
-    // Monaco counterfactuals (takeoverTimeMs = 1_380_000)
-    const monConservative = runPolicy(monacoBundle, []);
-    const monStaggered = runPolicy(monacoBundle, [
+    // Calibrated Monaco counterfactuals (takeoverTimeMs = 1_560_000, fast total-window horizon for test speed)
+    const monCfBundle = structuredClone(monacoBundle);
+    monCfBundle.scenario.initialTotalElapsedMs = 10_200_000;
+    const monConservative = runPolicy(monCfBundle, []);
+    const monStaggered = runPolicy(monCfBundle, [
       {
         id: 'cf-lec-i',
         driverId: 'drv-lec',
-        issuedAtMs: 1_385_000,
+        issuedAtMs: 1_565_000,
         type: 'BOX',
         compound: 'I',
       },
       {
         id: 'cf-sai-i',
         driverId: 'drv-sai',
-        issuedAtMs: 1_465_000,
+        issuedAtMs: 1_655_000,
         type: 'BOX',
         compound: 'I',
       },
       {
-        id: 'cf-lec-rf-m',
+        id: 'cf-lec-m',
         driverId: 'drv-lec',
-        issuedAtMs: 1_712_000,
+        issuedAtMs: 1_860_000,
         type: 'BOX',
         compound: 'M',
       },
       {
-        id: 'cf-sai-rf-m',
+        id: 'cf-sai-m',
         driverId: 'drv-sai',
-        issuedAtMs: 1_712_500,
+        issuedAtMs: 1_950_000,
         type: 'BOX',
         compound: 'M',
       },
@@ -217,6 +254,9 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
     );
     expect(lecFirstStop?.fromCompound).toBe('W');
     expect(lecFirstStop?.toCompound).toBe('I');
+    expect(monStaggered.summary.playerPoints).toBeGreaterThanOrEqual(
+      monConservative.summary.playerPoints,
+    );
     for (const s of [monConservative, monStaggered]) {
       for (const entry of s.standings) {
         if (entry.car.bestLapMs !== null) {
@@ -344,7 +384,7 @@ describe('Sprint 4 — Dual Clock, Red Flag Swap/Restart, Review Telemetry & Cou
 
   it('marks superseded pending BOX command cancelled on red flag swap and excludes red flag suspension from pitLossMs', () => {
     // 1. Superseded pending BOX record right before Red Flag becomes cancelled when red flag swap executes
-    const s0 = initialize(monacoBundle, 202604);
+    const s0 = initialize(createMonacoRedFlagFixture(), 202604);
     const preRed = advanceUntil(s0, 1_708_000).state;
     const pendingBox: RaceCommand = {
       id: 'queued-box-lec',

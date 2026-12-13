@@ -227,3 +227,30 @@ export interface StintHistoryData {
   rows: StintHistoryDriverRow[];
   flagSpans: Array<{ type: 'vsc' | 'sc' | 'red_flag'; startLap: number; endLap: number }>;
 }
+
+export interface MultiStopPlanLeg {
+  pitLap: number;
+  toCompound: TyreCompound;
+  stintLaps: number;
+}
+
+export interface MultiStopPlanOption {
+  planId: string;
+  label: string;
+  stopsCount: 0 | 1 | 2;
+  targetCompounds: TyreCompound[];
+  legs: MultiStopPlanLeg[];
+  /** Relative ms vs fastest legal plan: 0 = fastest, positive = slower */
+  deltaVsBestMs: number;
+  satisfiesDryRule: boolean;
+  isRecommended: boolean;
+  note: string;
+}
+
+export interface MultiStopStrategySummary {
+  driverId: string;
+  driverCode: string;
+  observedLap: number;
+  remainingLaps: number;
+  plans: MultiStopPlanOption[];
+}

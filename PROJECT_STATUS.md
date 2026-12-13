@@ -1,8 +1,9 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 4 专项升级已完成（开放数据平台调研、双车联合策略预测、五维遥测图表与 MIT 摩纳哥实景轮廓），停于 Sprint 4 等待人工试玩与独立评审**；当前任务文档：[docs/sprints/SPRINT_4.md](docs/sprints/SPRINT_4.md)。
+- 当前阶段：**Sprint 5 已完成（22 项核心策略变量补全、摩纳哥因果赛控修复、第二赛事 2022 匈牙利 MIT 原型与公开「多瑙河谷」关卡、多停规划/车队指令/专业模式上线），停于 Sprint 5 阶段门等待人工试玩与独立评审**；当前任务文档：[docs/sprints/SPRINT_5.md](docs/sprints/SPRINT_5.md)。
 - 研究与审查报告：
+  - Sprint 5 22 项变量核查与 2022 匈牙利/摩纳哥工程研究：[docs/reports/SPRINT_5_ENGINEERING_AND_HUNGARY_RESEARCH.md](docs/reports/SPRINT_5_ENGINEERING_AND_HUNGARY_RESEARCH.md)
   - Sprint 4 第三方 F1 实时计时/遥测平台与开放数据源调研：[docs/reports/SPRINT_4_PLATFORMS_AND_DATA_RESEARCH.md](docs/reports/SPRINT_4_PLATFORMS_AND_DATA_RESEARCH.md)
   - Sprint 4 历史事实、版权许可与 22 项变量盘点：[docs/reports/SPRINT_4_HISTORICAL_AND_LICENSE_AUDIT.md](docs/reports/SPRINT_4_HISTORICAL_AND_LICENSE_AUDIT.md)
   - Sprint 4 真引擎离线校准、留出验证与反事实基准：[docs/reports/SPRINT_4_CALIBRATION_AND_BENCHMARK.md](docs/reports/SPRINT_4_CALIBRATION_AND_BENCHMARK.md)
@@ -13,35 +14,43 @@
   - Sprint 1 检查点：`f9a9c94b57e53e419cb221befb30235791b7e2c6`
   - Sprint 2 检查点：`d4bc8a82d81aa755e5b57ee414714cfbcd384c98`
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
-  - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f`（CI Run `49111581528` 通过）
-  - **Sprint 4 策略预测、图表与开放数据专项升级（随本交接提交）**：
-    1. **业界平台调研与 MIT/开放数据源落地**：
-       - 由 Codex 联合调研 `f1-dash`（AGPL-3.0）、`TracingInsights`、`pitwall.info`（Apache-2.0）、`BoxThisLap`、`Pitwall.app`、`F1-Tempo`、`MultiViewer`、`OpenF1`（2023+，`CC BY-NC-SA 4.0`）、`Jolpica-F1`（Apache-2.0 服务 / `CC BY-NC-SA 4.0` 数据）、`F1DB`（`CC BY 4.0`）、`TUMFTM` 及 `bacinger/f1-circuits`（MIT），结论落盘于 [SPRINT_4_PLATFORMS_AND_DATA_RESEARCH.md](docs/reports/SPRINT_4_PLATFORMS_AND_DATA_RESEARCH.md)；
-       - **MIT 几何坐标工程化接入**：新增 [import_mit_circuit_geojson.py](tools/data-pipeline/geometry/import_mit_circuit_geojson.py)，以 MIT 授权接入 `bacinger/f1-circuits` 的 `mc-1929.geojson`（54 个等距采样主赛道点 + 8 个内侧维修区坐标点）更新至隔离原型 [hist-2022-monaco-01/circuit.json](content/scenarios/hist-2022-monaco-01/circuit.json)，并修正 [scenario.json](content/scenarios/hist-2022-monaco-01/scenario.json) 文案为「第 16 圈接管时 7 台已换半雨胎」。`Jolpica-F1` 仅作离线核验参考，不进入公网打包产物。
-    2. **严谨因果实时遥测流（`liveTelemetry`）**：
-       - 在 [liveTelemetry.ts](packages/simulation/src/core/liveTelemetry.ts) 与 `engine.ts` / `pitModel.ts` / `raceControl.ts` 实现仅记录已发生完赛圈、同配不同套胎分段切分（按 `setId`）、红旗换胎标记与阶段旗况区间（`vsc / sc / red_flag`），接管快照标注 `takeover_snapshot` 不混入清洁配速统计，并在 `RivalObservation` 严格隔离。
-    3. **双车独立预测与联合工位冲突分析**：
-       - [predictor.ts](packages/strategy-analysis/src/predictor.ts) 与 [predictionWorker.ts](apps/web/src/app/predictionWorker.ts) 升级为单次 Worker 作业同步评估 **A/B 双车各自目标配方预测** 及 **联合工位排队分支（同圈双停 / A先B+1 / B先A+1）**，修复红旗免费换胎期间误判「禁止进站」的问题（直接输出 `0.0s` 免费换胎预测），同时在 [App.tsx](apps/web/src/App.tsx) 修复 `769–900px` 断点抑制预测缺陷与删除虚假兜底预测对象（改为诚实标注 `重算中 · 旧L?`）。
-    4. **工作台布局、地图放大、全站中文术语审查与「黑曜石碳纤」高级视觉升级（随本交接提交）**：
-       - **右栏双车全量同屏策略与拆分分析（[StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)、[StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)）**：右栏无需切换即可同时展示 **A 车与 B 车完整进站预测及各自 3 圈进站窗口（`本圈停 / +1圈 / +2圈`）**，保留联合工位冲突与 3 组错峰方案对比；拆分重组为「双车进站策略预测」「轮胎性能与换胎窗口（双车余命+曲线/五胎对比+交叉点）」「赛况趋势与胎段（车距轨迹/单圈节奏 + 永久常驻胎段历史）」三区，大幅减少标签切换；统一完善全部图表的标题、坐标轴单位（`秒`、`秒/圈`、`圈`）、图例与参考基准（如 `0.0秒 = 现用胎当前圈速`、`0秒 = 领跑者`）。
-       - **关键无线电下沉与摩纳哥赛道放大（[RadioPanel.tsx](apps/web/src/components/RadioPanel.tsx)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[import_mit_circuit_geojson.py](tools/data-pipeline/geometry/import_mit_circuit_geojson.py)、[App.tsx](apps/web/src/App.tsx)、[pitwall.css](apps/web/src/styles/pitwall.css)）**：将「车队无线电」拆分为独立组件移至赛道地图正下方，保留手机端（`<= 768px`）四标签独立架构；`TrackMap` 根据赛道与弯道包围盒动态计算紧凑 `viewBox` 并自适应缩放标记，摩纳哥赛道经 `+28°` 旋转投影后横向占比达 **86%**；桌面三列确保 `1440×900` 全 10 列计时塔不裁剪、零滚动。
-       - **全站中文专业术语统一（[format.ts](apps/web/src/components/format.ts)、[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)、[BriefingScreen.tsx](apps/web/src/components/BriefingScreen.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[radioFeed.ts](apps/web/src/app/radioFeed.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[analysis.ts](packages/strategy-analysis/src/analysis.ts)、[predictor.ts](packages/strategy-analysis/src/predictor.ts)）**：清除内部开发与调试术语，统一为自然专业易懂的中文赛车策略表达。
-       - **「黑曜石碳纤 × 钛灰微框」全站高级视觉改造（[pitwall.css](apps/web/src/styles/pitwall.css)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[format.ts](apps/web/src/components/format.ts)）**：淘汰廉价蓝灰底色与高饱和塑料亮蓝按钮，采用四层中性黑曜石深黑画布（`#07080a` / `#0e1015` / `#090b0f` / `#161922`）、半透明发丝钛灰边框、顶部微光倒角、赛道点阵雷达槽、冷铂金玻璃选中态与绯红渐变焦点按钮，并同步协调 SVG 图表与轮胎/赛段遥测色板。
-- 遗留与下一阶段（Sprint 5 衔接）：
-  1. **商业版权边界维持不变**：2022 摩纳哥仍标记 `licenseStatus: 'pending'` 且未获商用授权，默认公网打包严格剔除（主公开玩法继续以原创 `syn-riviera-gp-01` 承载）。
-  2. **Sprint 5 增量规划**：继续围绕 22 项变量补齐 `P01`（停站失误随机分布）、`D01`（分赛段车辆特征权重）、`W02`（赛道橡胶化抓地力演化）、`S01`（多停规划搜索）与 `S02`（双车 `FREE/HOLD/SWAP` 协同指令）。
+  - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
+  - **Sprint 5 完整交付（随本交接提交）**：
+    1. **22 项核心策略变量闭环（P01 / D01 / W02 / S01 / S02 及动态事故/退赛）**：
+       - **P01 停站耗时与 SC/VSC 折减（[pitModel.ts](packages/simulation/src/pit/pitModel.ts)）**：实现确定性可复现的停站操作分布（常规 ±220ms 波动、约 5.2% 慢停 +2~5.2s、约 0.8% 换胎枪故障 +8~13s 并触发 `PIT_STOP_ISSUE` 事件与赛后 `慢停` 标记），以及 VSC/SC 降速期等效通道时间抵扣；
+       - **D01 分赛段赛道特性 × 车队性能权重（[paceModel.ts](packages/simulation/src/pace/paceModel.ts)、[content.ts](packages/contracts/src/content.ts)）**：引入 `circuit.sectorTraits`（`power / aero / traction`）与 `team.carProfile`（`powerDeltaMs / aeroDeltaMs / tractionDeltaMs`），实现高低速赛段差异化车速表达；
+       - **W02 赛道橡胶化抓地演进与低温硬胎升温（[engine.ts](packages/simulation/src/core/engine.ts)、[tyreModel.ts](packages/simulation/src/tyres/tyreModel.ts)）**：干地走行累积 `track.rubberLevel` 并提升抓地力，强降雨（`> 0.25`）冲刷橡胶层；在 `trackTempC <= 27°C` 低温赛道增强硬胎 `H` 出站前两圈升温滞后惩罚；
+       - **S01 多停规划与对手风险画像（[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)、[analysis.ts](packages/strategy-analysis/src/analysis.ts)）**：实现有限域 `0/1/2` 停前瞻搜索与 `team.strategyRisk`（`aggressive / balanced / conservative`）驱动策略差异化，并在策略分析包导出 `computeMultiStopPlans`；
+       - **S02 非瞬移双车车队指令（[trafficModel.ts](packages/simulation/src/traffic/trafficModel.ts)、[engine.ts](packages/simulation/src/core/engine.ts)）**：实现 `FREE / HOLD / SWAP` 指令：`HOLD` 阻断队友间超车，`SWAP` 在绿旗安全窗口（间距 `<= 110m` 且无对手夹击）由前车平滑收油完成无瞬移换位并自动复位 `FREE`。
+    2. **2022 摩纳哥因果赛控修复与动态事件系统（[incidentModel.ts](packages/simulation/src/race-control/incidentModel.ts)、[hist-2022-monaco-01/scenario.json](content/scenarios/hist-2022-monaco-01/scenario.json)）**：
+       - 移除固定时刻硬编码 VSC/红旗脚本，改用内生动态事件机（受 `minLapBeforeSevere: 24`、湿度、磨耗、稳定性与 `incidentRiskFactor` 驱动，支持局部黄旗 / VSC / 安全车 / 红旗停赛及退赛 `CAR_RETIRED`）；
+       - 校准 FIA 第 16 圈接管基准时钟（`takeoverTimeMs: 1_560_000`、`initialTotalElapsedMs: 5_460_000`），验证第 19–20 圈不再过早触发脚本红旗。
+    3. **第二赛事通用配置扩展（严格版权隔离）**：
+       - 隔离历史原型 **2022 匈牙利大奖赛（[hist-2022-hungary-01](content/scenarios/hist-2022-hungary-01/scenario.json)）**：经 [import_mit_circuit_geojson.py](tools/data-pipeline/geometry/import_mit_circuit_geojson.py) 接入 MIT 授权 `bacinger/f1-circuits` 亨格罗宁 `hu-1986.geojson`（54 个赛道点 + 8 个维修区点，4.381 km），还原 L38 接管顺位、70 圈双停与 25.5°C 低温硬胎陷阱，`licenseStatus: pending` 默认公网构建严格剔除；
+       - 原创公开新关卡 **多瑙河谷大奖赛（[syn-danube-gp-01](content/scenarios/syn-danube-gp-01/scenario.json)）**：纯虚构 20 车 68 圈低温干地双配方关卡，通过同一通用加载与模拟引擎验证上线公网。
+    4. **前端指挥台与专业模式完善（[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)、[StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[gameController.ts](apps/web/src/app/gameController.ts)）**：
+       - 新增「多停规划」标签、赛道 `橡胶` 遥测读数、双车 `自由 / 保持 / 换位` 控制、常驻 `总窗口` 倒计时、`20x` 倍速、可选 `关键暂停:开/关`（默认关闭以免干扰高速推演）与专业模式隐藏主观推荐高亮；
+       - 结算报表支持 `慢停` 与 `RET 退赛` 状态标注，保持 `1440×900` 桌面零滚动与 `390×844` 移动端零溢出。
+- 遗留与风险：
+  1. **商业版权隔离延续**：2022 摩纳哥与 2022 匈牙利仍为 `licenseStatus: pending`（性能/胎耗参数系公开事实推演估算值），仅限研发预览构建（`VITE_ENABLE_PENDING_SCENARIOS=true`），默认公网产物仅含 4 个合规原创关卡。
+  2. **停站故障与动态退赛样本范围**：随机慢停与内生事故概率基于工程经验参数，若后续对接商业/授权真实遥测需复核失误率与事故密度分布；此外本次新增的 `hist-2022-hungary-01` / `syn-danube-gp-01` 尚未纳入 Python 离线分裂校准曲线脚本，由 Vitest 单元测试与反事实测试独立覆盖。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-13 / Antigravity（完成全站黑曜石碳纤高级配色与图表协调色升级）。
-- 接收方：用户试玩评审 / 下一阶段（Sprint 5）研发工具。
-- 工作分支/上一代码检查点：main / `2102b3702b6048284d9185947be3c572b6d1ef35`。
+- 日期/交出方：2026-12-13 / Antigravity（完成 Sprint 5 全量开发、多赛事验证与 CI 对齐）。
+- 接收方：用户人工试玩与 Sprint 5 阶段门评审。
+- 工作分支/上一代码检查点：main / `d46106b84964847dced893f8245e437174bd6617`。
 - 关键代码定位：
-  - 全局深色体系与材质样式：`apps/web/src/styles/pitwall.css`
-  - 赛场语义色板与 SVG 图表组件：`apps/web/src/components/{format,TrackMap,StrategyCharts,StrategySuite,SettlementScreen,TimingTower,RadioPanel}.tsx`
-- 验证（本次配色升级全部改动后清洁执行通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **8 文件 / 51 测试**全通过、`vite build` 通过）。
-  - 真实 Chrome 浏览器端到端验证：[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs) 与 [sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs) 通过（`1440×900` 零滚动、计时塔 20 行 10 列零裁剪、1x `16.67ms`/10x `19.74ms` 零卡顿、`390×844` 移动端四标签零溢出、摩纳哥与蔚蓝港湾新配色截图肉眼复查通过、`consoleErrorCount=0` / `pageErrorCount=0`）。
-  - 公开构建门禁校验：`npm run build --workspace=@pitwall/web` 产物包含 `circuit-riviera-harbor` 且物理排除 `circuit-monaco-2022`；本地开发服务器 `5173` 端口返回 HTTP `200`。
+  - 模拟引擎 Sprint 5 核心：`packages/simulation/src/{core/engine.ts,core/branching.ts,pit/pitModel.ts,pace/paceModel.ts,tyres/tyreModel.ts,traffic/trafficModel.ts,rivals/rivalAi.ts,race-control/incidentModel.ts,sprint5.test.ts}`
+  - 策略规划与场景门禁：`packages/strategy-analysis/src/analysis.ts`、`packages/scenarios/src/{pendingScenarios.ts,pendingScenarios.disabled.ts,registry.ts}`
+  - 新增场景与几何管道：`content/scenarios/{hist-2022-hungary-01,syn-danube-gp-01,hist-2022-monaco-01,syn-riviera-gp-01}/`、`tools/data-pipeline/geometry/import_mit_circuit_geojson.py`
+  - 前端指挥台：`apps/web/src/app/{gameController.ts,radioFeed.ts}`、`apps/web/src/components/{TopControlBar,DualCarCommands,TrackMap,StrategySuite,SettlementScreen}.tsx`、`apps/web/src/styles/pitwall.css`
+- 验证（全部改动完成后实测通过）：
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **9 文件 / 61 测试**全通过、`vite build` 通过）。
+  - `python3 -m unittest discover -s tools/data-pipeline/tests`：**8/8** 测试通过（MIT 摩纳哥/亨格罗宁几何加载与分段校准回归全通过）。
+  - 真实 Chrome 浏览器端到端回归（全部 **7 项**测试通过，`consoleErrorCount=0` / `pageErrorCount=0`）：
+    - [sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[sprint1-browser.mjs](tests/e2e/sprint1-browser.mjs)、[sprint2-browser.mjs](tests/e2e/sprint2-browser.mjs)、[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint4-browser.mjs](tests/e2e/sprint4-browser.mjs)、[sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)；
+    - 实测验证：`1440×900` 桌面零滚动、`390×844` 移动端零溢出（含修复多停卡片窄屏堆叠后截图复检）、`20x` 倍速 `16.67ms` 帧时零卡顿、专业模式隐藏推荐高亮、`hist-2022-hungary-01` 70 圈与 `hist-2022-monaco-01` 无 L19 假红旗。
+  - 公开构建门禁校验：`npm --workspace @pitwall/web run build` 产物校验包含 `circuit-riviera-harbor` 与 `circuit-danube-valley`，严格排除 `circuit-monaco-2022` 与 `circuit-hungary-2022`；本地开发服务器 `http://localhost:5173` 返回 HTTP `200`。
 - 明确下一步：
-  1. 用户试玩并评审新版「黑曜石碳纤」视觉质感与操作台体验。
-  2. 人工评审确认后按 `ROADMAP.md` 进入 Sprint 5。
+  1. 停止于 Sprint 5 阶段门等待用户人工试玩及评审（含 `syn-danube-gp-01` 与隔离预览态 `hist-2022-hungary-01` / `hist-2022-monaco-01`）。
+  2. 评审通过后按 `ROADMAP.md` 进入 Sprint 6（或根据评审意见微调停站故障率/赛事参数）。

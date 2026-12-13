@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
   getScenarioBundleById,
+  getSynDanubeGp01Bundle,
   getSynDryHighspeed01Bundle,
   getSynRivieraGp01Bundle,
   getSynWetStreet01Bundle,
@@ -33,9 +35,13 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
       'syn-wet-street-01',
       'syn-dry-highspeed-01',
       'syn-riviera-gp-01',
+      'syn-danube-gp-01',
       'hist-2022-monaco-01',
+      'hist-2022-hungary-01',
     ]);
     expect(getScenarioBundleById('hist-2022-monaco-01').scenario.id).toBe('hist-2022-monaco-01');
+    expect(getScenarioBundleById('syn-danube-gp-01').scenario.id).toBe('syn-danube-gp-01');
+    expect(getScenarioBundleById('hist-2022-hungary-01').scenario.id).toBe('hist-2022-hungary-01');
   });
 
   it('rejects unknown scenario IDs', () => {
@@ -98,5 +104,27 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     bundle.scenario.title = 'MUTATED';
     const fresh = getSynWetStreet01Bundle();
     expect(fresh.scenario.title).not.toBe('MUTATED');
+  });
+
+  it('loads and validates Sprint 5 Danube Valley public scenario and MIT Hungaroring prototype', () => {
+    const danube = getSynDanubeGp01Bundle();
+    expect(danube.scenario.synthetic).toBe(true);
+    expect(danube.scenario.provenance.licenseStatus).toBe('synthetic-internal');
+    expect(danube.scenario.scheduledLaps).toBe(68);
+    expect(danube.ruleset.mandatoryDryCompounds).toBe(2);
+    expect(danube.ruleset.requiredCapabilities).toContain('team_orders');
+    expect(danube.ruleset.requiredCapabilities).toContain('dynamic_incidents');
+    expect(danube.circuit.sectorTraits).toHaveLength(3);
+    expect(danube.scenario.initialCars).toHaveLength(20);
+
+    const hungary = getHist2022Hungary01Bundle();
+    expect(hungary.scenario.synthetic).toBe(false);
+    expect(hungary.scenario.provenance.licenseStatus).toBe('pending');
+    expect(hungary.circuit.id).toBe('circuit-hungary-2022');
+    expect(hungary.circuit.lengthM).toBe(4381);
+    expect(hungary.circuit.trackPoints.length).toBe(54);
+    expect(hungary.circuit.pitPoints?.length).toBe(8);
+    expect(hungary.scenario.takeoverLap).toBe(38);
+    expect(hungary.scenario.initialWeather.trackTempC).toBe(25.5);
   });
 });

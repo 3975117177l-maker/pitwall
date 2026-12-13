@@ -1,0 +1,227 @@
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const PORT = 4179;
+const BASE_URL = `http://127.0.0.1:${PORT}/`;
+const OUT_DIR =
+  process.env.PITWALL_SHOTS_DIR ??
+  '/Users/ccy/.gemini/antigravity/brain/192b87dc-2de6-4fdd-99d9-ed73673dc334/scratch';
+const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`Assertion failed: ${msg}`);
+}
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`Preview server did not become ready at ${url}`);
+}
+
+async function runWithPreview(buildEnv, fn) {
+  execSync('npm run build --workspace=@pitwall/web', {
+    cwd: process.cwd(),
+    env: { ...process.env, ...buildEnv },
+    stdio: 'pipe',
+  });
+
+  const serverProc = spawn(
+    'npx',
+    ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+    { cwd: path.resolve(process.cwd(), 'apps/web'), stdio: 'pipe' },
+  );
+
+  const browser = await chromium.launch({
+    executablePath: CHROME_PATH,
+    headless: true,
+  });
+
+  try {
+    await waitForServer(BASE_URL);
+    return await fn(browser);
+  } finally {
+    await browser.close();
+    serverProc.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+const consoleErrors = [];
+const pageErrors = [];
+
+const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false' }, async (browser) => {
+  // 1. Desktop 1440x900 on public syn-danube-gp-01
+  const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await desktopCtx.newPage();
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`[danube-desktop] ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => pageErrors.push(`[danube-desktop] ${err.message}`));
+
+  await page.goto(`${BASE_URL}?scenario=syn-danube-gp-01`, { waitUntil: 'networkidle' });
+  const tabsCount = await page.locator('.scenario-tab').count();
+  assert(tabsCount === 4, `Expected 4 public tabs, got ${tabsCount}`);
+  const pendingLeaks = await page.locator('.scenario-tab:has-text("摩纳哥"), .scenario-tab:has-text("匈牙利")').count();
+  assert(pendingLeaks === 0, `Pending historical tabs leaked into public UI: ${pendingLeaks}`);
+
+  await page.locator('[data-testid="start-race-btn"]').click();
+  await page.locator('[data-testid="timing-table"]').waitFor({ state: 'visible' });
+
+  // Zero scroll check at 1440x900
+  const dim = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  assert(
+    dim.scrollWidth <= dim.innerWidth && dim.scrollHeight <= dim.innerHeight,
+    `Desktop Danube overflow: ${JSON.stringify(dim)}`,
+  );
+
+  // Verify W02 rubber telemetry + 20x speed + total clock
+  const trackMeta = await page.locator('[data-testid="track-map-meta"]').innerText();
+  assert(trackMeta.includes('橡胶'), `Missing W02 rubber readout: ${trackMeta}`);
+  await page.locator('[data-testid="total-clock-countdown"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="speed-20x"]').click();
+
+  // Verify S02 team orders (HOLD + SWAP)
+  const cmdArea = page.locator('.desktop-dual-commands');
+  await cmdArea.locator('[data-testid="order-drv-sat-hold"]').click();
+  await page.waitForTimeout(250);
+  const satHoldActive = await cmdArea.locator('[data-testid="order-drv-sat-hold"]').evaluate((el) =>
+    el.classList.contains('active'),
+  );
+  assert(satHoldActive, 'SAT hold order button did not activate');
+
+  await cmdArea.locator('[data-testid="order-drv-van-swap"]').click();
+  await page.waitForTimeout(250);
+
+  // Verify Multi-Stop Planning tab
+  await page.locator('[data-testid="tyre-tab-plans"]').click();
+  await page.locator('[data-testid="multi-stop-plans"]').waitFor({ state: 'visible' });
+  const multiStopText = await page.locator('[data-testid="multi-stop-plans"]').innerText();
+  assert(multiStopText.includes('硬胎 (H)') && multiStopText.includes('VAN') && multiStopText.includes('SAT'), `Unexpected multi-stop panel: ${multiStopText}`);
+
+  // Verify Pro Mode hides subjective recommendation badges & toggles auto-pause off
+  await page.locator('[data-testid="mode-toggle-btn"]').click();
+  const proFlag = await page.locator('[data-pro-mode="true"]').count();
+  assert(proFlag === 1, 'StrategySuite did not enter data-pro-mode="true"');
+  const bestCellsInPro = await page.locator('.pit-win-cell.is-best, .multi-stop-row.is-best').count();
+  assert(bestCellsInPro === 0, `Pro mode leaked ${bestCellsInPro} subjective recommendation highlights`);
+
+  // Ensure smooth 20x animation
+  await page.evaluate(() => window.__resetPitwallAnimStats?.());
+  await page.waitForTimeout(1400);
+  const anim20x = await page.evaluate(() => window.__pitwallAnimStats);
+  assert(
+    anim20x && anim20x.avgFrameMs <= 25 && anim20x.stallsOver250ms === 0,
+    `20x anim failed: ${JSON.stringify(anim20x)}`,
+  );
+
+  // Also check auto-pause button works cleanly
+  await page.locator('[data-testid="auto-pause-toggle"]').click();
+  const pauseToggleText = await page.locator('[data-testid="auto-pause-toggle"]').innerText();
+  assert(pauseToggleText.includes('开'), `Auto pause toggle failed: ${pauseToggleText}`);
+
+  const desktopShot = path.join(OUT_DIR, 'sprint5-desktop-danube-pro.png');
+  await page.screenshot({ path: desktopShot, fullPage: false });
+  await desktopCtx.close();
+
+  // 2. Mobile 390x844 on syn-danube-gp-01
+  const mobileCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const mPage = await mobileCtx.newPage();
+  mPage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`[danube-mobile] ${msg.text()}`);
+  });
+  mPage.on('pageerror', (err) => pageErrors.push(`[danube-mobile] ${err.message}`));
+
+  await mPage.goto(`${BASE_URL}?scenario=syn-danube-gp-01`, { waitUntil: 'networkidle' });
+  await mPage.locator('[data-testid="start-race-btn"]').click();
+  await mPage.locator('.track-svg').waitFor({ state: 'visible' });
+  await mPage.locator('[data-testid="mobile-tab-strategy"]').click();
+  await mPage.locator('[data-testid="tyre-tab-plans"]').click();
+  await mPage.locator('[data-testid="multi-stop-plans"]').waitFor({ state: 'visible' });
+
+  const mobileDim = await mPage.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  assert(mobileDim.scrollWidth <= mobileDim.innerWidth, `Mobile overflow: ${JSON.stringify(mobileDim)}`);
+
+  const mobileShot = path.join(OUT_DIR, 'sprint5-mobile-danube.png');
+  await mPage.screenshot({ path: mobileShot, fullPage: false });
+  await mobileCtx.close();
+
+  return { dim, trackMeta, anim20x, mobileDim, desktopShot, mobileShot };
+});
+
+let partBResult;
+try {
+  partBResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'true' }, async (browser) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`[hungary-preview] ${msg.text()}`);
+    });
+    page.on('pageerror', (err) => pageErrors.push(`[hungary-preview] ${err.message}`));
+
+    await page.goto(`${BASE_URL}?scenario=hist-2022-hungary-01`, { waitUntil: 'networkidle' });
+    const allTabsCount = await page.locator('.scenario-tab').count();
+    assert(allTabsCount === 6, `Expected 6 total scenarios in preview build, got ${allTabsCount}`);
+
+    await page.locator('[data-testid="start-race-btn"]').click();
+    await page.locator('[data-testid="lap-counter"]').waitFor({ state: 'visible' });
+    const lapText = await page.locator('[data-testid="lap-counter"]').innerText();
+    assert(lapText.endsWith('/70'), `Expected 70 laps for 2022 Hungary, got ${lapText}`);
+
+    await page.locator('[data-testid="tyre-tab-plans"]').click();
+    const hunMultiText = await page.locator('[data-testid="multi-stop-plans"]').innerText();
+    assert(hunMultiText.includes('25.5°C'), `Expected 25.5°C cold warning in Hungary: ${hunMultiText}`);
+
+    const hungaryShot = path.join(OUT_DIR, 'sprint5-desktop-hungary.png');
+    await page.screenshot({ path: hungaryShot, fullPage: false });
+    await ctx.close();
+
+    return { allTabsCount, lapText, hungaryShot };
+  });
+} finally {
+  execSync('npm run build --workspace=@pitwall/web', {
+    cwd: process.cwd(),
+    env: { ...process.env, VITE_ENABLE_PENDING_SCENARIOS: 'false' },
+    stdio: 'pipe',
+  });
+}
+
+assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('; ')}`);
+assert(pageErrors.length === 0, `Page errors: ${pageErrors.join('; ')}`);
+
+console.log(
+  JSON.stringify(
+    {
+      status: 'PASSED',
+      partA_publicDanube: partAResult,
+      partB_previewHungary: partBResult,
+      consoleErrorCount: consoleErrors.length,
+      pageErrorCount: pageErrors.length,
+    },
+    null,
+    2,
+  ),
+);

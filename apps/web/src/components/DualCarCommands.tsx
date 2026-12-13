@@ -3,6 +3,7 @@ import type {
   CommandRecord,
   PaceMode,
   PlayerObservation,
+  TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
 import { CLIFF_RISK_META, COMPOUND_META, formatThermalZoneLabel } from './format.js';
@@ -18,6 +19,7 @@ interface DualCarCommandsProps {
   onBox: (driverId: string, compound: TyreCompound) => void;
   onCancelPit: (driverId: string) => void;
   onSetPace: (driverId: string, paceMode: PaceMode) => void;
+  onSetTeamOrder: (driverId: string, teamOrder: TeamOrderMode) => void;
 }
 
 const COMPOUNDS: TyreCompound[] = ['S', 'M', 'H', 'I', 'W'];
@@ -25,6 +27,11 @@ const PACE_OPTIONS: Array<{ mode: PaceMode; label: string }> = [
   { mode: 'save', label: '省胎' },
   { mode: 'normal', label: '标准' },
   { mode: 'push', label: '推进' },
+];
+const ORDER_OPTIONS: Array<{ mode: TeamOrderMode; label: string; title: string }> = [
+  { mode: 'free', label: '自由', title: '允许队友间正常竞争' },
+  { mode: 'hold', label: '保持', title: '保持当前位置，不主动超越前方队友' },
+  { mode: 'swap', label: '换位', title: '绿旗下安全窗口主动与相邻队友交换位置' },
 ];
 
 function getLatestCarCommand(
@@ -47,6 +54,7 @@ function CarCommandCard({
   onBox,
   onCancelPit,
   onSetPace,
+  onSetTeamOrder,
   compact,
 }: {
   car: CarStandingView;
@@ -58,6 +66,7 @@ function CarCommandCard({
   onBox: (driverId: string, compound: TyreCompound) => void;
   onCancelPit: (driverId: string) => void;
   onSetPace: (driverId: string, paceMode: PaceMode) => void;
+  onSetTeamOrder: (driverId: string, teamOrder: TeamOrderMode) => void;
   compact?: boolean;
 }) {
   const currentTyre = COMPOUND_META[car.tyreCompound];
@@ -203,6 +212,24 @@ function CarCommandCard({
               </button>
             ))}
           </div>
+          <div className="order-group" role="group" aria-label={`${car.driverCode} 车队指令`}>
+            {ORDER_OPTIONS.map((opt) => (
+              <button
+                key={opt.mode}
+                type="button"
+                disabled={car.status !== 'running'}
+                title={opt.title}
+                data-testid={`order-${car.driverId}-${opt.mode}`}
+                className={`btn-order ${car.teamOrder === opt.mode ? 'active' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSetTeamOrder(car.driverId, opt.mode);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -220,6 +247,7 @@ export function DualCarCommands({
   onBox,
   onCancelPit,
   onSetPace,
+  onSetTeamOrder,
 }: DualCarCommandsProps) {
   const playerCars = playerDriverIds
     .map((id) => observation.cars.find((c) => c.driverId === id))
@@ -251,6 +279,7 @@ export function DualCarCommands({
             onBox={onBox}
             onCancelPit={onCancelPit}
             onSetPace={onSetPace}
+            onSetTeamOrder={onSetTeamOrder}
           />
         ))}
       </div>
@@ -291,6 +320,7 @@ export function DualCarCommands({
             onBox={onBox}
             onCancelPit={onCancelPit}
             onSetPace={onSetPace}
+            onSetTeamOrder={onSetTeamOrder}
             compact
           />
         )}

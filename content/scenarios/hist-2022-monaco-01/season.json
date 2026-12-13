@@ -5,16 +5,16 @@
   "year": 2022,
   "provenance": "estimated",
   "teams": [
-    { "id": "team-fer", "name": "Scuderia Ferrari", "shortName": "FER", "color": "#E53935", "carPaceDeltaMs": -260 },
-    { "id": "team-rbr", "name": "Red Bull Racing", "shortName": "RBR", "color": "#3671C6", "carPaceDeltaMs": -240 },
-    { "id": "team-mer", "name": "Mercedes", "shortName": "MER", "color": "#27F4D2", "carPaceDeltaMs": -40 },
-    { "id": "team-mcl", "name": "McLaren", "shortName": "MCL", "color": "#FF8000", "carPaceDeltaMs": 40 },
-    { "id": "team-alp", "name": "Alpine", "shortName": "ALP", "color": "#2293D1", "carPaceDeltaMs": 140 },
-    { "id": "team-amr", "name": "Aston Martin", "shortName": "AMR", "color": "#358C75", "carPaceDeltaMs": 280 },
-    { "id": "team-alf", "name": "Alfa Romeo", "shortName": "ALF", "color": "#B12039", "carPaceDeltaMs": 210 },
-    { "id": "team-at", "name": "AlphaTauri", "shortName": "AT", "color": "#5E8FAA", "carPaceDeltaMs": 260 },
-    { "id": "team-wil", "name": "Williams", "shortName": "WIL", "color": "#37BEDD", "carPaceDeltaMs": 440 },
-    { "id": "team-haa", "name": "Haas", "shortName": "HAA", "color": "#B6BABD", "carPaceDeltaMs": 310 }
+    { "id": "team-fer", "name": "Scuderia Ferrari", "shortName": "FER", "color": "#E53935", "carPaceDeltaMs": -260, "carProfile": { "powerDeltaMs": -105, "aeroDeltaMs": -130, "tractionDeltaMs": -145 }, "strategyRisk": "balanced" },
+    { "id": "team-rbr", "name": "Red Bull Racing", "shortName": "RBR", "color": "#3671C6", "carPaceDeltaMs": -240, "carProfile": { "powerDeltaMs": -175, "aeroDeltaMs": -120, "tractionDeltaMs": -110 }, "strategyRisk": "aggressive" },
+    { "id": "team-mer", "name": "Mercedes", "shortName": "MER", "color": "#27F4D2", "carPaceDeltaMs": -40, "carProfile": { "powerDeltaMs": -55, "aeroDeltaMs": -85, "tractionDeltaMs": -60 }, "strategyRisk": "conservative" },
+    { "id": "team-mcl", "name": "McLaren", "shortName": "MCL", "color": "#FF8000", "carPaceDeltaMs": 40, "carProfile": { "powerDeltaMs": 10, "aeroDeltaMs": 30, "tractionDeltaMs": 40 }, "strategyRisk": "balanced" },
+    { "id": "team-alp", "name": "Alpine", "shortName": "ALP", "color": "#2293D1", "carPaceDeltaMs": 140, "carProfile": { "powerDeltaMs": -25, "aeroDeltaMs": 85, "tractionDeltaMs": 75 }, "strategyRisk": "aggressive" },
+    { "id": "team-amr", "name": "Aston Martin", "shortName": "AMR", "color": "#358C75", "carPaceDeltaMs": 280, "carProfile": { "powerDeltaMs": 110, "aeroDeltaMs": 135, "tractionDeltaMs": 95 }, "strategyRisk": "conservative" },
+    { "id": "team-alf", "name": "Alfa Romeo", "shortName": "ALF", "color": "#B12039", "carPaceDeltaMs": 210, "carProfile": { "powerDeltaMs": 85, "aeroDeltaMs": 105, "tractionDeltaMs": 70 }, "strategyRisk": "balanced" },
+    { "id": "team-at", "name": "AlphaTauri", "shortName": "AT", "color": "#5E8FAA", "carPaceDeltaMs": 260, "carProfile": { "powerDeltaMs": 115, "aeroDeltaMs": 125, "tractionDeltaMs": 110 }, "strategyRisk": "balanced" },
+    { "id": "team-wil", "name": "Williams", "shortName": "WIL", "color": "#37BEDD", "carPaceDeltaMs": 440, "carProfile": { "powerDeltaMs": -35, "aeroDeltaMs": 290, "tractionDeltaMs": 210 }, "strategyRisk": "conservative" },
+    { "id": "team-haa", "name": "Haas", "shortName": "HAA", "color": "#B6BABD", "carPaceDeltaMs": 310, "carProfile": { "powerDeltaMs": 135, "aeroDeltaMs": 165, "tractionDeltaMs": 125 }, "strategyRisk": "aggressive" }
   ],
   "compounds": {
     "S": {

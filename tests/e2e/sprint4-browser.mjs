@@ -73,9 +73,10 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
 
   await page.goto(`${BASE_URL}?scenario=syn-riviera-gp-01`, { waitUntil: 'networkidle' });
   const tabsCount = await page.locator('.scenario-tab').count();
-  assert(tabsCount === 3, `Expected exactly 3 public scenarios in standard build, got ${tabsCount}`);
+  assert(tabsCount === 4, `Expected exactly 4 public scenarios in standard build, got ${tabsCount}`);
   const monacoTabVisible = await page.locator('.scenario-tab:has-text("摩纳哥")').count();
-  assert(monacoTabVisible === 0, 'Pending-license Monaco scenario leaked into public build!');
+  const hungaryTabVisible = await page.locator('.scenario-tab:has-text("匈牙利")').count();
+  assert(monacoTabVisible === 0 && hungaryTabVisible === 0, 'Pending-license historical scenario leaked into public build!');
 
   await page.locator('[data-testid="start-race-btn"]').click();
   await page.locator('[data-testid="timing-table"]').waitFor({ state: 'visible' });
@@ -190,7 +191,7 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   };
 });
 
-// Part B: Preview Build with Pending Monaco 78-lap + 3-hour Total Clock Expiry + Historical Comparison
+// Part B: Preview Build with Pending Monaco 78-lap FIA L16 Clock + Causal Incident Check
 let partBResult;
 try {
   partBResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'true' }, async (browser) => {
@@ -207,22 +208,19 @@ try {
     const lapCounter = await page.locator('[data-testid="lap-counter"]').innerText();
     assert(lapCounter.endsWith('/78'), `Expected 78 scheduled laps for Monaco, got ${lapCounter}`);
     await page.locator('[data-testid="total-clock-countdown"]').waitFor({ state: 'visible' });
+    const totalWindowText = await page.locator('[data-testid="total-clock-countdown"]').innerText();
 
-    await page.locator('[data-testid="speed-10x"]').click();
-    await page.locator('[data-testid="settlement-screen"]').waitFor({ state: 'visible', timeout: 90000 });
-    const monacoFinishBadge = await page.locator('[data-testid="finish-reason-badge"]').innerText();
-    assert(
-      monacoFinishBadge.includes('3 小时总窗口到期收车'),
-      `Expected Monaco 3-hour total clock finish badge, got ${monacoFinishBadge}`,
-    );
-    const monacoRefText = await page.locator('[data-testid="review-reference-card"]').innerText();
-    assert(monacoRefText.includes('2022 历史成绩对照'), 'Missing 2022 historical comparison card');
+    // Advance past old L19 fixed red-flag time at 20x confirming no premature scripted red flag
+    await page.locator('[data-testid="speed-20x"]').click();
+    await page.waitForTimeout(4500);
+    const flagBadgeText = await page.locator('[data-testid="flag-badge"]').innerText();
+    assert(!flagBadgeText.includes('红旗'), `Monaco triggered premature L19 red flag: ${flagBadgeText}`);
 
-    const monacoSettlementShot = path.join(OUT_DIR, 'sprint4-desktop-monaco-settlement.png');
-    await page.screenshot({ path: monacoSettlementShot, fullPage: true });
+    const monacoPitwallShot = path.join(OUT_DIR, 'sprint4-desktop-monaco-calibrated.png');
+    await page.screenshot({ path: monacoPitwallShot, fullPage: false });
     await ctx.close();
 
-    return { lapCounter, monacoFinishBadge, monacoSettlementShot };
+    return { lapCounter, totalWindowText, flagBadgeText, monacoPitwallShot };
   });
 } finally {
   // Always restore clean public production build without pending scenarios

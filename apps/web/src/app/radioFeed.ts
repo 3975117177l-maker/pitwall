@@ -367,6 +367,59 @@ export class RadioFeedCurator {
         };
       }
 
+      case 'TEAM_ORDER_UPDATED': {
+        if (!isPlayer) return null;
+        const orderVal = String(evt.payload.teamOrder ?? 'free');
+        const label = orderVal === 'hold' ? '保持位置' : orderVal === 'swap' ? '让位交换' : '自由竞争';
+        return {
+          id: evt.id,
+          simulationTimeMs: evt.simulationTimeMs,
+          severity: 'high',
+          category: 'player',
+          tag: `${driverCode}·车队指令`,
+          message: `向 ${driverCode} 下达指令：${label}`,
+          dedupeKey: `order:${evt.driverId}:${orderVal}`,
+        };
+      }
+
+      case 'TEAM_ORDER_SWAP_COMPLETED': {
+        if (!isPlayer) return null;
+        return {
+          id: evt.id,
+          simulationTimeMs: evt.simulationTimeMs,
+          severity: 'high',
+          category: 'player',
+          tag: '车队换位',
+          message: evt.message,
+          dedupeKey: `swap-done:${evt.driverId ?? 'team'}`,
+        };
+      }
+
+      case 'PIT_STOP_ISSUE': {
+        if (!isPlayer && !isDirectThreat(evt.driverId)) return null;
+        return {
+          id: evt.id,
+          simulationTimeMs: evt.simulationTimeMs,
+          severity: isPlayer ? 'critical' : 'strategic',
+          category: isPlayer ? 'player' : 'rival',
+          tag: `${driverCode}·进站异常`,
+          message: evt.message,
+          dedupeKey: `pit-issue:${evt.driverId}`,
+        };
+      }
+
+      case 'CAR_RETIRED': {
+        return {
+          id: evt.id,
+          simulationTimeMs: evt.simulationTimeMs,
+          severity: isPlayer ? 'critical' : 'high',
+          category: isPlayer ? 'player' : 'race_control',
+          tag: '退赛',
+          message: evt.message,
+          dedupeKey: `retired:${evt.driverId}`,
+        };
+      }
+
       default:
         return null;
     }

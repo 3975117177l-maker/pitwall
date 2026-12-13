@@ -2,6 +2,7 @@ import type {
   DiagnosticLogEntry,
   DualCarStrategyPrediction,
   GameDifficulty,
+  MultiStopStrategySummary,
   PaceMode,
   PitRejoinPrediction,
   PlayerObservation,
@@ -9,6 +10,7 @@ import type {
   RaceEvent,
   RaceState,
   ScenarioBundle,
+  TeamOrderMode,
   TyreCompound,
   TyreCrossoverSummary,
   TyreDegCurvePoint,
@@ -16,6 +18,7 @@ import type {
 } from '@pitwall/contracts';
 import { buildPlayerObservation, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import {
+  computeMultiStopPlans,
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
@@ -25,7 +28,7 @@ import {
 } from '@pitwall/strategy-analysis';
 import { type CuratedRadioMessage, RadioFeedCurator } from './radioFeed.js';
 
-export type PlaybackSpeed = 1 | 2 | 5 | 10;
+export type PlaybackSpeed = 1 | 2 | 5 | 10 | 20;
 
 export interface TickSchedule {
   wallIntervalMs: number;
@@ -42,6 +45,8 @@ export function getTickSchedule(speed: PlaybackSpeed): TickSchedule {
       return { wallIntervalMs: 100, stepsPerTick: 2 };
     case 10:
       return { wallIntervalMs: 100, stepsPerTick: 4 };
+    case 20:
+      return { wallIntervalMs: 100, stepsPerTick: 8 };
   }
 }
 
@@ -53,6 +58,7 @@ export interface GameControllerSnapshot {
   paused: boolean;
   speed: PlaybackSpeed;
   difficulty: GameDifficulty;
+  autoPauseOnCritical: boolean;
   seed: number;
   alertBanner: string | null;
   lastActionNotice: string | null;
@@ -65,6 +71,7 @@ export class GameController {
   private state: RaceState;
   private seed: number;
   private difficulty: GameDifficulty;
+  private autoPauseOnCritical: boolean;
   private paused = false;
   private speed: PlaybackSpeed = 2;
   private recentEvents: RaceEvent[] = [];
@@ -80,11 +87,13 @@ export class GameController {
   private crossoverCache: { revision: number; data: TyreCrossoverSummary } | null = null;
   private degCurveCache = new Map<string, TyreDegCurvePoint[]>();
   private tyreAnalysisCache = new Map<string, TyreStrategyAnalysis>();
+  private multiStopCache = new Map<string, MultiStopStrategySummary>();
 
   constructor(bundle: ScenarioBundle, seed = 202604, difficulty: GameDifficulty = 'casual') {
     this.bundle = bundle;
     this.seed = seed;
     this.difficulty = difficulty;
+    this.autoPauseOnCritical = false;
     this.state = initialize(bundle, seed);
     this.radioCurator.reset('策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。');
   }
@@ -102,6 +111,7 @@ export class GameController {
     this.bundle = bundle;
     this.seed = seed;
     this.difficulty = difficulty;
+    this.autoPauseOnCritical = false;
     this.paused = false;
     this.speed = 2;
     this.recentEvents = [];
@@ -113,6 +123,7 @@ export class GameController {
     this.crossoverCache = null;
     this.degCurveCache.clear();
     this.tyreAnalysisCache.clear();
+    this.multiStopCache.clear();
     this.state = initialize(bundle, seed);
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
     this.radioCurator.reset(
@@ -149,6 +160,20 @@ export class GameController {
     return this.getSnapshot();
   }
 
+  setAutoPauseOnCritical(enabled: boolean): GameControllerSnapshot {
+    this.autoPauseOnCritical = enabled;
+    return this.getSnapshot();
+  }
+
+  setDifficulty(difficulty: GameDifficulty): GameControllerSnapshot {
+    this.difficulty = difficulty;
+    this.lastActionNotice =
+      difficulty === 'pro'
+        ? '已切换为专业模式：隐藏主观策略推荐，仅展示客观工程数据'
+        : '已切换为休闲模式：恢复窗口高亮与策略分析提示';
+    return this.getSnapshot();
+  }
+
   tick(stepsCount?: number): GameControllerSnapshot {
     if (this.paused || this.state.phase === 'finished') {
       return this.getSnapshot();
@@ -161,6 +186,24 @@ export class GameController {
       const res = step(this.state, { dtMs: FIXED_STEP_MS });
       this.state = res.state;
       this.appendLogs(res.events, res.diagnostics);
+      if (this.autoPauseOnCritical) {
+        const criticalEvt = res.events.find(
+          (e) =>
+            (e.type === 'GLOBAL_PHASE_CHANGED' &&
+              (e.payload.phase === 'vsc' ||
+                e.payload.phase === 'safety_car' ||
+                e.payload.phase === 'red_flag')) ||
+            e.type === 'WEATHER_CHANGED' ||
+            e.type === 'PIT_STOP_ISSUE' ||
+            (e.type === 'CAR_RETIRED' &&
+              Boolean(e.driverId && this.state.playerDriverIds.includes(e.driverId))),
+        );
+        if (criticalEvt) {
+          this.paused = true;
+          this.lastActionNotice = `关键事件已自动暂停：${criticalEvt.message}`;
+          break;
+        }
+      }
     }
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
     return this.getSnapshot();
@@ -220,6 +263,19 @@ export class GameController {
       issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_PACE',
       paceMode,
+      source: 'player',
+    };
+    return this.dispatchCommand(cmd);
+  }
+
+  setTeamOrder(driverId: string, teamOrder: TeamOrderMode): GameControllerSnapshot {
+    this.commandCounter += 1;
+    const cmd: RaceCommand = {
+      id: `cmd-order-${this.commandCounter}`,
+      driverId,
+      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      type: 'SET_TEAM_ORDER',
+      teamOrder,
       source: 'player',
     };
     return this.dispatchCommand(cmd);
@@ -324,6 +380,20 @@ export class GameController {
     return analysis;
   }
 
+  getMultiStopPlans(observation: PlayerObservation, driverId: string): MultiStopStrategySummary {
+    const bucket = Math.floor(observation.revision / 8);
+    const carComp = observation.cars.find((c) => c.driverId === driverId)?.tyreCompound ?? 'M';
+    const key = `${bucket}:${driverId}:${carComp}`;
+    const cached = this.multiStopCache.get(key);
+    if (cached) return cached;
+    if (this.multiStopCache.size > 24) {
+      this.multiStopCache.clear();
+    }
+    const plans = computeMultiStopPlans(observation, this.getBundleMeta(), driverId);
+    this.multiStopCache.set(key, plans);
+    return plans;
+  }
+
   getSnapshot(): GameControllerSnapshot {
     const schedule = getTickSchedule(this.speed);
     return {
@@ -334,6 +404,7 @@ export class GameController {
       paused: this.paused,
       speed: this.speed,
       difficulty: this.difficulty,
+      autoPauseOnCritical: this.autoPauseOnCritical,
       seed: this.seed,
       alertBanner: this.radioCurator.getAlertBanner(),
       lastActionNotice: this.lastActionNotice,

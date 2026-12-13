@@ -1,4 +1,4 @@
-import type { PlayerObservation } from '@pitwall/contracts';
+import type { GameDifficulty, PlayerObservation } from '@pitwall/contracts';
 import type { PlaybackSpeed } from '../app/gameController.js';
 import { FLAG_LABELS, formatRaceClock } from './format.js';
 
@@ -7,22 +7,30 @@ interface TopControlBarProps {
   playerDriverIds: [string, string];
   paused: boolean;
   speed: PlaybackSpeed;
+  difficulty: GameDifficulty;
+  autoPauseOnCritical: boolean;
   alertBanner: string | null;
   onTogglePause: () => void;
   onSetSpeed: (speed: PlaybackSpeed) => void;
+  onToggleAutoPause: () => void;
+  onToggleDifficulty: () => void;
   onBackToBriefing: () => void;
 }
 
-const SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10];
+const SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
 
 export function TopControlBar({
   observation,
   playerDriverIds,
   paused,
   speed,
+  difficulty,
+  autoPauseOnCritical,
   alertBanner,
   onTogglePause,
   onSetSpeed,
+  onToggleAutoPause,
+  onToggleDifficulty,
   onBackToBriefing,
 }: TopControlBarProps) {
   const flagInfo = FLAG_LABELS[observation.globalFlag] ?? {
@@ -61,15 +69,18 @@ export function TopControlBar({
             <span className="metric-label">净赛时</span>
             <strong className="mono">{formatRaceClock(observation.raceClock.elapsedMs)}</strong>
           </div>
-          {observation.raceClock.totalRemainingMs !== null &&
-            observation.raceClock.totalRemainingMs < 1_800_000 && (
-              <div className="metric-box" data-testid="total-clock-countdown">
-                <span className="metric-label">总窗口</span>
-                <strong className="mono text-warn">
-                  {formatRaceClock(observation.raceClock.totalRemainingMs)}
-                </strong>
-              </div>
-            )}
+          {observation.raceClock.totalRemainingMs !== null && (
+            <div className="metric-box" data-testid="total-clock-countdown">
+              <span className="metric-label">总窗口</span>
+              <strong
+                className={`mono ${
+                  observation.raceClock.totalRemainingMs < 1_800_000 ? 'text-warn' : ''
+                }`}
+              >
+                {formatRaceClock(observation.raceClock.totalRemainingMs)}
+              </strong>
+            </div>
+          )}
           <div className={`flag-pill flag-${flagInfo.tone}`} data-testid="flag-badge">
             {flagInfo.label}
           </div>
@@ -83,6 +94,24 @@ export function TopControlBar({
         </div>
 
         <div className="playback-controls">
+          <button
+            type="button"
+            className={`btn-auto-pause ${difficulty === 'pro' ? 'is-pro' : ''}`}
+            data-testid="mode-toggle-btn"
+            onClick={onToggleDifficulty}
+            title="切换策略辅助模式：专业模式隐藏主观窗口与配方推荐"
+          >
+            {difficulty === 'pro' ? '专业' : '休闲'}
+          </button>
+          <button
+            type="button"
+            className={`btn-auto-pause ${autoPauseOnCritical ? 'active' : ''}`}
+            data-testid="auto-pause-toggle"
+            onClick={onToggleAutoPause}
+            title="遇安全车/红旗/天气变化/进站故障时自动暂停"
+          >
+            关键暂停:{autoPauseOnCritical ? '开' : '关'}
+          </button>
           <button
             type="button"
             className={`btn-control ${paused ? 'btn-resume' : ''}`}

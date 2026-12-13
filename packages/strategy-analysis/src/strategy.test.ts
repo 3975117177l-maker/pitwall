@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
+  getSynDanubeGp01Bundle,
   getSynDryHighspeed01Bundle,
   getSynRivieraGp01Bundle,
 } from '@pitwall/scenarios';
@@ -15,6 +17,7 @@ import {
   buildRacePaceData,
   buildRaceTraceData,
   buildStintHistoryData,
+  computeMultiStopPlans,
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
@@ -278,13 +281,15 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(['a_first_b_next', 'b_first_a_next']).toContain(dualClose.recommendedSequence);
     expect(elapsedMs).toBeLessThan(2500);
 
-    // Advance into Monaco Red Flag window: predictions must remain valid with 0.0s pit loss and independent swap
-    const inRed = advanceUntil(s0, 1_715_000).state;
+    // Advance into Riviera Red Flag window (1_480_000..1_500_000): predictions must remain valid with 0.0s pit loss and independent swap
+    const riviera = getSynRivieraGp01Bundle();
+    const sRiv0 = initialize(riviera, 202604);
+    const inRed = advanceUntil(sRiv0, 1_485_000).state;
     const redObs = buildPlayerObservation(inRed, []);
     expect(redObs.phase).toBe('red_flag');
-    const redDual = predictDualCarStrategy(redObs, monacoBundle, {
-      carA: { driverId: 'drv-lec', targetCompound: 'M' },
-      carB: { driverId: 'drv-sai', targetCompound: 'M' },
+    const redDual = predictDualCarStrategy(redObs, riviera, {
+      carA: { driverId: 'drv-van', targetCompound: 'M' },
+      carB: { driverId: 'drv-sat', targetCompound: 'M' },
       sampleSeed: 202604,
     });
     expect(redDual.carA.valid).toBe(true);
@@ -337,5 +342,31 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(vanRow.stints[1]!.compound).toBe('I');
     expect(vanRow.stints[2]!.compound).toBe('I');
     expect(vanRow.stints[1]!.setId).not.toBe(vanRow.stints[2]!.setId);
+  });
+
+  it('computes sorted 0/1/2-stop multi-stop plans reflecting cold-track Hard warmup penalties on Danube & Hungary', () => {
+    const danube = getSynDanubeGp01Bundle();
+    const sDan0 = initialize(danube, 202605);
+    const obsDan = buildPlayerObservation(sDan0, []);
+    const plansDan = computeMultiStopPlans(obsDan, danube, 'drv-van');
+    expect(plansDan.plans.length).toBeGreaterThanOrEqual(2);
+    expect(plansDan.plans[0]!.deltaVsBestMs).toBe(0);
+    for (let i = 1; i < plansDan.plans.length; i += 1) {
+      expect(plansDan.plans[i]!.deltaVsBestMs).toBeGreaterThanOrEqual(plansDan.plans[i - 1]!.deltaVsBestMs);
+    }
+
+    const hungary = getHist2022Hungary01Bundle();
+    const sHun0 = initialize(hungary, 202207);
+    const obsHun = buildPlayerObservation(sHun0, []);
+    const plansHun = computeMultiStopPlans(obsHun, hungary, 'drv-lec');
+    expect(plansHun.plans.some((p) => p.stopsCount >= 1)).toBe(true);
+    expect(plansHun.plans[0]!.targetCompounds).not.toContain('H');
+    const oneStopHard = plansHun.plans.find((p) => p.stopsCount === 1 && p.targetCompounds.includes('H'));
+    const oneStopMedOrSoft = plansHun.plans.find(
+      (p) => p.stopsCount === 1 && (p.targetCompounds.includes('M') || p.targetCompounds.includes('S')),
+    );
+    if (oneStopHard && oneStopMedOrSoft) {
+      expect(oneStopMedOrSoft.deltaVsBestMs).toBeLessThanOrEqual(oneStopHard.deltaVsBestMs);
+    }
   });
 });
