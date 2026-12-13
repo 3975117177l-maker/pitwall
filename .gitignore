@@ -5,6 +5,7 @@
 # JavaScript / TypeScript
 node_modules/
 dist/
+*.tsbuildinfo
 coverage/
 .vite/
 playwright-report/
