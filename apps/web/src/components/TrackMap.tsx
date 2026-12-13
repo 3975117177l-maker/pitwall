@@ -72,6 +72,42 @@ export function TrackMap({
     [trackSampler, corners, lengthM],
   );
 
+  const viewMetrics = useMemo(() => {
+    const allPts = [
+      ...trackSampler.points,
+      ...pitSampler.points,
+      ...projectedCorners.map((c) => c.labelPos),
+    ];
+    if (allPts.length === 0) {
+      return {
+        viewBox: '0 0 600 340',
+        scale: 1,
+      };
+    }
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of allPts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanX = Math.max(80, maxX - minX);
+    const spanY = Math.max(80, maxY - minY);
+    const pad = Math.max(16, Math.min(24, Math.max(spanX, spanY) * 0.068));
+    const vbX = Math.round((minX - pad) * 10) / 10;
+    const vbY = Math.round((minY - pad) * 10) / 10;
+    const vbW = Math.round((spanX + pad * 2) * 10) / 10;
+    const vbH = Math.round((spanY + pad * 2) * 10) / 10;
+    const scale = Math.max(0.72, Math.min(1.08, Math.max(vbW, vbH) / 480));
+    return {
+      viewBox: `${vbX} ${vbY} ${vbW} ${vbH}`,
+      scale,
+    };
+  }, [trackSampler, pitSampler, projectedCorners]);
+
   const carGroupRefs = useRef<Record<string, SVGGElement | null>>({});
   const latestSnapshotRef = useRef({
     observation,
@@ -241,25 +277,31 @@ export function TrackMap({
   return (
     <section className="panel map-panel" aria-label="赛道实时位置图">
       <div className="panel-header">
-        <h2>赛道与维修区实时追踪</h2>
+        <h2>赛道与维修区追踪</h2>
         <span className="mono muted-sm" data-testid="track-map-meta">
-          均湿 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}%
-          {activeYellowSectors.length > 0 && ` · 局部黄旗 ${activeYellowSectors.join('/')}`}
+          湿度 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}%
+          {activeYellowSectors.length > 0 && ` · 黄旗 ${activeYellowSectors.join('/')}`}
         </span>
       </div>
 
       <div className="map-canvas-wrap">
-        <svg viewBox="0 0 600 340" className="track-svg" role="img" aria-label="赛道实时俯视图">
+        <svg
+          viewBox={viewMetrics.viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          className="track-svg"
+          role="img"
+          aria-label="赛道实时俯视图"
+        >
           {/* Pit lane path */}
           {pitSampler.svgPathData && (
             <path
               d={pitSampler.svgPathData}
               fill="none"
               stroke="#4E92DF"
-              strokeWidth="4.5"
-              strokeDasharray="6 4"
+              strokeWidth={4.4 * viewMetrics.scale}
+              strokeDasharray={`${6 * viewMetrics.scale} ${4 * viewMetrics.scale}`}
               strokeLinecap="round"
-              opacity={0.85}
+              opacity={0.9}
             />
           )}
 
@@ -269,7 +311,7 @@ export function TrackMap({
               d={trackSampler.svgPathData}
               fill="none"
               stroke="#242C38"
-              strokeWidth="15"
+              strokeWidth={14 * viewMetrics.scale}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
@@ -287,7 +329,7 @@ export function TrackMap({
                 d={d}
                 fill="none"
                 stroke={stroke}
-                strokeWidth={isYellow ? 7.5 : 6}
+                strokeWidth={(isYellow ? 7.2 : 5.8) * viewMetrics.scale}
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
@@ -297,12 +339,13 @@ export function TrackMap({
           {/* Corner numbers T1..Tn */}
           {projectedCorners.map((c) => (
             <g key={c.number} className="corner-label-group">
-              <circle cx={c.anchor.x} cy={c.anchor.y} r="2" fill="#98A2B3" />
+              <circle cx={c.anchor.x} cy={c.anchor.y} r={2.2 * viewMetrics.scale} fill="#98A2B3" />
               <text
                 x={c.labelPos.x}
                 y={c.labelPos.y}
-                fill="#8E9AAE"
-                fontSize="9.5"
+                fill="#A4B0C2"
+                fontSize={10 * viewMetrics.scale}
+                fontWeight="600"
                 textAnchor="middle"
                 dominantBaseline="middle"
               >
@@ -313,8 +356,21 @@ export function TrackMap({
 
           {/* Start / Finish line */}
           <g transform={`translate(${startPoint.x}, ${startPoint.y})`}>
-            <line x1="-6" y1="-11" x2="6" y2="11" stroke="#E4E7EC" strokeWidth="3" />
-            <text x="10" y="-10" fill="#E4E7EC" fontSize="10.5" fontWeight="700">
+            <line
+              x1={-5.5 * viewMetrics.scale}
+              y1={-10.5 * viewMetrics.scale}
+              x2={5.5 * viewMetrics.scale}
+              y2={10.5 * viewMetrics.scale}
+              stroke="#E4E7EC"
+              strokeWidth={2.8 * viewMetrics.scale}
+            />
+            <text
+              x={9 * viewMetrics.scale}
+              y={-9 * viewMetrics.scale}
+              fill="#E4E7EC"
+              fontSize={10.5 * viewMetrics.scale}
+              fontWeight="700"
+            >
               S/F
             </text>
           </g>
@@ -324,38 +380,44 @@ export function TrackMap({
             .sort((a, b) => Number(a.isPlayer) - Number(b.isPlayer))
             .map((car) => {
               const isSelected = car.driverId === selectedDriverId;
-              const r = car.isPlayer ? (isSelected ? 8.5 : 7) : 5;
+              const baseR = car.isPlayer ? (isSelected ? 8.8 : 7.5) : 5.2;
+              const r = baseR * viewMetrics.scale;
               const showLabel = car.isPlayer || car.position <= 4;
               return (
-                  <g
-                    key={car.driverId}
-                    ref={(el) => {
-                      carGroupRefs.current[car.driverId] = el;
-                      if (el && !el.getAttribute('transform')) {
-                        el.setAttribute(
-                          'transform',
-                          `translate(${car.mapPosition.x}, ${car.mapPosition.y})`,
-                        );
-                      }
-                    }}
-                    data-testid={`map-car-${car.driverId}`}
-                  >
+                <g
+                  key={car.driverId}
+                  ref={(el) => {
+                    carGroupRefs.current[car.driverId] = el;
+                    if (el && !el.getAttribute('transform')) {
+                      el.setAttribute(
+                        'transform',
+                        `translate(${car.mapPosition.x}, ${car.mapPosition.y})`,
+                      );
+                    }
+                  }}
+                  data-testid={`map-car-${car.driverId}`}
+                >
                   {car.isPlayer && (
                     <circle
-                      r={r + 3.5}
+                      r={r + 3.6 * viewMetrics.scale}
                       fill="none"
                       stroke={isSelected ? '#FFFFFF' : car.teamColor}
-                      strokeWidth="1.6"
-                      opacity={0.9}
+                      strokeWidth={1.6 * viewMetrics.scale}
+                      opacity={0.92}
                     />
                   )}
-                  <circle r={r} fill={car.teamColor} stroke="#0D1016" strokeWidth="1.5" />
+                  <circle
+                    r={r}
+                    fill={car.teamColor}
+                    stroke="#0D1016"
+                    strokeWidth={1.5 * viewMetrics.scale}
+                  />
                   {showLabel && (
                     <text
-                      x="10"
-                      y="3.5"
+                      x={10 * viewMetrics.scale}
+                      y={3.5 * viewMetrics.scale}
                       fill={car.isPlayer ? '#FFFFFF' : '#CBD5E1'}
-                      fontSize={car.isPlayer ? '11' : '9.5'}
+                      fontSize={(car.isPlayer ? 11.5 : 9.8) * viewMetrics.scale}
                       fontWeight={car.isPlayer ? '700' : '600'}
                     >
                       {car.driverCode}
@@ -387,7 +449,7 @@ export function TrackMap({
           })}
         </div>
         <div className="weather-outlook-strip">
-          <span className="pill pill-info">预测 · 未来 {observation.weatherForecast.horizonMin}m</span>
+          <span className="pill pill-info">气象预报 · 未来 {observation.weatherForecast.horizonMin} 分钟</span>
           <span className="muted-sm">{observation.weatherForecast.note}</span>
         </div>
       </div>

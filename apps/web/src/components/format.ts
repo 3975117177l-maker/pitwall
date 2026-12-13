@@ -26,14 +26,14 @@ export const SEGMENT_COLORS: Record<SegmentPerfStatus, string> = {
 export const CLIFF_RISK_META: Record<TyreCliffRisk, { label: string; tone: string }> = {
   low: { label: '稳定', tone: 'ok' },
   medium: { label: '衰减', tone: 'info' },
-  high: { label: '高压', tone: 'warn' },
-  cliff: { label: '断崖', tone: 'danger' },
+  high: { label: '临近衰减', tone: 'warn' },
+  cliff: { label: '严重衰减', tone: 'danger' },
 };
 
 export const THERMAL_ZONE_META: Record<TyreThermalZone, { label: string; tone: string }> = {
-  cold: { label: '偏冷升温', tone: 'info' },
-  optimal: { label: '工作区', tone: 'ok' },
-  hot: { label: '过热偏高', tone: 'danger' },
+  cold: { label: '胎温偏低', tone: 'info' },
+  optimal: { label: '胎温理想', tone: 'ok' },
+  hot: { label: '胎温过热', tone: 'danger' },
 };
 
 export function formatThermalZoneLabel(tempNorm: number): { zone: TyreThermalZone; label: string; tone: string } {

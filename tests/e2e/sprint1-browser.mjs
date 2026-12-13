@@ -68,7 +68,10 @@ try {
 
   // Verify dry compound rule badge & zero wetness on dry track
   const trackMeta = await page.locator('[data-testid="track-map-meta"]').innerText();
-  assert(trackMeta.includes('均湿 0%'), `Expected 0% wetness on dry scenario, got: ${trackMeta}`);
+  assert(
+    trackMeta.includes('湿度 0%') || trackMeta.includes('均湿 0%'),
+    `Expected 0% wetness on dry scenario, got: ${trackMeta}`,
+  );
 
   const desktopCmds = page.locator('.desktop-dual-commands');
   const dryRuleText = await desktopCmds.locator('[data-testid="dry-rule-drv-van"]').innerText();
@@ -102,7 +105,10 @@ try {
   await page.locator('[data-testid="scenario-tab-syn-wet-street-01"]').click();
   await page.locator('[data-testid="start-race-btn"]').click();
   const wetMeta = await page.locator('[data-testid="track-map-meta"]').innerText();
-  assert(wetMeta.includes('均湿 54%'), `Expected wet scenario reset to 54% wetness, got: ${wetMeta}`);
+  assert(
+    wetMeta.includes('湿度 54%') || wetMeta.includes('均湿 54%'),
+    `Expected wet scenario reset to 54% wetness, got: ${wetMeta}`,
+  );
 
   const desktopOverflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

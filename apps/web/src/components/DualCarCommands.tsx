@@ -77,19 +77,19 @@ function CarCommandCard({
 
   let pitStatusLabel = '未计划进站';
   if (car.path !== 'track') {
-    pitStatusLabel = '正在维修区换胎流程中';
+    pitStatusLabel = '维修区换胎中';
   } else if (latestPitCmd && car.activePitCommandId) {
     if (latestPitCmd.status === 'accepted') {
-      pitStatusLabel = `已排定进站换 ${car.pendingPitCompound}（可取消）`;
+      pitStatusLabel = `已排定进站换 ${car.pendingPitCompound} 胎（可取消）`;
     } else if (latestPitCmd.status === 'committed') {
-      pitStatusLabel = `已过承诺点，锁定本圈换 ${car.pendingPitCompound}`;
+      pitStatusLabel = `已过锁定点，本圈进站换 ${car.pendingPitCompound}`;
     } else {
       pitStatusLabel = `${latestPitCmd.status} (${car.pendingPitCompound ?? ''})`;
     }
   } else if (latestPitCmd?.status === 'cancelled') {
-    pitStatusLabel = '上次进站已取消';
+    pitStatusLabel = '已取消进站';
   } else if (latestPitCmd?.status === 'completed') {
-    pitStatusLabel = `已完成进站 (${car.pitStops} 停)`;
+    pitStatusLabel = `已完成 ${car.pitStops} 停`;
   }
 
   return (
@@ -112,7 +112,7 @@ function CarCommandCard({
             {car.tyreCompound}
           </span>
           <span className="mono muted-xs">
-            磨{car.tyreWearPct}% · {formatThermalZoneLabel(car.tyreTemperatureNorm).label}
+            磨损{car.tyreWearPct}% · {formatThermalZoneLabel(car.tyreTemperatureNorm).label}
           </span>
           {(car.tyreCliffRisk === 'high' || car.tyreCliffRisk === 'cliff') && (
             <span className={`pill pill-${cliffMeta.tone}`}>{cliffMeta.label}</span>

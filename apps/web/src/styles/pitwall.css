@@ -520,13 +520,32 @@ button:disabled {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(520px, 1.48fr) minmax(350px, 1.0fr) minmax(340px, 0.96fr);
+  grid-template-columns: minmax(508px, 1.30fr) minmax(380px, 0.98fr) minmax(470px, 1.22fr);
   gap: 8px;
-  padding: 8px 10px;
+  padding: 6px 10px;
 }
 
 .workspace-col {
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.col-map {
+  gap: 7px;
+}
+
+.map-slot {
+  flex: 1.95 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.radio-slot {
+  flex: 1 1 0;
+  min-height: 172px;
+  max-height: 228px;
   display: flex;
   flex-direction: column;
 }
@@ -594,21 +613,21 @@ button:disabled {
   text-align: left;
   color: var(--muted);
   font-weight: 600;
-  padding: 4px 4px;
+  padding: 3px 2.5px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   font-size: 10.5px;
 }
 
 .timing-table td {
-  padding: 4px 4px;
+  padding: 3.5px 2.5px;
   border-bottom: 1px solid rgba(44, 53, 69, 0.55);
   white-space: nowrap;
   vertical-align: middle;
 }
 
 .is-dense-grid .timing-table td {
-  padding: 2.5px 4px;
+  padding: 2.5px 2.5px;
 }
 
 .timing-table tr.is-player {
@@ -621,16 +640,16 @@ button:disabled {
   outline-offset: -1px;
 }
 
-.col-pos { width: 24px; text-align: right; }
-.col-delta { width: 28px; text-align: center; font-size: 10.5px; }
-.col-drv { width: 104px; overflow: hidden; }
-.col-gap { width: 50px; text-align: right; }
-.col-int { width: 46px; text-align: right; color: var(--muted); }
-.col-last { width: 62px; text-align: right; }
-.col-sectors { width: 118px; }
-.col-tyre { width: 80px; }
-.col-pit { width: 24px; text-align: center; }
-.col-status { width: 48px; text-align: right; }
+.col-pos { width: 20px; text-align: right; }
+.col-delta { width: 20px; text-align: center; font-size: 10px; }
+.col-drv { width: 92px; overflow: hidden; }
+.col-gap { width: 44px; text-align: right; }
+.col-int { width: 40px; text-align: right; color: var(--muted); }
+.col-last { width: 54px; text-align: right; }
+.col-sectors { width: 98px; }
+.col-tyre { width: 66px; }
+.col-pit { width: 18px; text-align: center; }
+.col-status { width: 38px; text-align: right; }
 
 .delta-up { color: var(--ok); }
 .delta-down { color: #ff8a80; }
@@ -823,18 +842,19 @@ button:disabled {
 
 /* Right Strategy Suite */
 .strategy-panel {
-  gap: 7px;
+  gap: 5px;
   overflow: hidden;
+  padding: 7px 9px;
 }
 
 .strat-card {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 6px 8px;
+  padding: 5px 7px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .strat-card-head {
@@ -842,7 +862,7 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .rejoin-kpi-grid {
@@ -883,7 +903,15 @@ button:disabled {
 
 .deg-svg {
   width: 100%;
-  height: 74px;
+  height: 70px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.deg-svg-trace {
+  width: 100%;
+  height: 76px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -899,10 +927,100 @@ button:disabled {
 
 .deg-svg-modal {
   width: 100%;
-  height: 210px;
+  height: 205px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 4px;
+}
+
+.joint-seq-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.joint-seq-chip {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  font-size: 9.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.joint-seq-chip span,
+.joint-seq-chip strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.joint-seq-chip.is-best {
+  border-color: var(--ok);
+  background: rgba(81, 217, 149, 0.1);
+  color: var(--text);
+}
+
+.dual-tyre-health-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.tyre-health-pill {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.tyre-health-pill.active {
+  border-color: var(--info);
+  background: rgba(78, 146, 223, 0.12);
+  color: var(--text);
+}
+
+.analytics-split-card {
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+}
+
+.stint-divider {
+  border-top: 1px solid rgba(44, 53, 69, 0.7);
+  margin: 1px 0;
+}
+
+.legend-inline-series {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.radio-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.radio-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .dual-pred-grid {
@@ -1150,11 +1268,12 @@ button:disabled {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 3px 6px;
+  padding: 2px 4px;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 10.5px;
+  font-size: 10px;
+  min-width: 0;
 }
 
 .pit-win-cell.is-best {
@@ -1168,11 +1287,13 @@ button:disabled {
 
 .pit-win-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 
 .pit-win-val {
-  font-size: 11px;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .tyre-head-actions {
@@ -1665,15 +1786,27 @@ button:disabled {
   .col-tyre { width: 68px; }
   .col-status { width: 42px; }
 
-  .mobile-only-strategy .radio-card {
+  .map-slot,
+  .radio-slot {
     display: none;
+    flex: none;
+    max-height: none;
+    min-height: 0;
   }
 
-  .mobile-only-radio .strat-card:not(.radio-card) {
-    display: none;
+  .map-slot.mobile-slot-active,
+  .radio-slot.mobile-slot-active {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .radio-slot.mobile-slot-active {
+    min-height: 360px;
   }
 
   .dual-pred-grid,
+  .dual-tyre-health-row,
+  .joint-seq-strip,
   .analytics-modal-grid {
     grid-template-columns: 1fr;
   }

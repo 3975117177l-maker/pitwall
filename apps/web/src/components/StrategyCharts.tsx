@@ -29,12 +29,12 @@ export function RaceTraceChart({
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const data: RaceTraceData = buildRaceTraceData(observation, referenceMode, dualPrediction);
-  const svgW = compact ? 304 : 640;
-  const svgH = compact ? 104 : 230;
-  const padL = 34;
+  const svgW = compact ? 360 : 640;
+  const svgH = compact ? 92 : 220;
+  const padL = 36;
   const padR = 14;
   const padT = 12;
-  const padB = 20;
+  const padB = 18;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -59,7 +59,7 @@ export function RaceTraceChart({
     <div className="chart-block" data-testid="race-trace-chart">
       <div className="chart-subhead">
         <span className="muted-xs">
-          基准：{data.referenceLabel} · <strong>+领先↑ / −落后↓ (s)</strong>
+          <strong>车距轨迹</strong> · 0秒={data.referenceLabel}（向上=拉近领先 / 向下=落后，秒）
         </span>
         <div className="radio-filter-row" role="group" aria-label="车距轨迹参照车">
           {(
@@ -84,9 +84,9 @@ export function RaceTraceChart({
 
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
-        className={compact ? 'deg-svg-tall' : 'deg-svg-modal'}
+        className={compact ? 'deg-svg-trace' : 'deg-svg-modal'}
         role="img"
-        aria-label="相对参考车圈差与进站轨迹图"
+        aria-label="相对参照车累计时间差轨迹图，纵轴为秒差，横轴为圈数"
         onMouseLeave={() => setHoverLap(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
@@ -136,7 +136,9 @@ export function RaceTraceChart({
               : s.driverId === playerIds[1]
                 ? '#F4CB59'
                 : s.teamColor || (sIdx % 2 === 0 ? '#5BB7F0' : '#8E9AAE');
-          const histPts = s.points.map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`).join(' ');
+          const histPts = s.points
+            .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
+            .join(' ');
           const predPts = (s.predictedPitPoints ?? [])
             .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
             .join(' ');
@@ -148,7 +150,7 @@ export function RaceTraceChart({
                   stroke={stroke}
                   strokeWidth={1.6}
                   strokeDasharray="3.5 2.5"
-                  opacity="0.85"
+                  opacity="0.88"
                   points={predPts}
                 />
               )}
@@ -168,7 +170,7 @@ export function RaceTraceChart({
                     key={`${s.driverId}-pit-${p.lap}`}
                     cx={toX(p.lap)}
                     cy={toY(p.deltaVsRefSec)}
-                    r={compact ? 3 : 4}
+                    r={compact ? 2.8 : 4}
                     fill={stroke}
                     stroke="#0D1016"
                     strokeWidth="1"
@@ -190,26 +192,45 @@ export function RaceTraceChart({
           />
         )}
 
-        <text x={3} y={padT + 6} fill="#8E9AAE" fontSize="8">
+        <text x={3} y={padT + 5} fill="#8E9AAE" fontSize="8">
           +{maxVal.toFixed(0)}s
         </text>
-        <text x={3} y={Math.max(padT + 14, Math.min(svgH - padB - 2, yZero + 3))} fill="#C2CAD6" fontSize="8">
-          0.0
+        <text
+          x={3}
+          y={Math.max(padT + 13, Math.min(svgH - padB - 2, yZero + 3))}
+          fill="#C2CAD6"
+          fontSize="8"
+        >
+          0.0s
         </text>
         <text x={3} y={svgH - padB} fill="#8E9AAE" fontSize="8">
           {minVal.toFixed(0)}s
         </text>
         <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="8">
-          L{data.minLap}
+          第{data.minLap}圈
         </text>
-        <text x={svgW - padR - 22} y={svgH - 4} fill="#8E9AAE" fontSize="8">
-          L{data.maxLap}
+        <text x={svgW - padR - 30} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+          第{data.maxLap}圈
         </text>
       </svg>
 
       <div className="curve-legend muted-xs">
-        <span>
-          实线=已完赛轨迹(截至L{data.observedUpToLap}) · 虚线=进站预测走向
+        <span className="legend-inline-series">
+          {data.series.slice(0, 3).map((s, idx) => {
+            const color =
+              s.driverId === playerIds[0]
+                ? '#E53935'
+                : s.driverId === playerIds[1]
+                  ? '#F4CB59'
+                  : s.teamColor || (idx % 2 === 0 ? '#5BB7F0' : '#8E9AAE');
+            return (
+              <span key={s.driverId}>
+                <i className="legend-swatch" style={{ background: color }} />
+                {s.driverCode}
+              </span>
+            );
+          })}
+          <span className="muted-xs">实线=历史 · 虚线=进站预测 · 圆点=进站圈</span>
         </span>
         {effectiveHoverLap !== null && (
           <span className="mono">
@@ -241,12 +262,12 @@ export function RacePaceChart({
   compact?: boolean;
 }) {
   const data: RacePaceData = buildRacePaceData(observation);
-  const svgW = compact ? 304 : 640;
-  const svgH = compact ? 104 : 230;
-  const padL = 38;
+  const svgW = compact ? 360 : 640;
+  const svgH = compact ? 92 : 220;
+  const padL = 40;
   const padR = 14;
   const padT = 12;
-  const padB = 20;
+  const padB = 18;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -257,9 +278,11 @@ export function RacePaceChart({
   const lapSpan = Math.max(1, maxLap - minLap);
 
   const times = allPts.map((p) => p.lapTimeSec);
-  const medianOrFallback = times.length > 0 ? [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]! : 80;
+  const medianOrFallback =
+    times.length > 0 ? [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]! : 80;
   const minSec = times.length > 0 ? Math.max(30, Math.min(...times) - 0.8) : medianOrFallback - 2;
-  const maxSec = times.length > 0 ? Math.min(minSec + 22, Math.max(...times) + 0.8) : medianOrFallback + 4;
+  const maxSec =
+    times.length > 0 ? Math.min(minSec + 22, Math.max(...times) + 0.8) : medianOrFallback + 4;
   const secSpan = Math.max(2, maxSec - minSec);
 
   const toX = (lap: number) => padL + ((lap - minLap) / lapSpan) * plotW;
@@ -272,14 +295,14 @@ export function RacePaceChart({
     <div className="chart-block" data-testid="race-pace-chart">
       <div className="chart-subhead">
         <span className="muted-xs">
-          圈速分布与5圈清洁中位数 · <strong>向上更慢 (s/圈)</strong>
+          <strong>单圈节奏与5圈中位数</strong>（纵轴向下=更快，单位：秒/圈）
         </span>
         <span className="muted-xs mono">
           {data.series
             .filter((s) => s.isPlayer)
             .map(
               (s) =>
-                `${s.driverCode} n=${s.cleanSampleCount}${
+                `${s.driverCode} ${s.cleanSampleCount}圈${
                   s.latestMedianSec !== null ? ` (${s.latestMedianSec.toFixed(1)}s)` : ''
                 }`,
             )
@@ -289,17 +312,24 @@ export function RacePaceChart({
 
       {allPts.length === 0 ? (
         <div className="chart-empty muted-xs">
-          等待首圈实模拟过线后绘制比赛节奏散点（接管快照不混入清洁配速统计）。
+          等待首圈完赛过线后绘制单圈圈速与节奏趋势。
         </div>
       ) : (
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className={compact ? 'deg-svg-tall' : 'deg-svg-modal'}
+          className={compact ? 'deg-svg-trace' : 'deg-svg-modal'}
           role="img"
-          aria-label="车手单圈圈速与5圈清洁配速中位数图"
+          aria-label="车手单圈圈速与近5圈中位数变化图，纵轴为单圈秒数，横轴为圈数"
         >
           <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="#343D4B" strokeWidth="1" />
-          <line x1={padL} y1={svgH - padB} x2={svgW - padR} y2={svgH - padB} stroke="#343D4B" strokeWidth="1" />
+          <line
+            x1={padL}
+            y1={svgH - padB}
+            x2={svgW - padR}
+            y2={svgH - padB}
+            stroke="#343D4B"
+            strokeWidth="1"
+          />
 
           {data.series.map((s) => {
             const lineStroke =
@@ -321,11 +351,11 @@ export function RacePaceChart({
                       key={`${s.driverId}-${p.lap}`}
                       cx={toX(p.lap)}
                       cy={toY(p.lapTimeSec)}
-                      r={p.isValidCleanLap ? (compact ? 2.4 : 3.2) : (compact ? 2 : 2.6)}
+                      r={p.isValidCleanLap ? (compact ? 2.4 : 3.2) : compact ? 2 : 2.6}
                       fill={p.isValidCleanLap ? compColor : 'transparent'}
                       stroke={compColor}
                       strokeWidth={p.isValidCleanLap ? 0.5 : 1}
-                      opacity={p.isValidCleanLap ? 0.9 : 0.45}
+                      opacity={p.isValidCleanLap ? 0.92 : 0.45}
                     />
                   );
                 })}
@@ -341,23 +371,23 @@ export function RacePaceChart({
             );
           })}
 
-          <text x={3} y={padT + 6} fill="#8E9AAE" fontSize="8">
+          <text x={3} y={padT + 5} fill="#8E9AAE" fontSize="8">
             {maxSec.toFixed(1)}s
           </text>
           <text x={3} y={svgH - padB} fill="#8E9AAE" fontSize="8">
             {minSec.toFixed(1)}s
           </text>
           <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="8">
-            L{minLap}
+            第{minLap}圈
           </text>
-          <text x={svgW - padR - 22} y={svgH - 4} fill="#8E9AAE" fontSize="8">
-            L{maxLap}
+          <text x={svgW - padR - 30} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+            第{maxLap}圈
           </text>
         </svg>
       )}
 
       <div className="curve-legend muted-xs">
-        <span>实心=清洁圈 · 空心=进出站/黄红安全车圈(已剔除中位数)</span>
+        <span>实心点=有效飞驰圈 · 空心点=进出站或安全车圈（不计入中位数）· 折线=近5圈中位数</span>
       </div>
     </div>
   );
@@ -371,16 +401,16 @@ export function StintHistoryChart({
   compact?: boolean;
 }) {
   const data: StintHistoryData = buildStintHistoryData(observation);
-  const rowsToShow = compact ? data.rows.slice(0, 5) : data.rows;
+  const rowsToShow = compact ? data.rows.slice(0, 4) : data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
 
   return (
     <div className="chart-block" data-testid="stint-history-chart">
       <div className="chart-subhead">
         <span className="muted-xs">
-          胎段历史 (L1–L{totalLaps}) · 当前 L{data.currentLap}
+          <strong>胎段历史</strong>（第1–{totalLaps}圈 · 当前第{data.currentLap}圈）
         </span>
-        <span className="muted-xs">条纹=接管前已有胎段 · 虚线=已计划进站</span>
+        <span className="muted-xs">斜纹=接管前用胎 · 虚线框=已排进站</span>
       </div>
 
       <div className="stint-rows">
@@ -415,11 +445,12 @@ export function StintHistoryChart({
                       backgroundColor: meta.color,
                       color: meta.textColor,
                     }}
-                    title={`${row.driverCode} ${meta.shortLabel}: L${stint.startLap}–L${stint.endLap}${stint.isRedFlagSwap ? ' (红旗免费换)' : ''}`}
+                    title={`${row.driverCode} ${meta.shortLabel}: 第${stint.startLap}–${stint.endLap}圈（共${lapLen}圈）${stint.isRedFlagSwap ? ' [红旗免费换]' : ''}`}
                   >
                     <span>
                       {stint.compound}
-                      {stint.isRedFlagSwap ? '·RF' : ''}
+                      {lapLen >= 3 ? `·${lapLen}` : ''}
+                      {stint.isRedFlagSwap ? 'RF' : ''}
                     </span>
                   </div>
                 );

@@ -397,7 +397,7 @@ function applyCommand(
         commandId: command.id,
         driverId: car.driverId,
         reason: 'RED_FLAG_TYRE_SWAP',
-        summary: `${driverCode} 红旗换上 ${command.compound}（零通道损失）`,
+        summary: `${driverCode} 红旗期间原地免费换上 ${command.compound} 胎`,
       });
       return;
     }
@@ -414,7 +414,7 @@ function applyCommand(
       issuedAtMs: command.issuedAtMs,
       updatedAtMs: nextTimeMs,
       compound: command.compound,
-      reason: isInternalRival ? '对手计划进站' : '待到达承诺点执行进站',
+      reason: isInternalRival ? '对手计划进站' : '待到达进站锁定点执行进站',
     };
 
     // Only emit player-visible event for player cars (rival BOX stays hidden until pit entry!)
@@ -445,7 +445,7 @@ function applyCommand(
     if (state.commandRecords[prevCmdId]) {
       state.commandRecords[prevCmdId]!.status = 'cancelled';
       state.commandRecords[prevCmdId]!.updatedAtMs = nextTimeMs;
-      state.commandRecords[prevCmdId]!.reason = '车手尚未过承诺点，策略师取消进站';
+      state.commandRecords[prevCmdId]!.reason = '车手尚未过进站锁定点，策略师取消进站';
     }
     car.activePitCommandId = null;
     car.pendingPitCompound = null;
@@ -466,7 +466,7 @@ function applyCommand(
       type: 'COMMAND_CANCELLED',
       driverId: command.driverId,
       commandId: command.id,
-      message: `${command.driverId} 在承诺点前取消进站，继续留场`,
+      message: `${command.driverId} 在进站锁定点前取消进站，继续留场`,
       payload: { cancelledCommandId: prevCmdId },
     });
     emitDiagnostic(state, diagnostics, {
@@ -715,7 +715,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
           priority: EVENT_PRIORITY.TIMING,
           type: 'TYRE_CLIFF_WARNING',
           driverId: car.driverId,
-          message: `轮胎警告：${driver.code} 当前 ${compSpec.label} 接近断崖阈值（磨损 ${Math.round(car.tyre.wear * 100)}%）`,
+          message: `轮胎警告：${driver.code} 当前 ${compSpec.label} 磨损已达 ${Math.round(car.tyre.wear * 100)}%，性能即将明显衰减`,
           payload: { compound: car.tyre.compound, wearPct: Math.round(car.tyre.wear * 100) },
         });
       }
@@ -728,14 +728,14 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         if (cmdRecord?.status === 'accepted' && prevDist < commitPointM && rawNextDist >= commitPointM) {
           cmdRecord.status = 'committed';
           cmdRecord.updatedAtMs = nextTimeMs;
-          cmdRecord.reason = '已越过承诺点，锁定本圈进站';
+          cmdRecord.reason = '已过进站锁定点，锁定本圈进站';
           emitEvent(state, events, {
             simulationTimeMs: nextTimeMs,
             priority: EVENT_PRIORITY.PIT,
             type: 'PIT_COMMITTED',
             driverId: car.driverId,
             commandId: cmdRecord.commandId,
-            message: `${car.driverId} 已越过维修区承诺点，准备本圈进站`,
+            message: `${car.driverId} 已过进站锁定点，准备本圈进站`,
             payload: { commitPointM },
           });
         }

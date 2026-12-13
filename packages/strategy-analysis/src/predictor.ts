@@ -125,7 +125,7 @@ function runBranchForPitOption(
         behindCode: null,
         doubleStackWarning: false,
         queueWaitMs: 0,
-        reason: '赛车已越过维修区承诺点，无法改换目标配方或推迟进站',
+        reason: '赛车已越过进站锁定点，无法改换目标配方或推迟进站',
       };
     }
     delete branchState.commandRecords[targetCar.activePitCommandId];
@@ -417,7 +417,7 @@ export function predictPitRejoin(
       carView?.position ?? observation.cars.length,
       0,
       0,
-      '当前车辆已停赛或完赛，无法进行出站分支预测。',
+      '当前车辆已退赛或完赛，无法进行进站预测。',
     );
   }
 
@@ -512,7 +512,7 @@ export function predictPitRejoin(
           horizonLaps: Math.min(3, remainingRaceLaps),
           isRecommended: true,
           queueWaitMs: 0,
-          reason: '红旗停赛期原地零损失换胎，不占维修区通道且不跌名次',
+          reason: '红旗停赛期原地免费换胎，不损失时间与名次',
         },
         {
           pitInLaps: 1,
@@ -536,7 +536,7 @@ export function predictPitRejoin(
         },
       ],
       undercutSummary: '红旗停赛免费换胎：重启保留原排名 P' + carView.position,
-      note: `红旗停赛窗口：可零通道损失免费换上 ${compLabel}，无工位排队风险。`,
+      note: `红旗停赛窗口：可原地免费换上 ${compLabel}，无工位排队风险。`,
     };
   }
 
@@ -576,7 +576,7 @@ export function predictPitRejoin(
         carView.position,
         outLapPaceDeltaMs,
         projectedLapPaceDeltaMs,
-        '已过维修区承诺点，无法改换目标胎种',
+        '已过进站锁定点，无法改换目标胎种',
       );
     }
     if (!nextAvailableSet) {
@@ -1155,7 +1155,7 @@ export function predictDualCarStrategy(
       recOpt?.combinedTimeDeltaVsSameLapMs !== null && recOpt?.combinedTimeDeltaVsSameLapMs !== undefined
         ? `（较同圈双停${recOpt.combinedTimeDeltaVsSameLapMs >= 0 ? `节省 ${(recOpt.combinedTimeDeltaVsSameLapMs / 1000).toFixed(1)}s` : `净差 ${(recOpt.combinedTimeDeltaVsSameLapMs / 1000).toFixed(1)}s`}）`
         : '';
-    conflictSummary = `${conflictStatus === 'order_conflict' ? '已下达同圈双停冲突' : '同圈双停草案冲突'}：${sameLap.firstPitterCode ?? codeA} 先入，${sameLap.queuedDriverCode ?? codeB} 预计工位排队 +${(sameLap.queueWaitMs / 1000).toFixed(1)}s；建议错峰「${recOpt?.label ?? '先后进站'}」${recDelta}。`;
+    conflictSummary = `${conflictStatus === 'order_conflict' ? '已下达同圈双停冲突' : '同圈双停方案冲突'}：${sameLap.firstPitterCode ?? codeA} 先入，${sameLap.queuedDriverCode ?? codeB} 预计工位排队 +${(sameLap.queueWaitMs / 1000).toFixed(1)}s；建议错峰「${recOpt?.label ?? '先后进站'}」${recDelta}。`;
   }
 
   return {

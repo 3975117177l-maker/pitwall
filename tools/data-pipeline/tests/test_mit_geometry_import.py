@@ -31,6 +31,34 @@ class MitGeometryImportTests(unittest.TestCase):
         pit = build_offset_pit_lane(pts, circuit_length_m=3337.0, entry_m=3120.0, exit_m=270.0)
         self.assertEqual(len(pit), 8)
 
+    def test_rotation_deg_projects_cleanly_within_custom_box(self) -> None:
+        coords = [
+            [7.4210, 43.7330],
+            [7.4210, 43.7380],
+            [7.4290, 43.7380],
+            [7.4290, 43.7330],
+            [7.4210, 43.7330],
+            [7.4210, 43.7350],
+            [7.4250, 43.7360],
+            [7.4270, 43.7340],
+        ]
+        pts = project_geojson_ring(
+            coords,
+            sf_index=0,
+            num_samples=32,
+            rotation_deg=28.0,
+            box_min_x=24.0,
+            box_max_x=576.0,
+            box_min_y=24.0,
+            box_max_y=336.0,
+        )
+        self.assertEqual(len(pts), 32)
+        for p in pts:
+            self.assertGreaterEqual(p["x"], 23.9)
+            self.assertLessEqual(p["x"], 576.1)
+            self.assertGreaterEqual(p["y"], 23.9)
+            self.assertLessEqual(p["y"], 336.1)
+
 
 if __name__ == "__main__":
     unittest.main()

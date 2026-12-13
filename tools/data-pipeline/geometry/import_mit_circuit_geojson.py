@@ -26,6 +26,7 @@ def project_geojson_ring(
     *,
     sf_index: int = 0,
     num_samples: int = 52,
+    rotation_deg: float = 0.0,
     box_min_x: float = 90.0,
     box_max_x: float = 510.0,
     box_min_y: float = 36.0,
@@ -45,10 +46,17 @@ def project_geojson_ring(
     m_per_lon = 111320.0 * math.cos(math.radians(lat0))
     m_per_lat = 110574.0
 
-    # North-up local metric coordinates (SVG y grows downward)
-    raw_xy: List[Tuple[float, float]] = [
-        ((p[0] - lon0) * m_per_lon, -(p[1] - lat0) * m_per_lat) for p in rotated
-    ]
+    # North-up local metric coordinates (SVG y grows downward), with optional clockwise display rotation
+    rad = math.radians(rotation_deg)
+    cos_r = math.cos(rad)
+    sin_r = math.sin(rad)
+    raw_xy: List[Tuple[float, float]] = []
+    for p in rotated:
+        mx = (p[0] - lon0) * m_per_lon
+        my = -(p[1] - lat0) * m_per_lat
+        rx = mx * cos_r - my * sin_r
+        ry = mx * sin_r + my * cos_r
+        raw_xy.append((rx, ry))
 
     # Compute cumulative closed-loop arc length and uniform resampling
     n = len(raw_xy)
@@ -147,8 +155,18 @@ def build_offset_pit_lane(
 
 def apply_monaco_mit_geometry(repo_root: Path, geojson_payload: dict) -> dict:
     coords = geojson_payload["features"][0]["geometry"]["coordinates"]
-    # Index 116 places S/F cleanly on Boulevard Albert 1er heading toward Sainte Devote (idx ~127)
-    track_points = project_geojson_ring(coords, sf_index=116, num_samples=54)
+    # Index 116 places S/F cleanly on Boulevard Albert 1er heading toward Sainte Devote (idx ~127);
+    # +28 deg tilts Monaco horizontally so the harbour & pit straight fill the pitwall map canvas clearly.
+    track_points = project_geojson_ring(
+        coords,
+        sf_index=116,
+        num_samples=54,
+        rotation_deg=28.0,
+        box_min_x=24.0,
+        box_max_x=576.0,
+        box_min_y=24.0,
+        box_max_y=336.0,
+    )
     circuit_path = repo_root / "content" / "scenarios" / "hist-2022-monaco-01" / "circuit.json"
     circuit = json.loads(circuit_path.read_text(encoding="utf-8"))
     pit_points = build_offset_pit_lane(
@@ -156,11 +174,11 @@ def apply_monaco_mit_geometry(repo_root: Path, geojson_payload: dict) -> dict:
         circuit_length_m=float(circuit["lengthM"]),
         entry_m=float(circuit["pitLane"]["entryM"]),
         exit_m=float(circuit["pitLane"]["exitM"]),
-        offset_px=13.0,
+        offset_px=15.0,
     )
     circuit["trackPoints"] = track_points
     circuit["pitPoints"] = pit_points
-    circuit["name"] = "蒙特卡洛街道赛（MIT GeoJSON 实景轮廓 · 3.337 km）"
+    circuit["name"] = "蒙特卡洛街道赛"
     circuit_path.write_text(json.dumps(circuit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return circuit
 

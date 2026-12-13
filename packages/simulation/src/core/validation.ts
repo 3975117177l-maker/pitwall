@@ -48,7 +48,7 @@ export function validateCommand(
     if (car.activePitCommandId && state.phase !== 'red_flag') {
       const existing = state.commandRecords[car.activePitCommandId];
       if (existing && (existing.status === 'accepted' || existing.status === 'committed')) {
-        return { valid: false, reason: '已有待执行进站指令，如需更改请先在承诺点前取消' };
+        return { valid: false, reason: '已有待执行进站指令，如需更改请先在锁定点前取消' };
       }
     }
     const compoundSpec = state.season.compounds[command.compound];
@@ -70,7 +70,7 @@ export function validateCommand(
     }
     const record = state.commandRecords[car.activePitCommandId];
     if (!record || record.status !== 'accepted') {
-      return { valid: false, reason: '赛车已越过维修区承诺点，无法取消进站' };
+      return { valid: false, reason: '赛车已越过进站锁定点，无法取消进站' };
     }
     return { valid: true, reason: 'ok' };
   }

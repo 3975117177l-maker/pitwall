@@ -86,7 +86,7 @@ export class GameController {
     this.seed = seed;
     this.difficulty = difficulty;
     this.state = initialize(bundle, seed);
-    this.radioCurator.reset('策略指挥台就绪：无线电仅播报高价值决策事件（普通赛段归档至内部日志）。');
+    this.radioCurator.reset('策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。');
   }
 
   getBundleMeta(): StaticScenarioMeta {
@@ -117,8 +117,8 @@ export class GameController {
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
     this.radioCurator.reset(
       difficulty === 'casual'
-        ? '休闲模式：已开启策略对比、进站窗口收益与智能无线电降噪。'
-        : '专业模式：无线电仅保留高优赛控/我方/主要对手战略事件。',
+        ? '休闲模式：已启用策略收益对比、进站窗口推荐与关键车队无线电。'
+        : '专业模式：无线电仅播报赛控旗帜、我方关键状态与直接对手动态。',
     );
     this.lastActionNotice = null;
     return this.getSnapshot();

@@ -48,8 +48,8 @@ export function SettlementScreen({
     observation.cars.find((c) => c.driverId === id)?.driverCode ?? id;
 
   const scenarioBadgeText = observation.synthetic
-    ? '原创合成挑战结算 · 可公开验证'
-    : '历史研发原型结算 · 未含商业遥测（licenseStatus: pending）';
+    ? '原创合成赛事结算'
+    : '历史赛事参考原型结算（非官方遥测）';
 
   const lapHistory = summary?.lapHistory ?? [];
   const totalCars = Math.max(2, observation.cars.length);
@@ -329,7 +329,7 @@ export function SettlementScreen({
 
         <div className="settlement-grid" data-testid="review-telemetry-tabs">
           <div className="briefing-panel">
-            <h2>全场车距轨迹（Race Trace）</h2>
+            <h2>全场车距轨迹</h2>
             <RaceTraceChart
               observation={observation}
               referenceMode={traceRefMode}
@@ -338,7 +338,7 @@ export function SettlementScreen({
             />
           </div>
           <div className="briefing-panel">
-            <h2>比赛节奏与胎段历史（Race Pace & Stints）</h2>
+            <h2>单圈节奏与胎段历史</h2>
             <RacePaceChart observation={observation} compact={false} />
             <div style={{ marginTop: 10 }}>
               <StintHistoryChart observation={observation} compact={false} />
@@ -359,7 +359,7 @@ export function SettlementScreen({
                       <th>车手</th>
                       <th>圈数</th>
                       <th>换胎</th>
-                      <th>通道损失</th>
+                      <th>进站耗时</th>
                       <th>名次变化</th>
                     </tr>
                   </thead>
@@ -414,7 +414,7 @@ export function SettlementScreen({
         </div>
 
         <div className="briefing-panel">
-          <h2>最终全场排名（{observation.cars.length} 车 · 一致模拟状态输出）</h2>
+          <h2>最终全场排名（{observation.cars.length} 车）</h2>
           <div className="timing-table-wrap">
             <table className="timing-table">
               <thead>

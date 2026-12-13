@@ -42,7 +42,7 @@ export function TopControlBar({
               observation.synthetic ? 'pill-synthetic-compact' : 'pill-warn'
             }`}
           >
-            {observation.synthetic ? '合成验证' : '历史原型·估算'}
+            {observation.synthetic ? '原创合成赛事' : '历史赛事原型'}
           </span>
           <strong className="top-scenario-name">{observation.scenarioTitle}</strong>
           <button type="button" className="btn-ghost-xs" onClick={onBackToBriefing}>
@@ -108,7 +108,7 @@ export function TopControlBar({
       </div>
 
       <div className="alert-strip" role="status" aria-live="polite">
-        <span className="alert-tag">RACE CONTROL</span>
+        <span className="alert-tag">赛控广播</span>
         <span className="alert-text">{alertBanner ?? '比赛正常推进中'}</span>
       </div>
     </header>

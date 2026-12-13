@@ -63,7 +63,7 @@ export function BriefingScreen({
                 <div className="scenario-tab-top">
                   <strong>{entry.title}</strong>
                   <span className={`pill ${entry.synthetic ? 'pill-synthetic-compact' : 'pill-info'}`}>
-                    {entry.synthetic ? '合成' : '历史原型'}
+                    {entry.synthetic ? '原创' : '历史参考'}
                   </span>
                 </div>
                 <span className="muted-sm">
@@ -80,8 +80,8 @@ export function BriefingScreen({
             data-testid="synthetic-badge"
           >
             {scenario.synthetic
-              ? '合成验证场景 · SYNTHETIC（非真实历史数据）'
-              : `历史原型 (${scenario.provenance.licenseStatus}) · 圈速/磨损/湿度为估算参数`}
+              ? '原创合成赛事 · 非真实历史数据'
+              : '历史参考原型 · 圈速、磨损与赛道湿度为策略推演参数'}
           </span>
           <span className="pill pill-info">{scenario.difficultyLabel}</span>
           {ruleset.mandatoryDryCompounds > 0 && (
@@ -116,9 +116,9 @@ export function BriefingScreen({
                 </strong>
               </li>
               <li>
-                <span>维修区预计损失</span>
+                <span>进站预计耗时</span>
                 <strong className="mono">
-                  ~{((circuit.pitLane.baseTransitMs + circuit.pitLane.baseServiceMs) / 1000).toFixed(1)}s 通道+换胎
+                  约 {((circuit.pitLane.baseTransitMs + circuit.pitLane.baseServiceMs) / 1000).toFixed(1)} 秒（通行+换胎）
                 </strong>
               </li>
             </ul>

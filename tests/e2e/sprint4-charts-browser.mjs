@@ -60,6 +60,7 @@ async function runWithPreview(buildEnv, fn) {
 
 const consoleErrors = [];
 const pageErrors = [];
+const FORBIDDEN_JARGON = ['同源', '内部日志', '已发生清洁圈', '静默归档', '分支初始化', '断崖'];
 
 try {
   // Part A: Public Build (Riviera GP 1440x900, 840x900 medium breakpoint, 390x844 mobile)
@@ -82,7 +83,7 @@ try {
         const a = document.querySelector('[data-testid="pred-card-A"]')?.textContent ?? '';
         const b = document.querySelector('[data-testid="pred-card-B"]')?.textContent ?? '';
         const conflict = document.querySelector('[data-testid="dual-conflict-bar"]')?.textContent ?? '';
-        return a.includes('出站') && b.includes('出站') && conflict.length > 10 && !a.includes('推演...');
+        return a.includes('出站') && b.includes('出站') && conflict.length > 10 && !a.includes('计算中');
       },
       null,
       { timeout: 10000 },
@@ -93,52 +94,79 @@ try {
     const conflictText = await page.locator('[data-testid="dual-conflict-bar"]').innerText();
     assert(cardAText.includes('VAN →') && cardBText.includes('SAT →'), `Dual cards missing VAN/SAT: ${cardAText} | ${cardBText}`);
 
+    // Simultaneous pit windows for BOTH A and B without switching
+    const winACount = await page.locator('[data-testid="pit-window-strip"] .pit-win-cell').count();
+    const winBCount = await page.locator('[data-testid="pit-window-strip-B"] .pit-win-cell').count();
+    assert(winACount === 3 && winBCount === 3, `Expected 3 pit window cells for both cars, got A=${winACount}, B=${winBCount}`);
+
+    // Both Race Trace and Stint History visible immediately without clicking tabs
+    await page.locator('[data-testid="race-trace-chart"]').waitFor({ state: 'visible' });
+    await page.locator('[data-testid="stint-history-chart"]').waitFor({ state: 'visible' });
+
     // Run 10x briefly so simulated completed laps appear for Race Trace, Race Pace, and Stints
     await page.locator('[data-testid="speed-10x"]').click();
     await page.waitForTimeout(3200);
     await page.locator('[data-testid="pause-toggle-btn"]').click();
 
-    const desktopSize = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      scrollHeight: document.documentElement.scrollHeight,
-      innerHeight: window.innerHeight,
-    }));
+    // Verify RadioPanel is directly under TrackMap inside col-map on desktop, timing tower rightmost status column isn't clipped, & no forbidden dev jargon exists
+    const layoutGeometry = await page.evaluate(() => {
+      const mapEl = document.querySelector('.track-svg')?.getBoundingClientRect();
+      const radioEl = document.querySelector('[data-testid="radio-list"]')?.getBoundingClientRect();
+      const mapCol = document.querySelector('.col-map')?.getBoundingClientRect();
+      const radioCol = document.querySelector('[data-testid="radio-list"]')?.closest('.col-map')?.getBoundingClientRect();
+      const timingWrap = document.querySelector('.timing-table-wrap')?.getBoundingClientRect();
+      const statusCell = document.querySelector('[data-testid="timing-table"] tbody tr .col-status')?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        mapBottom: mapEl ? Math.round(mapEl.bottom) : 0,
+        radioTop: radioEl ? Math.round(radioEl.top) : 0,
+        radioInColMap: Boolean(mapCol && radioCol),
+        timingRightClipped: Boolean(timingWrap && statusCell && statusCell.right > timingWrap.right + 2),
+        timingWrapRight: timingWrap ? Math.round(timingWrap.right) : 0,
+        statusCellRight: statusCell ? Math.round(statusCell.right) : 0,
+        visibleText: document.body.innerText,
+      };
+    });
+
     assert(
-      desktopSize.scrollWidth <= desktopSize.innerWidth && desktopSize.scrollHeight <= desktopSize.innerHeight,
-      `Desktop overflow on upgraded UI: ${JSON.stringify(desktopSize)}`,
+      layoutGeometry.scrollWidth <= layoutGeometry.innerWidth &&
+        layoutGeometry.scrollHeight <= layoutGeometry.innerHeight,
+      `Desktop overflow on polished UI: scroll=${layoutGeometry.scrollWidth}x${layoutGeometry.scrollHeight}, inner=${layoutGeometry.innerWidth}x${layoutGeometry.innerHeight}`,
+    );
+    assert(
+      !layoutGeometry.timingRightClipped,
+      `Timing tower rightmost status column clipped: wrapRight=${layoutGeometry.timingWrapRight}, statusRight=${layoutGeometry.statusCellRight}`,
+    );
+    assert(layoutGeometry.radioInColMap, 'Expected RadioPanel inside center .col-map below TrackMap');
+    assert(
+      layoutGeometry.radioTop >= layoutGeometry.mapBottom - 8,
+      `Expected RadioPanel below TrackMap SVG, got mapBottom=${layoutGeometry.mapBottom}, radioTop=${layoutGeometry.radioTop}`,
     );
 
-    const shotPitwallDefault = path.join(OUT_DIR, 'sprint4-upgrade-desktop-riviera-pitwall.png');
+    for (const term of FORBIDDEN_JARGON) {
+      assert(!layoutGeometry.visibleText.includes(term), `Forbidden dev jargon "${term}" leaked into player UI`);
+    }
+
+    const shotPitwallDefault = path.join(OUT_DIR, 'sprint4-polish-desktop-riviera-pitwall.png');
     await page.screenshot({ path: shotPitwallDefault, fullPage: false });
 
-    // Exercise all 5 analytical tabs
-    await page.locator('[data-testid="analytics-tab-trace"]').click();
-    await page.locator('[data-testid="race-trace-chart"]').waitFor({ state: 'visible' });
-    const shotTrace = path.join(OUT_DIR, 'sprint4-upgrade-desktop-riviera-trace.png');
-    await page.screenshot({ path: shotTrace, fullPage: false });
-
+    // Switch Trend chart to Race Pace cleanly, then back to Trace
     await page.locator('[data-testid="analytics-tab-pace"]').click();
     await page.locator('[data-testid="race-pace-chart"]').waitFor({ state: 'visible' });
-
-    await page.locator('[data-testid="analytics-tab-stints"]').click();
-    await page.locator('[data-testid="stint-history-chart"]').waitFor({ state: 'visible' });
-    const shotStints = path.join(OUT_DIR, 'sprint4-upgrade-desktop-riviera-stints.png');
-    await page.screenshot({ path: shotStints, fullPage: false });
-
-    await page.locator('[data-testid="analytics-tab-window"]').click();
-    await page.locator('[data-testid="pit-window-matrix"]').waitFor({ state: 'visible' });
-    await page.locator('[data-testid="analytics-tab-degradation"]').click();
+    await page.locator('[data-testid="analytics-tab-trace"]').click();
 
     // Open & capture Expanded Analytics Modal
     await page.locator('[data-testid="expand-analytics-btn"]').click();
     await page.locator('[data-testid="expanded-analytics-modal"]').waitFor({ state: 'visible' });
-    const shotModal = path.join(OUT_DIR, 'sprint4-upgrade-desktop-modal.png');
+    const shotModal = path.join(OUT_DIR, 'sprint4-polish-desktop-modal.png');
     await page.screenshot({ path: shotModal, fullPage: false });
     await page.locator('[data-testid="close-analytics-btn"]').click();
     await ctx.close();
 
-    // 2. Medium desktop breakpoint 840x900 (ensuring prediction isn't suppressed at 769-900px)
+    // 2. Medium desktop breakpoint 840x900
     const medCtx = await browser.newContext({ viewport: { width: 840, height: 900 } });
     const medPage = await medCtx.newPage();
     medPage.on('console', (m) => {
@@ -150,7 +178,7 @@ try {
     await medPage.waitForFunction(
       () => {
         const a = document.querySelector('[data-testid="pred-card-A"]')?.textContent ?? '';
-        return a.includes('出站') && !a.includes('推演...');
+        return a.includes('出站') && !a.includes('计算中');
       },
       null,
       { timeout: 10000 },
@@ -166,36 +194,53 @@ try {
     mPage.on('pageerror', (e) => pageErrors.push(`[mobile-390] ${e.message}`));
     await mPage.goto(`${BASE_URL}?scenario=syn-riviera-gp-01`, { waitUntil: 'networkidle' });
     await mPage.locator('[data-testid="start-race-btn"]').click();
+
+    const shotMobileMap = path.join(OUT_DIR, 'sprint4-polish-mobile-map.png');
+    await mPage.locator('.track-svg').waitFor({ state: 'visible' });
+    await mPage.screenshot({ path: shotMobileMap, fullPage: false });
+
+    await mPage.locator('[data-testid="mobile-tab-intel"]').click();
+    await mPage.locator('[data-testid="radio-list"]').waitFor({ state: 'visible' });
+
     await mPage.locator('[data-testid="mobile-tab-strategy"]').click();
     await mPage.locator('[data-testid="pred-card-B"]').waitFor({ state: 'visible' });
+    await mPage.locator('[data-testid="pit-window-strip-B"]').waitFor({ state: 'visible' });
+    await mPage.locator('[data-testid="race-trace-chart"]').waitFor({ state: 'visible' });
+    await mPage.locator('[data-testid="stint-history-chart"]').waitFor({ state: 'visible' });
     await mPage.waitForFunction(
       () => {
         const a = document.querySelector('[data-testid="pred-card-A"]')?.textContent ?? '';
-        return a.includes('出站') && !a.includes('推演');
+        return a.includes('出站') && !a.includes('计算中');
       },
       null,
       { timeout: 10000 },
     );
-    await mPage.locator('[data-testid="analytics-tab-trace"]').click();
-    await mPage.locator('[data-testid="race-trace-chart"]').waitFor({ state: 'visible' });
+
     const mobileDim = await mPage.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }));
     assert(mobileDim.scrollWidth <= mobileDim.innerWidth, `Mobile strategy overflow: ${JSON.stringify(mobileDim)}`);
-    const shotMobile = path.join(OUT_DIR, 'sprint4-upgrade-mobile-strategy.png');
-    await mPage.screenshot({ path: shotMobile, fullPage: false });
+    const shotMobileStrategy = path.join(OUT_DIR, 'sprint4-polish-mobile-strategy.png');
+    await mPage.screenshot({ path: shotMobileStrategy, fullPage: false });
     await mobCtx.close();
 
     return {
-      desktopSize,
+      desktopSize: {
+        scrollWidth: layoutGeometry.scrollWidth,
+        innerWidth: layoutGeometry.innerWidth,
+        scrollHeight: layoutGeometry.scrollHeight,
+        innerHeight: layoutGeometry.innerHeight,
+        mapBottom: layoutGeometry.mapBottom,
+        radioTop: layoutGeometry.radioTop,
+      },
       mobileDim,
       conflictText,
-      screenshots: [shotPitwallDefault, shotTrace, shotStints, shotModal, shotMobile],
+      screenshots: [shotPitwallDefault, shotModal, shotMobileMap, shotMobileStrategy],
     };
   });
 
-  // Part B: Preview Build with MIT GeoJSON Monaco + Red Flag free swap prediction validity
+  // Part B: Preview Build with rotated MIT GeoJSON Monaco + enlarged track viewport ratio check
   const partBResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'true' }, async (browser) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
@@ -206,17 +251,49 @@ try {
     await page.goto(`${BASE_URL}?scenario=hist-2022-monaco-01`, { waitUntil: 'networkidle' });
     const subtitle = await page.locator('.briefing-subtitle').innerText();
     const cardText = await page.locator('.briefing-card').innerText();
-    assert(subtitle.includes('MIT GeoJSON'), `Expected MIT GeoJSON circuit title, got ${subtitle}`);
+    assert(subtitle.includes('蒙特卡洛街道赛'), `Expected readable Monaco circuit title, got ${subtitle}`);
+    assert(!subtitle.includes('MIT GeoJSON'), `Should not expose raw MIT GeoJSON tag in player subtitle, got ${subtitle}`);
     assert(!cardText.includes('7 台半雨胎起步'), 'Stale inaccurate phrasing leaked into briefing card');
     assert(cardText.includes('中游 7 车已率先切入半雨胎'), 'Expected factual Monaco briefing copy');
 
     await page.locator('[data-testid="start-race-btn"]').click();
     await page.locator('[data-testid="pred-card-A"]').waitFor({ state: 'visible' });
-    await page.waitForTimeout(800);
-    const shotMonacoMap = path.join(OUT_DIR, 'sprint4-upgrade-desktop-monaco-pitwall.png');
+    await page.waitForTimeout(900);
+
+    const monacoMetrics = await page.evaluate(() => {
+      const wrap = document.querySelector('.map-canvas-wrap')?.getBoundingClientRect();
+      const paths = Array.from(document.querySelectorAll('.track-svg path'));
+      const mainTrackPath = paths[1]?.getBoundingClientRect();
+      const svgEl = document.querySelector('.track-svg');
+      return {
+        viewBox: svgEl?.getAttribute('viewBox'),
+        wrapW: wrap ? Math.round(wrap.width) : 0,
+        wrapH: wrap ? Math.round(wrap.height) : 0,
+        trackW: mainTrackPath ? Math.round(mainTrackPath.width) : 0,
+        trackH: mainTrackPath ? Math.round(mainTrackPath.height) : 0,
+        fillRatioW: wrap && mainTrackPath ? Number((mainTrackPath.width / wrap.width).toFixed(2)) : 0,
+        fillRatioH: wrap && mainTrackPath ? Number((mainTrackPath.height / wrap.height).toFixed(2)) : 0,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+      };
+    });
+
+    assert(
+      monacoMetrics.fillRatioW >= 0.72 || monacoMetrics.fillRatioH >= 0.72,
+      `Expected enlarged Monaco track fill ratio >= 0.72 in map viewport, got ${JSON.stringify(monacoMetrics)}`,
+    );
+    assert(
+      monacoMetrics.scrollWidth <= monacoMetrics.innerWidth &&
+        monacoMetrics.scrollHeight <= monacoMetrics.innerHeight,
+      `Monaco desktop overflow: ${JSON.stringify(monacoMetrics)}`,
+    );
+
+    const shotMonacoMap = path.join(OUT_DIR, 'sprint4-polish-desktop-monaco-pitwall.png');
     await page.screenshot({ path: shotMonacoMap, fullPage: false });
     await ctx.close();
-    return { subtitle, shotMonacoMap };
+    return { subtitle, monacoMetrics, shotMonacoMap };
   });
 
   assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('; ')}`);

@@ -20,12 +20,12 @@ interface TimingTowerProps {
 }
 
 function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: string } {
-  if (car.path !== 'track') return { text: 'PIT', cls: 'in-pit-tag' };
-  if (car.isOutLap) return { text: 'OUT', cls: 'outlap-tag' };
+  if (car.path !== 'track') return { text: '进站', cls: 'in-pit-tag' };
+  if (car.isOutLap) return { text: '出站', cls: 'outlap-tag' };
   if (car.blueFlagActive) return { text: '蓝旗', cls: 'blue-flag-tag' };
   if (car.trafficState === 'blocked') return { text: '受阻', cls: 'traffic-blocked-tag' };
-  if (car.trafficState === 'dirty_air') return { text: '脏流', cls: 'traffic-dirty-tag' };
-  return { text: '清空', cls: 'traffic-clear-tag' };
+  if (car.trafficState === 'dirty_air') return { text: '尾流', cls: 'traffic-dirty-tag' };
+  return { text: '洁净', cls: 'traffic-clear-tag' };
 }
 
 export function TimingTower({
@@ -61,13 +61,13 @@ export function TimingTower({
               <th className="col-pos">P</th>
               <th className="col-delta">Δ</th>
               <th className="col-drv">车手</th>
-              <th className="col-gap" title="距领跑者时间差（模拟估算）">
-                GAP(s)
+              <th className="col-gap" title="落后领跑者累计时间差（秒）">
+                总差(s)
               </th>
-              <th className="col-int" title="距前车间隔（模拟估算）">
-                INT(s)
+              <th className="col-int" title="落后前车时间间隔（秒）">
+                前距(s)
               </th>
-              <th className="col-last desktop-only-cell">LAST</th>
+              <th className="col-last desktop-only-cell">上圈</th>
               <th className="col-sectors desktop-only-cell">S1 · S2 · S3 / 微赛段</th>
               <th className="col-tyre">胎 · 龄 · 磨</th>
               <th className="col-pit desktop-only-cell">停</th>

@@ -23,7 +23,7 @@ export class RadioFeedCurator {
   private internalEventCount = 0;
   private dedupeLastSeen = new Map<string, number>();
   private alertBanner: string | null =
-    '策略指挥台就绪：无线电仅播报高价值决策事件（普通赛段归档至内部日志）。';
+    '策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。';
   private criticalHoldUntilMs = -1;
 
   reset(initialBanner?: string): void {
@@ -203,7 +203,7 @@ export class RadioFeedCurator {
           severity: 'high',
           category: 'player',
           tag: driverCode,
-          message: '在承诺点前取消进站，维持当前赛道策略',
+          message: '在进站锁定点前取消进站，维持当前赛道策略',
           dedupeKey: `box-cancel:${evt.driverId}`,
         };
 
@@ -214,7 +214,7 @@ export class RadioFeedCurator {
           simulationTimeMs: evt.simulationTimeMs,
           severity: 'critical',
           category: 'player',
-          tag: `${driverCode}·断崖`,
+          tag: `${driverCode}·轮胎衰减`,
           message: evt.message,
           dedupeKey: `cliff:${evt.driverId}`,
         };
@@ -251,7 +251,7 @@ export class RadioFeedCurator {
           severity: 'high',
           category: 'player',
           tag: driverCode,
-          message: `${driverCode} 已越过承诺点，锁定本圈进站`,
+          message: `${driverCode} 已过进站锁定点，本圈确认进站`,
           dedupeKey: `pit-commit:${evt.driverId}`,
         };
 
@@ -287,7 +287,7 @@ export class RadioFeedCurator {
         const compoundLabel = car?.tyre.compound ?? evt.payload.compound ?? '';
         const pitLoss =
           typeof evt.payload.pitLossMs === 'number'
-            ? `（净损失约 ${(evt.payload.pitLossMs / 1000).toFixed(1)}s）`
+            ? `（进站耗时约 ${(evt.payload.pitLossMs / 1000).toFixed(1)}s）`
             : '';
         if (isPlayer) {
           const pos = rankByDriver.get(evt.driverId!) ?? '?';

@@ -96,7 +96,7 @@ export function computeTyreCrossover(
   }
 
   const currentWetnessPct = Math.round(avgWetness * 100);
-  let explanation = `当前湿度 ${currentWetnessPct}%，统一 5 胎模型估算最优配方为 ${season.compounds[bestComp].label} (${bestComp})。`;
+  let explanation = `当前湿度 ${currentWetnessPct}%，综合单圈速度最优配方为 ${season.compounds[bestComp].label} (${bestComp})。`;
   if (wetToInterThresholdPct !== null && currentWetnessPct > wetToInterThresholdPct) {
     explanation = `当前积水 ${currentWetnessPct}% 高于全雨/半雨交叉点（${wetToInterThresholdPct}%），全雨胎 W 占优。`;
   } else if (
@@ -359,9 +359,6 @@ export function computeTyreStrategyAnalysis(
     currentCurve,
     candidateCurve,
     compoundTable: rawRows,
-    modelNote:
-      observation.synthetic || observation.licenseStatus === 'pending'
-        ? `当前假设：湿度 ${Math.round(observation.track.avgWetness * 100)}% · 同源热区间与 ~30% 断崖估算模型，非官方遥测。`
-        : `当前假设：湿度 ${Math.round(observation.track.avgWetness * 100)}% · 同源物理估算模型（仅作策略参考）。`,
+    modelNote: `基于当前赛道湿度（${Math.round(observation.track.avgWetness * 100)}%）与胎温实时推演，随赛况变化动态更新。`,
   };
 }

@@ -15,6 +15,7 @@ import {
 } from './app/gameController.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
+import { RadioPanel } from './components/RadioPanel.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
@@ -321,11 +322,17 @@ export function App() {
     matchedDualPrediction.carB.targetCompound !== compB ||
     Math.abs(snapshot.observation.revision - matchedDualPrediction.observationRevision) > 12;
   const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
-  const tyreAnalysis = controllerRef.current!.getTyreStrategyAnalysis(
+  const tyreAnalysisA = controllerRef.current!.getTyreStrategyAnalysis(
     snapshot.observation,
-    selectedDriverId,
-    activeCompound,
+    carAId,
+    compA,
   );
+  const tyreAnalysisB = controllerRef.current!.getTyreStrategyAnalysis(
+    snapshot.observation,
+    carBId,
+    compB,
+  );
+  const tyreAnalysis = selectedDriverId === carBId ? tyreAnalysisB : tyreAnalysisA;
 
   return (
     <div className="pitwall-shell">
@@ -385,24 +392,30 @@ export function App() {
           />
         </div>
 
-        <div className={`workspace-col col-map ${mobileTab === 'map' ? 'mobile-visible' : ''}`}>
-          <TrackMap
-            observation={snapshot.observation}
-            prevObservation={snapshot.prevObservation}
-            lastTickWallMs={snapshot.lastTickWallMs}
-            tickIntervalMs={snapshot.tickIntervalMs}
-            paused={snapshot.paused}
-            selectedDriverId={selectedDriverId}
-          />
-        </div>
-
         <div
-          className={`workspace-col col-intel ${
-            mobileTab === 'strategy' || mobileTab === 'intel' ? 'mobile-visible' : ''
-          } ${mobileTab === 'strategy' ? 'mobile-only-strategy' : ''} ${
-            mobileTab === 'intel' ? 'mobile-only-radio' : ''
+          className={`workspace-col col-map ${
+            mobileTab === 'map' || mobileTab === 'intel' ? 'mobile-visible' : ''
           }`}
         >
+          <div className={`map-slot ${mobileTab === 'map' ? 'mobile-slot-active' : ''}`}>
+            <TrackMap
+              observation={snapshot.observation}
+              prevObservation={snapshot.prevObservation}
+              lastTickWallMs={snapshot.lastTickWallMs}
+              tickIntervalMs={snapshot.tickIntervalMs}
+              paused={snapshot.paused}
+              selectedDriverId={selectedDriverId}
+            />
+          </div>
+          <div className={`radio-slot ${mobileTab === 'intel' ? 'mobile-slot-active' : ''}`}>
+            <RadioPanel
+              observation={snapshot.observation}
+              curatedRadio={snapshot.curatedRadio}
+            />
+          </div>
+        </div>
+
+        <div className={`workspace-col col-intel ${mobileTab === 'strategy' ? 'mobile-visible' : ''}`}>
           <StrategySuite
             observation={snapshot.observation}
             difficulty={snapshot.difficulty}
@@ -412,10 +425,8 @@ export function App() {
             isPredictionStale={isPredictionStale}
             crossover={crossover}
             tyreAnalysis={tyreAnalysis}
-            curatedRadio={snapshot.curatedRadio}
-            internalEventCount={snapshot.internalEventCount}
+            tyreAnalyses={{ [carAId]: tyreAnalysisA, [carBId]: tyreAnalysisB }}
             onSelectDriver={setSelectedDriverId}
-            mode="full"
           />
         </div>
       </main>
