@@ -21,6 +21,8 @@ export const SUPPORTED_CAPABILITIES: ReadonlySet<RuleCapability> = new Set<RuleC
   'red_flag_restart',
   'overtaking_traffic',
   'blue_flag_lapping',
+  'rival_strategy_ai',
+  'pit_rejoin_prediction',
 ]);
 
 export class ScenarioValidationError extends Error {

@@ -35,6 +35,9 @@ export function BriefingScreen({
       100,
   );
 
+  const takeoverLapDisplay = scenario.takeoverLap ?? 2;
+  const remainingLapsDisplay = Math.max(1, scenario.scheduledLaps - takeoverLapDisplay + 1);
+
   return (
     <main className="briefing-shell">
       <section className="briefing-card">
@@ -44,7 +47,7 @@ export function BriefingScreen({
           </div>
         )}
 
-        <div className="scenario-selector" role="tablist" aria-label="选择验证关卡">
+        <div className="scenario-selector" role="tablist" aria-label="选择比赛场景">
           {scenarios.map((entry) => {
             const active = entry.id === selectedScenarioId;
             return (
@@ -57,9 +60,14 @@ export function BriefingScreen({
                 className={`scenario-tab ${active ? 'active' : ''}`}
                 onClick={() => onSelectScenario(entry.id)}
               >
-                <strong>{entry.title}</strong>
+                <div className="scenario-tab-top">
+                  <strong>{entry.title}</strong>
+                  <span className={`pill ${entry.synthetic ? 'pill-synthetic-compact' : 'pill-info'}`}>
+                    {entry.synthetic ? '合成' : '历史原型'}
+                  </span>
+                </div>
                 <span className="muted-sm">
-                  {entry.circuitName} · {entry.scheduledLaps} 圈
+                  {entry.circuitName} · {entry.driverCount} 车 · 至第 {entry.scheduledLaps} 圈
                 </span>
               </button>
             );
@@ -67,8 +75,13 @@ export function BriefingScreen({
         </div>
 
         <div className="badge-row">
-          <span className="pill pill-synthetic" data-testid="synthetic-badge">
-            合成验证场景 · SYNTHETIC（非真实历史数据）
+          <span
+            className={`pill ${scenario.synthetic ? 'pill-synthetic' : 'pill-warn'}`}
+            data-testid="synthetic-badge"
+          >
+            {scenario.synthetic
+              ? '合成验证场景 · SYNTHETIC（非真实历史数据）'
+              : `历史原型 (${scenario.provenance.licenseStatus}) · 圈速/磨损/湿度为估算参数`}
           </span>
           <span className="pill pill-info">{scenario.difficultyLabel}</span>
           {ruleset.mandatoryDryCompounds > 0 && (
@@ -76,12 +89,12 @@ export function BriefingScreen({
               规则：至少使用 {ruleset.mandatoryDryCompounds} 种干地胎
             </span>
           )}
-          <span className="pill pill-muted">引擎版本 v{scenario.version}</span>
+          <span className="pill pill-muted">场景 v{scenario.version}</span>
         </div>
 
         <h1 className="briefing-title">{scenario.title}</h1>
         <p className="briefing-subtitle">
-          {circuit.name} · 全长 {(circuit.lengthM / 1000).toFixed(2)} km · 共 {scenario.scheduledLaps} 圈
+          {circuit.name} · 全长 {(circuit.lengthM / 1000).toFixed(3)} km · {drivers.drivers.length} 台车同场竞技
         </p>
 
         <p className="briefing-copy">{scenario.briefing}</p>
@@ -97,8 +110,10 @@ export function BriefingScreen({
                 </strong>
               </li>
               <li>
-                <span>接管时间点</span>
-                <strong className="mono">第 2 圈中段（剩余约 4.5 圈）</strong>
+                <span>接管窗口</span>
+                <strong className="mono">
+                  第 {takeoverLapDisplay} 圈接管（约剩余 {remainingLapsDisplay} 圈）
+                </strong>
               </li>
               <li>
                 <span>维修区预计损失</span>
@@ -156,7 +171,7 @@ export function BriefingScreen({
               onClick={() => onSelectDifficulty('casual')}
             >
               <strong>休闲模式（推荐首次体验）</strong>
-              <span>保留战略状态提示与进站建议说明，同一模拟物理内核</span>
+              <span>保留战略建议与进站预测解释，同一物理内核</span>
             </button>
             <button
               type="button"
@@ -164,7 +179,7 @@ export function BriefingScreen({
               onClick={() => onSelectDifficulty('pro')}
             >
               <strong>专业模式</strong>
-              <span>减少辅助提示，纯粹依据计时与赛道状态自定策略</span>
+              <span>精简主观提示，纯粹依据实时计时、曲线与模型预测区间决策</span>
             </button>
           </div>
         </div>

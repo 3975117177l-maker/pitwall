@@ -1,17 +1,27 @@
-import type { GameDifficulty, PaceMode, TyreCompound } from '@pitwall/contracts';
+import type {
+  GameDifficulty,
+  PaceMode,
+  PitRejoinPrediction,
+  TyreCompound,
+} from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GameController, type GameControllerSnapshot, type PlaybackSpeed } from './app/gameController.js';
+import {
+  GameController,
+  type GameControllerSnapshot,
+  getTickSchedule,
+  type PlaybackSpeed,
+} from './app/gameController.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
+import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
-import { WeatherAndRadio } from './components/WeatherAndRadio.js';
 
 type ScreenMode = 'briefing' | 'pitwall';
-type MobileTab = 'map' | 'timing' | 'intel';
+type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
 
 function readInitialScenarioSelection(): { id: string; warning: string | null } {
   const params = new URLSearchParams(window.location.search);
@@ -25,6 +35,14 @@ function readInitialScenarioSelection(): { id: string; warning: string | null } 
   return {
     id: SCENARIO_IDS[0] ?? 'syn-wet-street-01',
     warning: `未找到关卡 "${requested}"，已自动回退到默认验证场景。`,
+  };
+}
+
+function defaultCompoundsForBundle(bundle: ReturnType<typeof getScenarioBundleById>): Record<string, TyreCompound> {
+  const defaultComp: TyreCompound = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
+  return {
+    [bundle.scenario.playerDriverIds[0]]: defaultComp,
+    [bundle.scenario.playerDriverIds[1]]: defaultComp,
   };
 }
 
@@ -49,43 +67,88 @@ export function App() {
   const [selectedDriverId, setSelectedDriverId] = useState<string>(
     bundle.scenario.playerDriverIds[0],
   );
+  const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>(() =>
+    defaultCompoundsForBundle(bundle),
+  );
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
+  const [pitPredictionState, setPitPredictionState] = useState<PitRejoinPrediction | null>(null);
+
+  const activeCompound: TyreCompound =
+    selectedCompounds[selectedDriverId] ??
+    (bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I');
+
+  useEffect(() => {
+    if (screen !== 'pitwall' || snapshot.observation.phase === 'finished') return;
+    if (typeof window !== 'undefined' && window.innerWidth <= 900 && mobileTab !== 'strategy') {
+      return;
+    }
+    let cancelled = false;
+    const obs = snapshot.observation;
+    const timer = window.setTimeout(() => {
+      if (cancelled || !controllerRef.current) return;
+      const pred = controllerRef.current.getPitPrediction(obs, selectedDriverId, activeCompound);
+      if (!cancelled) {
+        setPitPredictionState(pred);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    screen,
+    mobileTab,
+    bundle.scenario.id,
+    snapshot.seed,
+    snapshot.observation.revision,
+    snapshot.observation.phase,
+    selectedDriverId,
+    activeCompound,
+  ]);
 
   useEffect(() => {
     if (screen !== 'pitwall') return;
     if (snapshot.paused || snapshot.observation.phase === 'finished') return;
 
+    const schedule = getTickSchedule(snapshot.speed);
     const timer = window.setInterval(() => {
       if (controllerRef.current) {
-        setSnapshot(controllerRef.current.tick());
+        setSnapshot(controllerRef.current.tick(schedule.stepsPerTick));
       }
-    }, 250);
+    }, schedule.wallIntervalMs);
 
     return () => window.clearInterval(timer);
-  }, [screen, snapshot.paused, snapshot.observation.phase]);
+  }, [screen, snapshot.paused, snapshot.speed, snapshot.observation.phase]);
 
   const handleSelectScenario = (nextId: string) => {
     if (!SCENARIO_IDS.includes(nextId)) return;
     const nextBundle = getScenarioBundleById(nextId);
     setSelectedScenarioId(nextId);
     setLoadWarning(null);
+    setPitPredictionState(null);
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('scenario', nextId);
     window.history.replaceState({}, '', nextUrl);
     controllerRef.current = new GameController(nextBundle, 202604, difficulty);
     setSnapshot(controllerRef.current.getSnapshot());
     setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
+    setSelectedCompounds(defaultCompoundsForBundle(nextBundle));
   };
 
   const handleStartRace = () => {
     const next = controllerRef.current!.startNew(bundle, 202604, difficulty);
+    setPitPredictionState(null);
     setSnapshot(next);
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setSelectedCompounds(defaultCompoundsForBundle(bundle));
     setScreen('pitwall');
   };
 
   const handleRestartSameSeed = () => {
+    setPitPredictionState(null);
     setSnapshot(controllerRef.current!.restartSameSeed());
+    setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setSelectedCompounds(defaultCompoundsForBundle(bundle));
     setScreen('pitwall');
   };
 
@@ -140,10 +203,43 @@ export function App() {
     );
   }
 
+  const fallbackCar =
+    snapshot.observation.cars.find((c) => c.driverId === selectedDriverId) ??
+    snapshot.observation.cars[0];
+  const fallbackLossMs =
+    bundle.circuit.pitLane.baseTransitMs + bundle.circuit.pitLane.baseServiceMs - 8000;
+  const pitPrediction: PitRejoinPrediction =
+    pitPredictionState &&
+    pitPredictionState.driverId === selectedDriverId &&
+    pitPredictionState.targetCompound === activeCompound
+      ? pitPredictionState
+      : {
+          driverId: selectedDriverId,
+          targetCompound: activeCompound,
+          provenance: 'simulated',
+          valid: true,
+          estimatedPitLossMs: fallbackLossMs,
+          pitLossRangeMs: [Math.max(0, fallbackLossMs - 700), fallbackLossMs + 1800],
+          estimatedRejoinPosition: fallbackCar?.position ?? 1,
+          rejoinPositionRange: [fallbackCar?.position ?? 1, fallbackCar?.position ?? 1],
+          rejoinTrafficStatus: 'clean_air',
+          nearbyAheadDriverCode: null,
+          nearbyBehindDriverCode: null,
+          gapAheadMs: null,
+          gapBehindMs: null,
+          doubleStackWarning: false,
+          expectedQueueWaitMs: 0,
+          projectedLapPaceDeltaMs: 0,
+          note: '正在后台分支推演最新出站窗口...',
+        };
+  const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
+  const degCurve = controllerRef.current!.getTyreDegCurve(snapshot.observation, selectedDriverId);
+
   return (
     <div className="pitwall-shell">
       <TopControlBar
         observation={snapshot.observation}
+        playerDriverIds={bundle.scenario.playerDriverIds}
         paused={snapshot.paused}
         speed={snapshot.speed}
         alertBanner={snapshot.alertBanner}
@@ -159,7 +255,7 @@ export function App() {
           data-testid="mobile-tab-map"
           onClick={() => setMobileTab('map')}
         >
-          赛道地图
+          地图
         </button>
         <button
           type="button"
@@ -167,7 +263,15 @@ export function App() {
           data-testid="mobile-tab-timing"
           onClick={() => setMobileTab('timing')}
         >
-          实时计时
+          计时
+        </button>
+        <button
+          type="button"
+          className={`mobile-tab-btn ${mobileTab === 'strategy' ? 'active' : ''}`}
+          data-testid="mobile-tab-strategy"
+          onClick={() => setMobileTab('strategy')}
+        >
+          策略
         </button>
         <button
           type="button"
@@ -175,7 +279,7 @@ export function App() {
           data-testid="mobile-tab-intel"
           onClick={() => setMobileTab('intel')}
         >
-          天气与电台
+          电台
         </button>
       </nav>
 
@@ -184,27 +288,52 @@ export function App() {
           <TimingTower
             cars={snapshot.observation.cars}
             selectedDriverId={selectedDriverId}
+            playerDriverIds={bundle.scenario.playerDriverIds}
             onSelectDriver={setSelectedDriverId}
           />
         </div>
 
         <div className={`workspace-col col-map ${mobileTab === 'map' ? 'mobile-visible' : ''}`}>
-          <TrackMap observation={snapshot.observation} selectedDriverId={selectedDriverId} />
+          <TrackMap
+            observation={snapshot.observation}
+            prevObservation={snapshot.prevObservation}
+            lastTickWallMs={snapshot.lastTickWallMs}
+            tickIntervalMs={snapshot.tickIntervalMs}
+            paused={snapshot.paused}
+            selectedDriverId={selectedDriverId}
+          />
         </div>
 
-        <div className={`workspace-col col-intel ${mobileTab === 'intel' ? 'mobile-visible' : ''}`}>
-          <WeatherAndRadio
+        <div
+          className={`workspace-col col-intel ${
+            mobileTab === 'strategy' || mobileTab === 'intel' ? 'mobile-visible' : ''
+          } ${mobileTab === 'strategy' ? 'mobile-only-strategy' : ''} ${
+            mobileTab === 'intel' ? 'mobile-only-radio' : ''
+          }`}
+        >
+          <StrategySuite
             observation={snapshot.observation}
             difficulty={snapshot.difficulty}
+            selectedDriverId={selectedDriverId}
+            selectedCompound={activeCompound}
+            pitPrediction={pitPrediction}
+            crossover={crossover}
+            degCurve={degCurve}
+            mode="full"
           />
         </div>
       </main>
 
       <DualCarCommands
         observation={snapshot.observation}
+        playerDriverIds={bundle.scenario.playerDriverIds}
         selectedDriverId={selectedDriverId}
+        selectedCompounds={selectedCompounds}
         lastActionNotice={snapshot.lastActionNotice}
         onSelectDriver={setSelectedDriverId}
+        onSelectCompound={(driverId, comp) =>
+          setSelectedCompounds((prev) => ({ ...prev, [driverId]: comp }))
+        }
         onBox={handleBox}
         onCancelPit={handleCancelPit}
         onSetPace={handleSetPace}

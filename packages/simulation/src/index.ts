@@ -1,5 +1,6 @@
-export { FIXED_STEP_MS, advanceUntil, initialize, step } from './core/engine.js';
+export { FIXED_STEP_MS, advanceBranchUntil, advanceUntil, initialize, step } from './core/engine.js';
 export { buildPlayerObservation, buildRivalObservation } from './core/observation.js';
+export { buildIsolatedBranchStateFromObservation } from './core/branching.js';
 export { computeStandings } from './core/ranking.js';
 export { validateCommand } from './core/validation.js';
 export { createRngState, nextStreamFloat } from './core/rng.js';
@@ -17,3 +18,10 @@ export {
   DIRTY_AIR_RANGE_M,
   SC_PACK_GAP_M,
 } from './traffic/trafficModel.js';
+export {
+  buildTyreDegradationCurve,
+  computeTyreCliffRisk,
+  computeTyreDeltaMs,
+  evaluateCompoundLapTimeMs,
+} from './tyres/tyreModel.js';
+export { evaluateRivalCommands } from './rivals/rivalAi.js';

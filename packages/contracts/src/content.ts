@@ -17,6 +17,8 @@ export type RuleCapability =
   | 'red_flag_restart'
   | 'overtaking_traffic'
   | 'blue_flag_lapping'
+  | 'rival_strategy_ai'
+  | 'pit_rejoin_prediction'
   | 'refueling_2008';
 
 export interface EntityRef {
@@ -27,6 +29,12 @@ export interface EntityRef {
 export interface Point2D {
   x: number;
   y: number;
+}
+
+export interface CornerDef {
+  number: number;
+  name: string;
+  distanceM: number;
 }
 
 export interface SectorDef {
@@ -64,6 +72,7 @@ export interface CircuitSchema {
   sectors: SectorDef[];
   pitLane: PitLaneDef;
   overtakingZones: OvertakingZoneDef[];
+  corners?: CornerDef[];
   drainageRatePerMin: number;
   baseGrip: number;
   trackPoints: Point2D[];
@@ -222,6 +231,7 @@ export interface ScenarioSchema {
     ruleset: EntityRef;
   };
   scheduledLaps: number;
+  takeoverLap?: number;
   takeoverTimeMs: number;
   playerTeamId: string;
   playerDriverIds: [string, string];
@@ -262,7 +272,9 @@ export interface ScenarioCatalogEntry {
   title: string;
   subtitle: string;
   synthetic: boolean;
+  licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
   tags: string[];
   circuitName: string;
   scheduledLaps: number;
+  driverCount: number;
 }

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "season-2022",
+  "version": "1.0.0",
+  "year": 2022,
+  "provenance": "estimated",
+  "teams": [
+    { "id": "team-fer", "name": "Scuderia Ferrari", "shortName": "FER", "color": "#E53935", "carPaceDeltaMs": -260 },
+    { "id": "team-rbr", "name": "Red Bull Racing", "shortName": "RBR", "color": "#3671C6", "carPaceDeltaMs": -240 },
+    { "id": "team-mer", "name": "Mercedes", "shortName": "MER", "color": "#27F4D2", "carPaceDeltaMs": -40 },
+    { "id": "team-mcl", "name": "McLaren", "shortName": "MCL", "color": "#FF8000", "carPaceDeltaMs": 40 },
+    { "id": "team-alp", "name": "Alpine", "shortName": "ALP", "color": "#2293D1", "carPaceDeltaMs": 140 },
+    { "id": "team-amr", "name": "Aston Martin", "shortName": "AMR", "color": "#358C75", "carPaceDeltaMs": 280 },
+    { "id": "team-alf", "name": "Alfa Romeo", "shortName": "ALF", "color": "#B12039", "carPaceDeltaMs": 210 },
+    { "id": "team-at", "name": "AlphaTauri", "shortName": "AT", "color": "#5E8FAA", "carPaceDeltaMs": 260 },
+    { "id": "team-wil", "name": "Williams", "shortName": "WIL", "color": "#37BEDD", "carPaceDeltaMs": 440 },
+    { "id": "team-haa", "name": "Haas", "shortName": "HAA", "color": "#B6BABD", "carPaceDeltaMs": 310 }
+  ],
+  "compounds": {
+    "S": {
+      "code": "S",
+      "label": "软胎",
+      "category": "dry",
+      "baseLapDeltaMs": -950,
+      "degPerLapMs": 260,
+      "cliffWearThreshold": 0.74,
+      "cliffPenaltyMs": 2100,
+      "warmupLaps": 0.4,
+      "warmupPenaltyMs": 480,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.16,
+      "mismatchPenaltyMs": 7400
+    },
+    "M": {
+      "code": "M",
+      "label": "中性胎",
+      "category": "dry",
+      "baseLapDeltaMs": -380,
+      "degPerLapMs": 165,
+      "cliffWearThreshold": 0.80,
+      "cliffPenaltyMs": 1550,
+      "warmupLaps": 0.55,
+      "warmupPenaltyMs": 580,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 7000
+    },
+    "H": {
+      "code": "H",
+      "label": "硬胎",
+      "category": "dry",
+      "baseLapDeltaMs": 180,
+      "degPerLapMs": 95,
+      "cliffWearThreshold": 0.86,
+      "cliffPenaltyMs": 1150,
+      "warmupLaps": 0.8,
+      "warmupPenaltyMs": 720,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 7000
+    },
+    "I": {
+      "code": "I",
+      "label": "半雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 1350,
+      "degPerLapMs": 210,
+      "cliffWearThreshold": 0.76,
+      "cliffPenaltyMs": 1850,
+      "warmupLaps": 0.3,
+      "warmupPenaltyMs": 340,
+      "optimalWetnessMin": 0.14,
+      "optimalWetnessMax": 0.56,
+      "mismatchPenaltyMs": 3800
+    },
+    "W": {
+      "code": "W",
+      "label": "全雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 3150,
+      "degPerLapMs": 160,
+      "cliffWearThreshold": 0.80,
+      "cliffPenaltyMs": 1500,
+      "warmupLaps": 0.25,
+      "warmupPenaltyMs": 240,
+      "optimalWetnessMin": 0.46,
+      "optimalWetnessMax": 1.0,
+      "mismatchPenaltyMs": 4200
+    }
+  }
+}

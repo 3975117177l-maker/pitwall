@@ -1,5 +1,6 @@
 import type {
   CircuitSchema,
+  CornerDef,
   DataProvenance,
   DriverProfile,
   GlobalFlag,
@@ -13,11 +14,15 @@ import type {
   WeatherScheduleEvent,
 } from './content.js';
 
+export const MINI_SECTOR_COUNT = 9;
+
 export type CarPath = 'track' | 'pit_entry' | 'pit_lane' | 'pit_box' | 'pit_exit';
 export type PaceMode = 'save' | 'normal' | 'push';
 export type CarStatus = 'running' | 'finished' | 'retired';
 export type GameDifficulty = 'casual' | 'pro';
 export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yielding';
+export type SegmentPerfStatus = 'none' | 'purple' | 'green' | 'yellow';
+export type TyreCliffRisk = 'low' | 'medium' | 'high' | 'cliff';
 
 export type CommandStatus =
   | 'accepted'
@@ -47,6 +52,7 @@ export interface CarState {
   driverId: string;
   teamId: string;
   isPlayer: boolean;
+  startPosition: number;
   completedLaps: number;
   lapDistanceM: number;
   totalDistanceM: number;
@@ -54,12 +60,19 @@ export interface CarState {
   path: CarPath;
   pitProgressMs: number;
   pitTargetMs: number;
+  pitProgressNorm: number;
   pitEntrySimTimeMs: number | null;
   pitWaitStartedMs: number | null;
   currentLapTimeMs: number;
   lastLapMs: number | null;
   bestLapMs: number | null;
   sectorTimesMs: [number | null, number | null, number | null];
+  bestSectorTimesMs: [number | null, number | null, number | null];
+  sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus];
+  bestMiniSectorMs: Array<number | null>;
+  miniSectorStatuses: SegmentPerfStatus[];
+  currentMiniSectorIndex: number;
+  currentMiniSectorElapsedMs: number;
   currentSectorElapsedMs: number;
   lastSpeedMps: number;
   tyre: ActiveTyreState;
@@ -70,6 +83,7 @@ export interface CarState {
   finishTimeMs: number | null;
   pitStops: number;
   totalPitLossMs: number;
+  isOutLap: boolean;
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   pendingPitSetId: string | null;
@@ -78,6 +92,8 @@ export interface CarState {
   trafficTimeLostMs: number;
   overtakesCompleted: number;
   blueFlagActive: boolean;
+  lastRivalDecisionMs: number;
+  cliffWarnedThisStint: boolean;
 }
 
 export interface LocalFlagState {
@@ -125,12 +141,14 @@ export type RaceCommand =
       issuedAtMs: number;
       type: 'BOX';
       compound: TyreCompound;
+      source?: 'player' | 'rival';
     }
   | {
       id: string;
       driverId: string;
       issuedAtMs: number;
       type: 'CANCEL_PIT';
+      source?: 'player' | 'rival';
     }
   | {
       id: string;
@@ -138,6 +156,7 @@ export type RaceCommand =
       issuedAtMs: number;
       type: 'SET_PACE';
       paceMode: PaceMode;
+      source?: 'player' | 'rival';
     };
 
 export interface CommandRecord {
@@ -172,6 +191,8 @@ export type RaceEventType =
   | 'OVERTAKE_COMPLETED'
   | 'BLUE_FLAG_YIELD'
   | 'SC_RESTART'
+  | 'RIVAL_PIT_DECISION'
+  | 'TYRE_CLIFF_WARNING'
   | 'CHECKERED_FLAG'
   | 'CAR_FINISHED'
   | 'RACE_FINISHED';
@@ -193,7 +214,7 @@ export interface DiagnosticLogEntry {
   id: string;
   simulationTimeMs: number;
   revision: number;
-  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing' | 'rules' | 'traffic';
+  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing' | 'rules' | 'traffic' | 'rival';
   commandId?: string;
   driverId?: string;
   reason: string;
@@ -208,6 +229,8 @@ export interface RaceState {
   scenarioId: string;
   scenarioVersion: string;
   synthetic: boolean;
+  licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
+  provenanceNote: string;
   scenarioTitle: string;
   scheduledLaps: number;
   playerTeamId: string;
@@ -242,11 +265,16 @@ export interface RaceState {
   leaderCompletedLaps: number;
   evaluatedOvertakeIds: string[];
   evaluatedBlueFlagIds: string[];
+  sessionBestSectorMs: [number | null, number | null, number | null];
+  sessionBestMiniSectorMs: Array<number | null>;
+  sessionBestLapMs: number | null;
   provenance: DataProvenance;
 }
 
 export interface CarStandingView {
   position: number;
+  startPosition: number;
+  positionDelta: number;
   driverId: string;
   driverCode: string;
   driverName: string;
@@ -264,17 +292,24 @@ export interface CarStandingView {
   gapToLeaderMs: number | null;
   intervalToAheadMs: number | null;
   lapsBehindLeader: number;
+  lapsDownDisplay: string | null;
   lastLapMs: number | null;
   bestLapMs: number | null;
   currentLapTimeMs: number;
   sectorTimesMs: [number | null, number | null, number | null];
+  sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus];
+  miniSectorStatuses: SegmentPerfStatus[];
   tyreCompound: TyreCompound;
   tyreAgeLaps: number;
   tyreWearPct: number;
+  tyreTemperatureNorm: number;
+  tyreCliffRisk: TyreCliffRisk;
+  isOutLap: boolean;
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
   pitStops: number;
   totalPitLossMs: number;
+  pitProgressNorm: number;
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   canCancelPit: boolean;
@@ -324,6 +359,8 @@ export interface PlayerObservation {
   scenarioVersion: string;
   scenarioTitle: string;
   synthetic: boolean;
+  licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
+  provenanceNote: string;
   phase: RacePhase;
   globalFlag: GlobalFlag;
   localFlags: LocalFlagState[];
@@ -337,6 +374,13 @@ export interface PlayerObservation {
     trackTempC: number;
     trendLabel: string;
   };
+  weatherForecast: {
+    horizonMin: number;
+    rainTrend: 'drying' | 'steady' | 'wetting';
+    rainRangePct: [number, number];
+    note: string;
+    provenance: 'forecast';
+  };
   track: {
     lengthM: number;
     sectorWetness: [number, number, number];
@@ -347,6 +391,7 @@ export interface PlayerObservation {
     pitExitM: number;
     trackPoints: Point2D[];
     pitPoints: Point2D[];
+    corners: CornerDef[];
   };
   compounds: SeasonSchema['compounds'];
   cars: CarStandingView[];
@@ -383,6 +428,7 @@ export interface RivalObservation {
     path: CarPath;
     tyreCompound: TyreCompound;
     tyreWearPct: number;
+    tyreTemperatureNorm: number;
     usedDryCompounds: TyreCompound[];
     tyreInventory: TyreSetState[];
     pitStops: number;

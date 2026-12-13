@@ -6,13 +6,41 @@ import { defineConfig } from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
-      '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
-      '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
+export default defineConfig(({ command }) => {
+  const includePendingScenarios =
+    command === 'serve' || process.env.VITE_ENABLE_PENDING_SCENARIOS === 'true';
+  const disabledPendingModule = path.resolve(
+    rootDir,
+    'packages/scenarios/src/pendingScenarios.disabled.ts',
+  );
+
+  return {
+    plugins: [
+      react(),
+      {
+        name: 'pitwall-gate-pending-scenarios',
+        enforce: 'pre',
+        resolveId(source) {
+          if (
+            !includePendingScenarios &&
+            /(?:^|\/)pendingScenarios(?:\.js|\.ts)?$/.test(source)
+          ) {
+            return disabledPendingModule;
+          }
+          return null;
+        },
+      },
+    ],
+    resolve: {
+      alias: {
+        '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
+        '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
+        '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
+        '@pitwall/strategy-analysis': path.resolve(
+          rootDir,
+          'packages/strategy-analysis/src/index.ts',
+        ),
+      },
     },
-  },
+  };
 });

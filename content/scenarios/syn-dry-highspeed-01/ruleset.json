@@ -13,7 +13,9 @@
     "safety_car",
     "red_flag_restart",
     "overtaking_traffic",
-    "blue_flag_lapping"
+    "blue_flag_lapping",
+    "rival_strategy_ai",
+    "pit_rejoin_prediction"
   ],
   "maxRaceTimeMs": 7200000,
   "mandatoryDryCompounds": 2,

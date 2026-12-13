@@ -43,6 +43,7 @@ const simFiles = walkFiles(path.join(rootDir, 'packages/simulation/src')).filter
 const forbiddenSimPatterns = [
   { re: /from\s+['"]react/, msg: 'simulation must not import React' },
   { re: /from\s+['"]@pitwall\/scenarios/, msg: 'simulation must not import @pitwall/scenarios' },
+  { re: /from\s+['"]@pitwall\/strategy-analysis/, msg: 'simulation must not import @pitwall/strategy-analysis' },
   { re: /\b(window|document|localStorage|indexedDB)\b/, msg: 'simulation must not access DOM/browser globals' },
   { re: /\bDate\.now\s*\(/, msg: 'simulation must not call Date.now()' },
   { re: /\bMath\.random\s*\(/, msg: 'simulation must not call Math.random()' },
@@ -51,7 +52,7 @@ const forbiddenSimPatterns = [
     msg: 'simulation must not contain hardcoded real event or driver names',
   },
   {
-    re: /syn-wet-street-01|syn-dry-highspeed-01/,
+    re: /syn-wet-street-01|syn-dry-highspeed-01|hist-2022-monaco-01/,
     msg: 'simulation must not hardcode scenario IDs',
   },
 ];
@@ -59,6 +60,29 @@ const forbiddenSimPatterns = [
 for (const file of simFiles) {
   const content = fs.readFileSync(file, 'utf8');
   for (const rule of forbiddenSimPatterns) {
+    if (rule.re.test(content)) {
+      errors.push(`${rule.msg}: ${path.relative(rootDir, file)}`);
+    }
+  }
+}
+
+// 3b. packages/strategy-analysis must remain isolated from UI/browser/hidden schedules
+const stratFiles = walkFiles(path.join(rootDir, 'packages/strategy-analysis/src')).filter(
+  (f) => !f.endsWith('.test.ts'),
+);
+const forbiddenStratPatterns = [
+  { re: /from\s+['"]react/, msg: 'strategy-analysis must not import React' },
+  { re: /from\s+['"]@pitwall\/scenarios/, msg: 'strategy-analysis must not import @pitwall/scenarios' },
+  { re: /\b(window|document|localStorage|indexedDB)\b/, msg: 'strategy-analysis must not access DOM/browser globals' },
+  { re: /\b(Date\.now|Math\.random)\s*\(/, msg: 'strategy-analysis must not call Date.now() or Math.random()' },
+  {
+    re: /\.(weatherSchedule|raceControlSchedule|historicalReference|rngState)\b/,
+    msg: 'strategy-analysis must not directly read hidden schedules or rngState',
+  },
+];
+for (const file of stratFiles) {
+  const content = fs.readFileSync(file, 'utf8');
+  for (const rule of forbiddenStratPatterns) {
     if (rule.re.test(content)) {
       errors.push(`${rule.msg}: ${path.relative(rootDir, file)}`);
     }

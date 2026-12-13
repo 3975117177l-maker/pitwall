@@ -1,10 +1,27 @@
-import type { CarState, DriverProfile, PaceMode, SeasonSchema } from '@pitwall/contracts';
+import type {
+  CarState,
+  CircuitSchema,
+  DriverProfile,
+  PaceMode,
+  SeasonSchema,
+  TyreCliffRisk,
+  TyreCompound,
+  TyreCompoundSpec,
+  TyreDegCurvePoint,
+} from '@pitwall/contracts';
 
 const PACE_WEAR_MULTIPLIER: Record<PaceMode, number> = {
   save: 0.82,
   normal: 1.0,
   push: 1.25,
 };
+
+export function computeTyreCliffRisk(wear: number, spec: TyreCompoundSpec): TyreCliffRisk {
+  if (wear >= spec.cliffWearThreshold + 0.08) return 'cliff';
+  if (wear >= spec.cliffWearThreshold) return 'high';
+  if (wear >= spec.cliffWearThreshold * 0.72) return 'medium';
+  return 'low';
+}
 
 export function computeWearIncrement(
   car: CarState,
@@ -29,32 +46,104 @@ export function computeWearIncrement(
   return Math.max(0, baseLapWear * driverMgmtFactor * paceFactor * thermalWearPenalty * lapFraction);
 }
 
+/**
+ * Quadratic + nonlinear cliff degradation model per GDD:
+ * D(x) = a*x + b*x^2 + c*max(0, x - L)^2
+ */
+export function computeTyreWearPenaltyMs(wear: number, spec: TyreCompoundSpec): number {
+  const x = Math.max(0, wear);
+  const a = spec.degPerLapMs * 11;
+  const b = spec.degPerLapMs * 9;
+  const cliffExcess = Math.max(0, x - spec.cliffWearThreshold);
+  const cliffScale = Math.max(0.05, 1 - spec.cliffWearThreshold);
+  const cliffDeg =
+    cliffExcess > 0 ? spec.cliffPenaltyMs * Math.pow(cliffExcess / cliffScale, 2) : 0;
+  return a * x + b * x * x + cliffDeg;
+}
+
+export function computeWetnessMismatchMs(sectorWetness: number, spec: TyreCompoundSpec): number {
+  if (sectorWetness < spec.optimalWetnessMin) {
+    const gap = spec.optimalWetnessMin - sectorWetness;
+    return spec.mismatchPenaltyMs * Math.min(1.25, gap / 0.30);
+  }
+  if (sectorWetness > spec.optimalWetnessMax) {
+    const gap = sectorWetness - spec.optimalWetnessMax;
+    return spec.mismatchPenaltyMs * Math.min(1.5, gap / 0.26);
+  }
+  return 0;
+}
+
 export function computeTyreDeltaMs(
   car: CarState,
   season: SeasonSchema,
   sectorWetness: number,
 ): number {
   const spec = season.compounds[car.tyre.compound];
-  const x = car.tyre.wear;
+  const degMs = computeTyreWearPenaltyMs(car.tyre.wear, spec);
+  const warmupDelta = spec.warmupPenaltyMs * Math.max(0, 1 - car.tyre.temperatureNorm);
+  const mismatchDelta = computeWetnessMismatchMs(sectorWetness, spec);
+  return spec.baseLapDeltaMs + degMs + warmupDelta + mismatchDelta;
+}
 
-  // Explainable degradation + nonlinear cliff
-  const linearDeg = spec.degPerLapMs * (x * 16);
-  const cliffExcess = Math.max(0, x - spec.cliffWearThreshold);
-  const cliffDeg = cliffExcess > 0 ? spec.cliffPenaltyMs * Math.pow(cliffExcess / (1 - spec.cliffWearThreshold + 0.01), 1.6) : 0;
+export function evaluateCompoundLapTimeMs(args: {
+  circuit: CircuitSchema;
+  season: SeasonSchema;
+  compound: TyreCompound;
+  wear: number;
+  temperatureNorm: number;
+  avgWetness: number;
+  gripLevel: number;
+}): number {
+  const spec = args.season.compounds[args.compound];
+  const degMs = computeTyreWearPenaltyMs(args.wear, spec);
+  const warmupDelta = spec.warmupPenaltyMs * Math.max(0, 1 - args.temperatureNorm);
+  const mismatchDelta = computeWetnessMismatchMs(args.avgWetness, spec);
+  const trackWetSlowdownMs = args.avgWetness * 4200;
+  const gripDeltaMs = (1 - args.gripLevel) * 1400;
+  return Math.round(
+    args.circuit.baseLapTimeMs +
+      spec.baseLapDeltaMs +
+      degMs +
+      warmupDelta +
+      mismatchDelta +
+      trackWetSlowdownMs +
+      gripDeltaMs,
+  );
+}
 
-  // Warmup penalty during early stint
-  const warmupFactor = Math.max(0, 1 - car.tyre.ageLaps / Math.max(0.1, spec.warmupLaps));
-  const warmupDelta = spec.warmupPenaltyMs * warmupFactor;
+export function buildTyreDegradationCurve(args: {
+  circuit: CircuitSchema;
+  season: SeasonSchema;
+  compound: TyreCompound;
+  currentWear: number;
+  currentTempNorm: number;
+  avgWetness: number;
+  gripLevel: number;
+  lapsAhead?: number;
+}): TyreDegCurvePoint[] {
+  const spec = args.season.compounds[args.compound];
+  const totalLaps = Math.max(1, args.lapsAhead ?? 8);
+  const baseWearPerLap = spec.degPerLapMs / 4800;
+  const points: TyreDegCurvePoint[] = [];
 
-  // Wetness mismatch penalty
-  let mismatchDelta = 0;
-  if (sectorWetness < spec.optimalWetnessMin) {
-    const gap = spec.optimalWetnessMin - sectorWetness;
-    mismatchDelta = spec.mismatchPenaltyMs * Math.min(1.2, gap / 0.32);
-  } else if (sectorWetness > spec.optimalWetnessMax) {
-    const gap = sectorWetness - spec.optimalWetnessMax;
-    mismatchDelta = spec.mismatchPenaltyMs * Math.min(1.5, gap / 0.28);
+  for (let lap = 0; lap <= totalLaps; lap += 1) {
+    const projectedWear = Math.min(1, args.currentWear + baseWearPerLap * lap);
+    const projectedTemp = Math.min(1, args.currentTempNorm + lap * 0.65);
+    const projectedLapTimeMs = evaluateCompoundLapTimeMs({
+      circuit: args.circuit,
+      season: args.season,
+      compound: args.compound,
+      wear: projectedWear,
+      temperatureNorm: projectedTemp,
+      avgWetness: args.avgWetness,
+      gripLevel: args.gripLevel,
+    });
+    points.push({
+      lapOffset: lap,
+      projectedWearPct: Math.round(projectedWear * 100),
+      projectedLapTimeMs,
+      cliffRisk: computeTyreCliffRisk(projectedWear, spec),
+    });
   }
-
-  return spec.baseLapDeltaMs + linearDeg + cliffDeg + warmupDelta + mismatchDelta;
+  return points;
 }

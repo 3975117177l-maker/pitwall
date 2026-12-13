@@ -10,6 +10,7 @@ export default defineConfig({
       '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
       '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
       '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
+      '@pitwall/strategy-analysis': path.resolve(rootDir, 'packages/strategy-analysis/src/index.ts'),
     },
   },
   test: {

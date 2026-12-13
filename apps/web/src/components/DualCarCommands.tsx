@@ -5,14 +5,16 @@ import type {
   PlayerObservation,
   TyreCompound,
 } from '@pitwall/contracts';
-import { useState } from 'react';
-import { COMPOUND_META } from './format.js';
+import { CLIFF_RISK_META, COMPOUND_META } from './format.js';
 
 interface DualCarCommandsProps {
   observation: PlayerObservation;
+  playerDriverIds: [string, string];
   selectedDriverId: string;
+  selectedCompounds: Record<string, TyreCompound>;
   lastActionNotice: string | null;
   onSelectDriver: (driverId: string) => void;
+  onSelectCompound: (driverId: string, compound: TyreCompound) => void;
   onBox: (driverId: string, compound: TyreCompound) => void;
   onCancelPit: (driverId: string) => void;
   onSetPace: (driverId: string, paceMode: PaceMode) => void;
@@ -37,8 +39,10 @@ function getLatestCarCommand(
 
 function CarCommandCard({
   car,
+  slotLabel,
   observation,
   selectedCompound,
+  onSelectDriver,
   onSelectCompound,
   onBox,
   onCancelPit,
@@ -46,8 +50,10 @@ function CarCommandCard({
   compact,
 }: {
   car: CarStandingView;
+  slotLabel: 'A' | 'B';
   observation: PlayerObservation;
   selectedCompound: TyreCompound;
+  onSelectDriver: (driverId: string) => void;
   onSelectCompound: (compound: TyreCompound) => void;
   onBox: (driverId: string, compound: TyreCompound) => void;
   onCancelPit: (driverId: string) => void;
@@ -55,6 +61,7 @@ function CarCommandCard({
   compact?: boolean;
 }) {
   const currentTyre = COMPOUND_META[car.tyreCompound];
+  const cliffMeta = CLIFF_RISK_META[car.tyreCliffRisk];
   const latestPitCmd = getLatestCarCommand(car, observation.playerCommands);
   const availableCount = (comp: TyreCompound) =>
     car.tyreInventory.filter((s) => s.compound === comp && s.available).length;
@@ -87,20 +94,27 @@ function CarCommandCard({
     <div
       className={`car-cmd-card ${compact ? 'is-compact' : ''}`}
       data-testid={`car-card-${car.driverId}`}
+      onClick={() => onSelectDriver(car.driverId)}
     >
       <div className="car-cmd-head">
         <div className="car-cmd-identity">
+          <span className="slot-badge">{slotLabel}</span>
           <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
           <strong>
             P{car.position} {car.driverCode}
           </strong>
           <span
-            className="tyre-badge-sm"
+            className="tyre-badge-xs"
             style={{ backgroundColor: currentTyre.color, color: currentTyre.textColor }}
           >
             {car.tyreCompound}
           </span>
-          <span className="mono muted-sm">{car.tyreWearPct}% 磨损</span>
+          <span className="mono muted-xs">
+            {car.tyreWearPct}% · 温{Math.round(car.tyreTemperatureNorm * 100)}%
+          </span>
+          {(car.tyreCliffRisk === 'high' || car.tyreCliffRisk === 'cliff') && (
+            <span className={`pill pill-${cliffMeta.tone}`}>{cliffMeta.label}</span>
+          )}
           {observation.mandatoryDryCompounds > 0 && (
             <span className="dry-rule-pill mono" data-testid={`dry-rule-${car.driverId}`}>
               干胎 {car.usedDryCompounds.length}/{observation.mandatoryDryCompounds}
@@ -125,7 +139,11 @@ function CarCommandCard({
                 disabled={count === 0}
                 data-testid={`tyre-${car.driverId}-${comp}`}
                 className={`tyre-pick-btn ${isSelected ? 'active' : ''}`}
-                onClick={() => onSelectCompound(comp)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectDriver(car.driverId);
+                  onSelectCompound(comp);
+                }}
                 title={count === 0 ? `${meta.shortLabel} 库存已耗尽` : `${meta.shortLabel} 可用 ${count} 套`}
               >
                 <span
@@ -134,7 +152,7 @@ function CarCommandCard({
                 >
                   {comp}
                 </span>
-                <span className="tyre-btn-text">{meta.shortLabel.slice(2)}</span>
+                <span className="tyre-btn-text">{meta.letterLabel}</span>
                 <span className="mono tyre-count">{count}</span>
               </button>
             );
@@ -147,7 +165,10 @@ function CarCommandCard({
             className="btn-box"
             disabled={!canIssueBox}
             data-testid={`box-btn-${car.driverId}`}
-            onClick={() => onBox(car.driverId, selectedCompound)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onBox(car.driverId, selectedCompound);
+            }}
           >
             进站 BOX ({selectedCompound})
           </button>
@@ -156,9 +177,12 @@ function CarCommandCard({
             className="btn-cancel-pit"
             disabled={!car.canCancelPit}
             data-testid={`cancel-btn-${car.driverId}`}
-            onClick={() => onCancelPit(car.driverId)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCancelPit(car.driverId);
+            }}
           >
-            取消进站
+            取消
           </button>
           <div className="pace-group" role="group" aria-label={`${car.driverCode} 节奏模式`}>
             {PACE_OPTIONS.map((opt) => (
@@ -168,7 +192,10 @@ function CarCommandCard({
                 disabled={car.status !== 'running'}
                 data-testid={`pace-${car.driverId}-${opt.mode}`}
                 className={`btn-pace ${car.paceMode === opt.mode ? 'active' : ''}`}
-                onClick={() => onSetPace(car.driverId, opt.mode)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSetPace(car.driverId, opt.mode);
+                }}
               >
                 {opt.label}
               </button>
@@ -182,21 +209,23 @@ function CarCommandCard({
 
 export function DualCarCommands({
   observation,
+  playerDriverIds,
   selectedDriverId,
+  selectedCompounds,
   lastActionNotice,
   onSelectDriver,
+  onSelectCompound,
   onBox,
   onCancelPit,
   onSetPace,
 }: DualCarCommandsProps) {
-  const playerCars = observation.cars.filter((c) => c.isPlayer);
-  const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>({
-    [playerCars[0]?.driverId ?? 'drv-van']: 'I',
-    [playerCars[1]?.driverId ?? 'drv-sat']: 'I',
-  });
-
+  const playerCars = playerDriverIds
+    .map((id) => observation.cars.find((c) => c.driverId === id))
+    .filter((c): c is CarStandingView => Boolean(c));
   const activeMobileCar =
     playerCars.find((c) => c.driverId === selectedDriverId) ?? playerCars[0];
+  const activeMobileSlot: 'A' | 'B' =
+    activeMobileCar?.driverId === playerDriverIds[1] ? 'B' : 'A';
 
   return (
     <footer className="command-dock" aria-label="双车策略指令台">
@@ -208,15 +237,15 @@ export function DualCarCommands({
 
       {/* Desktop: side-by-side dual-car cards */}
       <div className="desktop-dual-commands">
-        {playerCars.map((car) => (
+        {playerCars.map((car, idx) => (
           <CarCommandCard
             key={car.driverId}
             car={car}
+            slotLabel={idx === 0 ? 'A' : 'B'}
             observation={observation}
             selectedCompound={selectedCompounds[car.driverId] ?? 'I'}
-            onSelectCompound={(comp) =>
-              setSelectedCompounds((prev) => ({ ...prev, [car.driverId]: comp }))
-            }
+            onSelectDriver={onSelectDriver}
+            onSelectCompound={(comp) => onSelectCompound(car.driverId, comp)}
             onBox={onBox}
             onCancelPit={onCancelPit}
             onSetPace={onSetPace}
@@ -227,7 +256,7 @@ export function DualCarCommands({
       {/* Mobile: switcher tabs showing both cars + single thumb-reachable active card */}
       <div className="mobile-commands">
         <div className="mobile-car-switcher" role="tablist" aria-label="切换控制车手">
-          {playerCars.map((car) => {
+          {playerCars.map((car, idx) => {
             const isSelected = car.driverId === activeMobileCar?.driverId;
             return (
               <button
@@ -240,10 +269,10 @@ export function DualCarCommands({
                 onClick={() => onSelectDriver(car.driverId)}
               >
                 <span>
-                  P{car.position} {car.driverCode} ({car.tyreCompound})
+                  {idx === 0 ? 'A' : 'B'} P{car.position} {car.driverCode} ({car.tyreCompound})
                 </span>
                 {car.pendingPitCompound && (
-                  <span className="pit-pending-tag">待进站→{car.pendingPitCompound}</span>
+                  <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
                 )}
               </button>
             );
@@ -252,11 +281,11 @@ export function DualCarCommands({
         {activeMobileCar && (
           <CarCommandCard
             car={activeMobileCar}
+            slotLabel={activeMobileSlot}
             observation={observation}
             selectedCompound={selectedCompounds[activeMobileCar.driverId] ?? 'I'}
-            onSelectCompound={(comp) =>
-              setSelectedCompounds((prev) => ({ ...prev, [activeMobileCar.driverId]: comp }))
-            }
+            onSelectDriver={onSelectDriver}
+            onSelectCompound={(comp) => onSelectCompound(activeMobileCar.driverId, comp)}
             onBox={onBox}
             onCancelPit={onCancelPit}
             onSetPace={onSetPace}

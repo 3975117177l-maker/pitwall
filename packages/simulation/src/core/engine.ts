@@ -6,9 +6,11 @@ import type {
   RaceEvent,
   RaceState,
   ScenarioBundle,
+  SegmentPerfStatus,
   StepInput,
   StepResult,
 } from '@pitwall/contracts';
+import { MINI_SECTOR_COUNT } from '@pitwall/contracts';
 import { createRngState } from './rng.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
@@ -18,6 +20,7 @@ import { advanceCarInPit } from '../pit/pitModel.js';
 import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
 import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
 import { resolveTrackTrafficAndMovement, type TrackCarProposal } from '../traffic/trafficModel.js';
+import { evaluateRivalCommands } from '../rivals/rivalAi.js';
 
 export const FIXED_STEP_MS = 250;
 
@@ -28,6 +31,27 @@ function findSectorIndex(state: RaceState, lapDistanceM: number): 1 | 2 | 3 {
     }
   }
   return 3;
+}
+
+function findMiniSectorIndex(lengthM: number, lapDistanceM: number): number {
+  const segLen = lengthM / MINI_SECTOR_COUNT;
+  return Math.max(0, Math.min(MINI_SECTOR_COUNT - 1, Math.floor(lapDistanceM / segLen)));
+}
+
+function evaluateSegmentStatus(
+  elapsedMs: number,
+  personalBest: number | null,
+  sessionBest: number | null,
+): { status: SegmentPerfStatus; nextPersonal: number; nextSession: number } {
+  const nextSession = sessionBest === null || elapsedMs < sessionBest ? elapsedMs : sessionBest;
+  const nextPersonal = personalBest === null || elapsedMs < personalBest ? elapsedMs : personalBest;
+  let status: SegmentPerfStatus = 'yellow';
+  if (sessionBest === null || elapsedMs <= sessionBest) {
+    status = 'purple';
+  } else if (personalBest === null || elapsedMs <= personalBest) {
+    status = 'green';
+  }
+  return { status, nextPersonal, nextSession };
 }
 
 export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
@@ -44,6 +68,15 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     teamBoxes[team.id] = { occupiedByDriverId: null, queueDriverIds: [] };
   }
 
+  const sortedInitial = [...scenario.initialCars].sort(
+    (a, b) =>
+      b.completedLaps * circuit.lengthM +
+      b.lapDistanceM -
+      (a.completedLaps * circuit.lengthM + a.lapDistanceM),
+  );
+  const startPosMap = new Map<string, number>();
+  sortedInitial.forEach((c, i) => startPosMap.set(c.driverId, i + 1));
+
   const cars: CarState[] = scenario.initialCars.map((spec) => {
     const profile = driverMap[spec.driverId]!;
     const isPlayer = scenario.playerDriverIds.includes(spec.driverId);
@@ -59,10 +92,21 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       }
     }
 
+    const sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus] = [
+      spec.sectorTimesMs[0] !== null ? 'green' : 'none',
+      spec.sectorTimesMs[1] !== null ? 'green' : 'none',
+      spec.sectorTimesMs[2] !== null ? 'green' : 'none',
+    ];
+    const miniIdx = findMiniSectorIndex(circuit.lengthM, spec.lapDistanceM);
+    const miniStatuses: SegmentPerfStatus[] = Array.from({ length: MINI_SECTOR_COUNT }, (_, idx) =>
+      idx < miniIdx ? 'green' : 'none',
+    );
+
     return {
       driverId: spec.driverId,
       teamId: profile.teamId,
       isPlayer,
+      startPosition: startPosMap.get(spec.driverId) ?? 1,
       completedLaps: spec.completedLaps,
       lapDistanceM: spec.lapDistanceM,
       totalDistanceM: spec.completedLaps * circuit.lengthM + spec.lapDistanceM,
@@ -70,12 +114,19 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       path: 'track',
       pitProgressMs: 0,
       pitTargetMs: 0,
+      pitProgressNorm: 0,
       pitEntrySimTimeMs: null,
       pitWaitStartedMs: null,
       currentLapTimeMs: spec.currentLapTimeMs,
       lastLapMs: spec.lastLapMs,
       bestLapMs: spec.lastLapMs,
       sectorTimesMs: [...spec.sectorTimesMs] as [number | null, number | null, number | null],
+      bestSectorTimesMs: [...spec.sectorTimesMs] as [number | null, number | null, number | null],
+      sectorStatuses,
+      bestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
+      miniSectorStatuses: miniStatuses,
+      currentMiniSectorIndex: miniIdx,
+      currentMiniSectorElapsedMs: Math.round(spec.currentLapTimeMs / Math.max(1, miniIdx + 1)),
       currentSectorElapsedMs: Math.round(spec.currentLapTimeMs / Math.max(1, sectorIndex)),
       lastSpeedMps: circuit.lengthM / (circuit.baseLapTimeMs / 1000),
       tyre: {
@@ -92,6 +143,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       finishTimeMs: null,
       pitStops: spec.pitStops,
       totalPitLossMs: 0,
+      isOutLap: false,
       activePitCommandId: null,
       pendingPitCompound: null,
       pendingPitSetId: null,
@@ -100,6 +152,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       trafficTimeLostMs: 0,
       overtakesCompleted: 0,
       blueFlagActive: false,
+      lastRivalDecisionMs: scenario.takeoverTimeMs,
+      cliffWarnedThisStint: false,
     };
   });
 
@@ -112,6 +166,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     scenarioId: scenario.id,
     scenarioVersion: scenario.version,
     synthetic: scenario.synthetic,
+    licenseStatus: scenario.provenance.licenseStatus,
+    provenanceNote: scenario.provenance.sourceNote,
     scenarioTitle: scenario.title,
     scheduledLaps: scenario.scheduledLaps,
     playerTeamId: scenario.playerTeamId,
@@ -159,6 +215,9 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     leaderCompletedLaps: maxCompleted,
     evaluatedOvertakeIds: [],
     evaluatedBlueFlagIds: [],
+    sessionBestSectorMs: [null, null, null],
+    sessionBestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
+    sessionBestLapMs: null,
     provenance: scenario.provenance.dataClass,
   };
 }
@@ -169,35 +228,41 @@ function applyCommand(
   nextTimeMs: number,
   events: RaceEvent[],
   diagnostics: DiagnosticLogEntry[],
+  allowRivalSource = false,
 ): void {
-  const validation = validateCommand(state, command);
+  const isInternalRival = allowRivalSource && command.source === 'rival';
+  const validation = validateCommand(state, command, { allowRivalSource });
   if (!validation.valid) {
     if (!state.processedCommandIds.includes(command.id)) {
       state.processedCommandIds.push(command.id);
-      state.commandRecords[command.id] = {
-        commandId: command.id,
-        driverId: command.driverId,
-        type: command.type,
-        status: 'rejected',
-        issuedAtMs: command.issuedAtMs,
-        updatedAtMs: nextTimeMs,
-        compound: command.type === 'BOX' ? command.compound : undefined,
-        paceMode: command.type === 'SET_PACE' ? command.paceMode : undefined,
-        reason: validation.reason,
-      };
+      if (!isInternalRival) {
+        state.commandRecords[command.id] = {
+          commandId: command.id,
+          driverId: command.driverId,
+          type: command.type,
+          status: 'rejected',
+          issuedAtMs: command.issuedAtMs,
+          updatedAtMs: nextTimeMs,
+          compound: command.type === 'BOX' ? command.compound : undefined,
+          paceMode: command.type === 'SET_PACE' ? command.paceMode : undefined,
+          reason: validation.reason,
+        };
+      }
     }
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.COMMAND,
-      type: 'COMMAND_REJECTED',
-      driverId: command.driverId,
-      commandId: command.id,
-      message: `${command.driverId} 指令被拒绝：${validation.reason}`,
-      payload: { type: command.type, reason: validation.reason },
-    });
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_REJECTED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${command.driverId} 指令被拒绝：${validation.reason}`,
+        payload: { type: command.type, reason: validation.reason },
+      });
+    }
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      category: 'command',
+      category: isInternalRival ? 'rival' : 'command',
       commandId: command.id,
       driverId: command.driverId,
       reason: 'COMMAND_REJECTED',
@@ -223,20 +288,24 @@ function applyCommand(
       issuedAtMs: command.issuedAtMs,
       updatedAtMs: nextTimeMs,
       compound: command.compound,
-      reason: '待到达承诺点执行进站',
+      reason: isInternalRival ? '对手计划进站' : '待到达承诺点执行进站',
     };
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.COMMAND,
-      type: 'COMMAND_ACCEPTED',
-      driverId: command.driverId,
-      commandId: command.id,
-      message: `${command.driverId} 收到进站指令：准备换上 ${command.compound} 胎`,
-      payload: { type: 'BOX', compound: command.compound, setId: set.setId },
-    });
+
+    // Only emit player-visible event for player cars (rival BOX stays hidden until pit entry!)
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_ACCEPTED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${command.driverId} 收到进站指令：准备换上 ${command.compound} 胎`,
+        payload: { type: 'BOX', compound: command.compound, setId: set.setId },
+      });
+    }
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      category: 'command',
+      category: isInternalRival ? 'rival' : 'command',
       commandId: command.id,
       driverId: command.driverId,
       reason: 'BOX_ACCEPTED',
@@ -372,13 +441,12 @@ function updateEnvironment(
   state.track.gripLevel = Math.max(0.55, Math.min(1, state.circuit.baseGrip - avgWetness * 0.22));
 }
 
-export function step(rawState: RaceState, input: StepInput = {}): StepResult {
+function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
   const dtMs = input.dtMs ?? FIXED_STEP_MS;
   if (dtMs <= 0) {
-    return { state: structuredClone(rawState), events: [], diagnostics: [] };
+    return { state, events: [], diagnostics: [] };
   }
 
-  const state = structuredClone(rawState);
   const events: RaceEvent[] = [];
   const diagnostics: DiagnosticLogEntry[] = [];
 
@@ -403,13 +471,18 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     state.raceClock.remainingMs = Math.max(0, state.ruleset.maxRaceTimeMs - state.raceClock.elapsedMs);
   }
 
-  // 2. Process deterministic commands due in this step
+  // 2. Process external caller commands (rival impersonation rejected) + internal causal rival decisions
   const dueCommands = [...(input.commands ?? [])]
     .filter((cmd) => cmd.issuedAtMs <= nextTimeMs)
     .sort((a, b) => a.issuedAtMs - b.issuedAtMs || a.id.localeCompare(b.id));
 
   for (const cmd of dueCommands) {
-    applyCommand(state, cmd, nextTimeMs, events, diagnostics);
+    applyCommand(state, cmd, nextTimeMs, events, diagnostics, false);
+  }
+
+  const rivalCmds = evaluateRivalCommands(state, nextTimeMs, diagnostics);
+  for (const cmd of rivalCmds) {
+    applyCommand(state, cmd, nextTimeMs, events, diagnostics, true);
   }
 
   // 3. Advance cars (red_flag keeps cars stationary without advancing distance/wear)
@@ -418,7 +491,6 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     const avgWetness =
       (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
 
-    // Phase 3a: advance pit cars & build free-air speed proposals for on-track cars
     const trackProposals: TrackCarProposal[] = [];
 
     for (const car of state.cars) {
@@ -461,7 +533,6 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
       });
     }
 
-    // Phase 3b: resolve dirty air, blocking, logistic overtaking, blue-flag lapping & SC compression
     const resolvedDeltas = resolveTrackTrafficAndMovement(
       state,
       trackProposals,
@@ -471,7 +542,8 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
       diagnostics,
     );
 
-    // Phase 3c: commit resolved distances, tyre wear, pit entries, sector & lap crossings
+    const miniLenM = state.circuit.lengthM / MINI_SECTOR_COUNT;
+
     for (const proposal of trackProposals) {
       const { car } = proposal;
       const driver = state.drivers[car.driverId]!;
@@ -487,7 +559,25 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
         1,
         car.tyre.wear + computeWearIncrement(car, driver, state.season, lapFraction, avgWetness),
       );
-      car.tyre.temperatureNorm = Math.min(1, car.tyre.temperatureNorm + lapFraction * 1.4);
+      const compSpec = state.season.compounds[car.tyre.compound];
+      const warmupGain = lapFraction / Math.max(0.15, compSpec.warmupLaps);
+      car.tyre.temperatureNorm = Math.min(1, car.tyre.temperatureNorm + warmupGain);
+
+      if (
+        car.isPlayer &&
+        !car.cliffWarnedThisStint &&
+        car.tyre.wear >= compSpec.cliffWearThreshold
+      ) {
+        car.cliffWarnedThisStint = true;
+        emitEvent(state, events, {
+          simulationTimeMs: nextTimeMs,
+          priority: EVENT_PRIORITY.TIMING,
+          type: 'TYRE_CLIFF_WARNING',
+          driverId: car.driverId,
+          message: `轮胎警告：${driver.code} 当前 ${compSpec.label} 接近断崖阈值（磨损 ${Math.round(car.tyre.wear * 100)}%）`,
+          payload: { compound: car.tyre.compound, wearPct: Math.round(car.tyre.wear * 100) },
+        });
+      }
 
       const { commitPointM, entryM } = state.circuit.pitLane;
       const rawNextDist = prevDist + deltaDist;
@@ -518,8 +608,10 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
           car.pitEntrySimTimeMs = nextTimeMs - entryOvershootMs;
           car.pitProgressMs = entryOvershootMs;
           car.pitTargetMs = Math.round(state.circuit.pitLane.baseTransitMs / 2);
+          car.pitProgressNorm = Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
           car.currentLapTimeMs += dtMs;
           car.currentSectorElapsedMs += dtMs;
+          car.currentMiniSectorElapsedMs += dtMs;
 
           cmdRecord.status = 'executing';
           cmdRecord.updatedAtMs = nextTimeMs;
@@ -541,6 +633,32 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
       car.totalDistanceM += deltaDist;
       car.currentLapTimeMs += dtMs;
       car.currentSectorElapsedMs += dtMs;
+      car.currentMiniSectorElapsedMs += dtMs;
+
+      // Mini-sector crossing check
+      const clampedDistForMini = Math.min(state.circuit.lengthM - 0.01, rawNextDist);
+      const nextMini =
+        rawNextDist >= state.circuit.lengthM
+          ? MINI_SECTOR_COUNT
+          : findMiniSectorIndex(state.circuit.lengthM, clampedDistForMini);
+      if (nextMini > car.currentMiniSectorIndex && car.currentMiniSectorIndex < MINI_SECTOR_COUNT) {
+        const mIdx = car.currentMiniSectorIndex;
+        const boundaryM = (mIdx + 1) * miniLenM;
+        const overshootM = Math.max(0, rawNextDist - boundaryM);
+        const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
+        const miniMs = Math.max(250, car.currentMiniSectorElapsedMs - overshootMs);
+
+        const evalMini = evaluateSegmentStatus(
+          miniMs,
+          car.bestMiniSectorMs[mIdx] ?? null,
+          state.sessionBestMiniSectorMs[mIdx] ?? null,
+        );
+        car.bestMiniSectorMs[mIdx] = evalMini.nextPersonal;
+        state.sessionBestMiniSectorMs[mIdx] = evalMini.nextSession;
+        car.miniSectorStatuses[mIdx] = evalMini.status;
+        car.currentMiniSectorIndex = nextMini % MINI_SECTOR_COUNT;
+        car.currentMiniSectorElapsedMs = overshootMs;
+      }
 
       if (rawNextDist >= state.circuit.lengthM) {
         const overflowM = rawNextDist - state.circuit.lengthM;
@@ -548,16 +666,33 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
         const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
         const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
 
+        const evalS3 = evaluateSegmentStatus(
+          s3Time,
+          car.bestSectorTimesMs[2],
+          state.sessionBestSectorMs[2],
+        );
+        car.bestSectorTimesMs[2] = evalS3.nextPersonal;
+        state.sessionBestSectorMs[2] = evalS3.nextSession;
+        car.sectorStatuses = [car.sectorStatuses[0], car.sectorStatuses[1], evalS3.status];
+
         car.sectorTimesMs = [car.sectorTimesMs[0], car.sectorTimesMs[1], s3Time];
         car.lastLapMs = completedLapTimeMs;
         if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
           car.bestLapMs = completedLapTimeMs;
         }
+        if (state.sessionBestLapMs === null || completedLapTimeMs < state.sessionBestLapMs) {
+          state.sessionBestLapMs = completedLapTimeMs;
+        }
         car.completedLaps += 1;
+        car.isOutLap = false;
         car.lapDistanceM = overflowM;
         car.sectorIndex = findSectorIndex(state, overflowM);
         car.currentLapTimeMs = overflowMs;
         car.currentSectorElapsedMs = overflowMs;
+        car.currentMiniSectorIndex = findMiniSectorIndex(state.circuit.lengthM, overflowM);
+        car.currentMiniSectorElapsedMs = overflowMs;
+        // Reset mini-sector bar for new lap while preserving completed S1/S2/S3 statuses until overwritten
+        car.miniSectorStatuses = Array(MINI_SECTOR_COUNT).fill('none');
 
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
@@ -590,6 +725,21 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
           const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
           const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
 
+          const evalSec = evaluateSegmentStatus(
+            sectorMs,
+            car.bestSectorTimesMs[finishedIdx] ?? null,
+            state.sessionBestSectorMs[finishedIdx] ?? null,
+          );
+          car.bestSectorTimesMs[finishedIdx] = evalSec.nextPersonal;
+          state.sessionBestSectorMs[finishedIdx] = evalSec.nextSession;
+          const nextStatuses = [...car.sectorStatuses] as [
+            SegmentPerfStatus,
+            SegmentPerfStatus,
+            SegmentPerfStatus,
+          ];
+          nextStatuses[finishedIdx] = evalSec.status;
+          car.sectorStatuses = nextStatuses;
+
           const nextSectorTimes = [...car.sectorTimesMs] as [
             number | null,
             number | null,
@@ -606,7 +756,7 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
             type: 'SECTOR_COMPLETED',
             driverId: car.driverId,
             message: `${car.driverId} 完成 S${finishedIdx + 1}`,
-            payload: { sectorIndex: finishedIdx + 1, sectorTimeMs: sectorMs },
+            payload: { sectorIndex: finishedIdx + 1, sectorTimeMs: sectorMs, status: evalSec.status },
           });
         }
       }
@@ -619,10 +769,14 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     }
   }
 
-  // 4. Update race control & finish state
   updateRaceControl(state, nextTimeMs, events, diagnostics);
 
   return { state, events: sortStepEvents(events), diagnostics };
+}
+
+export function step(rawState: RaceState, input: StepInput = {}): StepResult {
+  const state = structuredClone(rawState);
+  return stepInPlace(state, input);
 }
 
 export function advanceUntil(
@@ -630,27 +784,41 @@ export function advanceUntil(
   targetTimeMs: number,
   input: StepInput = {},
 ): AdvanceResult {
-  let current = structuredClone(rawState);
+  return advanceBranchUntil(rawState, targetTimeMs, input, () => false);
+}
+
+export function advanceBranchUntil(
+  rawState: RaceState,
+  targetTimeMs: number,
+  input: StepInput,
+  stopWhen: (state: RaceState, stepEvents: RaceEvent[]) => boolean,
+): AdvanceResult {
+  const current = structuredClone(rawState);
   const allEvents: RaceEvent[] = [];
   const allDiagnostics: DiagnosticLogEntry[] = [];
   const allCommands = [...(input.commands ?? [])];
+  const processedSet = new Set(current.processedCommandIds);
 
   while (current.simulationTimeMs < targetTimeMs && current.phase !== 'finished') {
     const stepDt = Math.min(FIXED_STEP_MS, targetTimeMs - current.simulationTimeMs);
     const nextTime = current.simulationTimeMs + stepDt;
 
     const stepCommands = allCommands.filter(
-      (cmd) =>
-        cmd.issuedAtMs <= nextTime && !current.processedCommandIds.includes(cmd.id),
+      (cmd) => cmd.issuedAtMs <= nextTime && !processedSet.has(cmd.id),
     );
+    for (const cmd of stepCommands) {
+      processedSet.add(cmd.id);
+    }
 
-    const res = step(current, {
+    const res = stepInPlace(current, {
       dtMs: stepDt,
       commands: stepCommands,
     });
-    current = res.state;
     allEvents.push(...res.events);
     allDiagnostics.push(...res.diagnostics);
+    if (stopWhen(current, res.events)) {
+      break;
+    }
   }
 
   return {

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "circuit-monaco-2022",
+  "version": "1.0.0",
+  "layoutVersion": "2022-v1",
+  "name": "蒙特卡洛街道赛（2022 布局 · 3.337 km）",
+  "provenance": "estimated",
+  "lengthM": 3337,
+  "baseLapTimeMs": 74500,
+  "sectors": [
+    { "index": 1, "startM": 0, "endM": 1080 },
+    { "index": 2, "startM": 1080, "endM": 2260 },
+    { "index": 3, "startM": 2260, "endM": 3337 }
+  ],
+  "pitLane": {
+    "entryM": 3120,
+    "exitM": 270,
+    "commitPointM": 2980,
+    "laneLengthM": 430,
+    "baseTransitMs": 19200,
+    "baseServiceMs": 2550
+  },
+  "overtakingZones": [
+    { "id": "oz-sainte-devote", "startM": 90, "endM": 380, "difficulty": 0.84 },
+    { "id": "oz-nouvelle-chicane", "startM": 1920, "endM": 2230, "difficulty": 0.82 }
+  ],
+  "corners": [
+    { "number": 1, "name": "Sainte Devote", "distanceM": 280 },
+    { "number": 3, "name": "Massenet", "distanceM": 760 },
+    { "number": 4, "name": "Casino", "distanceM": 920 },
+    { "number": 6, "name": "Fairmont Hairpin", "distanceM": 1290 },
+    { "number": 9, "name": "Tunnel", "distanceM": 1760 },
+    { "number": 10, "name": "Nouvelle Chicane", "distanceM": 2120 },
+    { "number": 12, "name": "Tabac", "distanceM": 2440 },
+    { "number": 15, "name": "Swimming Pool", "distanceM": 2780 },
+    { "number": 18, "name": "La Rascasse", "distanceM": 3080 },
+    { "number": 19, "name": "Anthony Noghes", "distanceM": 3210 }
+  ],
+  "drainageRatePerMin": 0.09,
+  "baseGrip": 0.86,
+  "trackPoints": [
+    { "x": 146, "y": 278 },
+    { "x": 162, "y": 245 },
+    { "x": 180, "y": 205 },
+    { "x": 198, "y": 165 },
+    { "x": 212, "y": 145 },
+    { "x": 242, "y": 126 },
+    { "x": 275, "y": 100 },
+    { "x": 312, "y": 78 },
+    { "x": 352, "y": 70 },
+    { "x": 388, "y": 86 },
+    { "x": 404, "y": 108 },
+    { "x": 444, "y": 102 },
+    { "x": 472, "y": 112 },
+    { "x": 456, "y": 128 },
+    { "x": 430, "y": 134 },
+    { "x": 465, "y": 146 },
+    { "x": 506, "y": 154 },
+    { "x": 538, "y": 172 },
+    { "x": 528, "y": 198 },
+    { "x": 488, "y": 216 },
+    { "x": 432, "y": 230 },
+    { "x": 374, "y": 238 },
+    { "x": 348, "y": 238 },
+    { "x": 334, "y": 224 },
+    { "x": 316, "y": 246 },
+    { "x": 274, "y": 262 },
+    { "x": 246, "y": 250 },
+    { "x": 224, "y": 268 },
+    { "x": 200, "y": 256 },
+    { "x": 188, "y": 282 },
+    { "x": 164, "y": 298 },
+    { "x": 138, "y": 292 }
+  ],
+  "pitPoints": [
+    { "x": 154, "y": 268 },
+    { "x": 174, "y": 230 },
+    { "x": 194, "y": 192 },
+    { "x": 216, "y": 156 }
+  ]
+}

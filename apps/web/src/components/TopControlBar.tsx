@@ -4,6 +4,7 @@ import { FLAG_LABELS, formatRaceClock } from './format.js';
 
 interface TopControlBarProps {
   observation: PlayerObservation;
+  playerDriverIds: [string, string];
   paused: boolean;
   speed: PlaybackSpeed;
   alertBanner: string | null;
@@ -16,6 +17,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10];
 
 export function TopControlBar({
   observation,
+  playerDriverIds,
   paused,
   speed,
   alertBanner,
@@ -27,13 +29,21 @@ export function TopControlBar({
     label: observation.globalFlag.toUpperCase(),
     tone: 'info',
   };
-  const playerCars = observation.cars.filter((c) => c.isPlayer);
+  const playerCars = playerDriverIds
+    .map((id) => observation.cars.find((c) => c.driverId === id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
   return (
     <header className="top-bar">
       <div className="top-bar-main">
         <div className="top-title-group">
-          <span className="pill pill-synthetic-compact">合成验证</span>
+          <span
+            className={`pill ${
+              observation.synthetic ? 'pill-synthetic-compact' : 'pill-warn'
+            }`}
+          >
+            {observation.synthetic ? '合成验证' : '历史原型·估算'}
+          </span>
           <strong className="top-scenario-name">{observation.scenarioTitle}</strong>
           <button type="button" className="btn-ghost-xs" onClick={onBackToBriefing}>
             简报
@@ -55,9 +65,9 @@ export function TopControlBar({
             {flagInfo.label}
           </div>
           <div className="player-rank-mini">
-            {playerCars.map((c) => (
-              <span key={c.driverId} className="mono rank-chip">
-                {c.driverCode} P{c.position}
+            {playerCars.map((c, idx) => (
+              <span key={c.driverId} data-testid={`top-slot-${idx === 0 ? 'A' : 'B'}`} className="mono rank-chip">
+                {idx === 0 ? 'A' : 'B'} {c.driverCode} P{c.position}
               </span>
             ))}
           </div>

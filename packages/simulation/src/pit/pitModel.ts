@@ -37,6 +37,7 @@ export function advanceCarInPit(
 
   if (car.path === 'pit_entry' || car.path === 'pit_lane') {
     car.pitProgressMs += dtMs;
+    car.pitProgressNorm = Math.min(0.45, (car.pitProgressMs / Math.max(1, halfTransitMs)) * 0.45);
 
     if (car.pitProgressMs >= halfTransitMs) {
       const isNextInQueue =
@@ -50,6 +51,7 @@ export function advanceCarInPit(
         car.path = 'pit_box';
         car.pitProgressMs = 0;
         car.pitTargetMs = serviceMs;
+        car.pitProgressNorm = 0.48;
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
           priority: EVENT_PRIORITY.PIT,
@@ -82,10 +84,12 @@ export function advanceCarInPit(
         }
         car.path = 'pit_lane';
         car.pitProgressMs = halfTransitMs;
+        car.pitProgressNorm = 0.45;
       }
     }
   } else if (car.path === 'pit_box') {
     car.pitProgressMs += dtMs;
+    car.pitProgressNorm = 0.48 + Math.min(0.07, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.07);
     if (car.pitProgressMs >= car.pitTargetMs) {
       const targetCompound = car.pendingPitCompound ?? car.tyre.compound;
       const targetSet =
@@ -99,8 +103,9 @@ export function advanceCarInPit(
           compound: targetSet.compound,
           ageLaps: targetSet.usedLaps,
           wear: targetSet.wear,
-          temperatureNorm: 0.35,
+          temperatureNorm: 0.3,
         };
+        car.cliffWarnedThisStint = false;
         const spec = state.season.compounds[targetSet.compound];
         if (spec.category === 'dry' && !car.usedDryCompounds.includes(targetSet.compound)) {
           car.usedDryCompounds.push(targetSet.compound);
@@ -139,12 +144,14 @@ export function advanceCarInPit(
       car.path = 'pit_exit';
       car.pitProgressMs = 0;
       car.pitTargetMs = pitLane.baseTransitMs - halfTransitMs;
+      car.pitProgressNorm = 0.55;
       car.activePitCommandId = null;
       car.pendingPitCompound = null;
       car.pendingPitSetId = null;
     }
   } else if (car.path === 'pit_exit') {
     car.pitProgressMs += dtMs;
+    car.pitProgressNorm = 0.55 + Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
     if (car.pitProgressMs >= car.pitTargetMs) {
       const entryTime = car.pitEntrySimTimeMs ?? nextTimeMs - totalEstimatedPitMs;
       const actualPitDurationMs = Math.max(0, nextTimeMs - entryTime);
@@ -156,7 +163,9 @@ export function advanceCarInPit(
       car.path = 'track';
       car.pitProgressMs = 0;
       car.pitTargetMs = 0;
+      car.pitProgressNorm = 0;
       car.pitEntrySimTimeMs = null;
+      car.isOutLap = true;
 
       car.completedLaps += 1;
       car.lapDistanceM = pitLane.exitM;
@@ -165,10 +174,17 @@ export function advanceCarInPit(
       if (car.bestLapMs === null || car.currentLapTimeMs < car.bestLapMs) {
         car.bestLapMs = car.currentLapTimeMs;
       }
+      if (state.sessionBestLapMs === null || car.currentLapTimeMs < state.sessionBestLapMs) {
+        state.sessionBestLapMs = car.currentLapTimeMs;
+      }
       car.currentLapTimeMs = Math.round((pitLane.exitM / bypassSpanM) * actualPitDurationMs);
       car.sectorIndex = 1;
       car.currentSectorElapsedMs = car.currentLapTimeMs;
       car.sectorTimesMs = [null, null, null];
+      car.sectorStatuses = ['none', 'none', 'none'];
+      car.miniSectorStatuses = Array(9).fill('none');
+      car.currentMiniSectorIndex = 0;
+      car.currentMiniSectorElapsedMs = car.currentLapTimeMs;
 
       emitEvent(state, events, {
         simulationTimeMs: nextTimeMs,

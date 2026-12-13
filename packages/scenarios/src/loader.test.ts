@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getHist2022Monaco01Bundle,
   getScenarioBundleById,
   getSynDryHighspeed01Bundle,
   getSynWetStreet01Bundle,
@@ -10,18 +11,29 @@ import {
   SYN_WET_STREET_01_RAW,
 } from './index.js';
 
-describe('Scenario loader & multi-scenario contract validation (Sprint 0 + Sprint 1)', () => {
-  it('loads and validates both wet street and dry high-speed synthetic scenarios', () => {
+describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', () => {
+  it('loads and validates wet street, dry high-speed, and 2022 Monaco 20-car scenarios', () => {
     const wet = getSynWetStreet01Bundle();
     const dry = getSynDryHighspeed01Bundle();
+    const monaco = getHist2022Monaco01Bundle();
     const catalog = listScenarios();
 
     expect(wet.scenario.id).toBe('syn-wet-street-01');
     expect(dry.scenario.id).toBe('syn-dry-highspeed-01');
-    expect(wet.circuit.lengthM).not.toBe(dry.circuit.lengthM);
-    expect(dry.ruleset.mandatoryDryCompounds).toBe(2);
-    expect(catalog.map((c) => c.id)).toEqual(['syn-wet-street-01', 'syn-dry-highspeed-01']);
-    expect(getScenarioBundleById('syn-dry-highspeed-01').scenario.id).toBe('syn-dry-highspeed-01');
+    expect(monaco.scenario.id).toBe('hist-2022-monaco-01');
+    expect(monaco.scenario.synthetic).toBe(false);
+    expect(monaco.scenario.provenance.licenseStatus).toBe('pending');
+    expect(monaco.drivers.drivers).toHaveLength(20);
+    expect(monaco.season.teams).toHaveLength(10);
+    expect(monaco.circuit.lengthM).toBe(3337);
+    expect(monaco.circuit.corners?.length).toBe(10);
+
+    expect(catalog.map((c) => c.id)).toEqual([
+      'syn-wet-street-01',
+      'syn-dry-highspeed-01',
+      'hist-2022-monaco-01',
+    ]);
+    expect(getScenarioBundleById('hist-2022-monaco-01').scenario.id).toBe('hist-2022-monaco-01');
   });
 
   it('rejects unknown scenario IDs', () => {

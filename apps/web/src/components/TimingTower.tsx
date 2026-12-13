@@ -1,82 +1,217 @@
 import type { CarStandingView } from '@pitwall/contracts';
-import { COMPOUND_META, formatGap, formatLapTime } from './format.js';
+import { Fragment, useState } from 'react';
+import {
+  CLIFF_RISK_META,
+  COMPOUND_META,
+  formatDelta,
+  formatGap,
+  formatInterval,
+  formatLapTime,
+  formatSectorTime,
+  SEGMENT_COLORS,
+} from './format.js';
 
 interface TimingTowerProps {
   cars: CarStandingView[];
   selectedDriverId: string;
+  playerDriverIds: [string, string];
   onSelectDriver: (driverId: string) => void;
 }
 
-export function TimingTower({ cars, selectedDriverId, onSelectDriver }: TimingTowerProps) {
+function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: string } {
+  if (car.path !== 'track') return { text: 'PIT', cls: 'in-pit-tag' };
+  if (car.isOutLap) return { text: 'OUT', cls: 'outlap-tag' };
+  if (car.blueFlagActive) return { text: '蓝旗', cls: 'blue-flag-tag' };
+  if (car.trafficState === 'blocked') return { text: '受阻', cls: 'traffic-blocked-tag' };
+  if (car.trafficState === 'dirty_air') return { text: '脏流', cls: 'traffic-dirty-tag' };
+  return { text: '清空', cls: 'traffic-clear-tag' };
+}
+
+export function TimingTower({
+  cars,
+  selectedDriverId,
+  playerDriverIds,
+  onSelectDriver,
+}: TimingTowerProps) {
+  const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
+  const isDense = cars.length > 10;
+
   return (
-    <section className="panel timing-panel" aria-label="实时计时塔">
+    <section
+      className={`panel timing-panel ${isDense ? 'is-dense-grid' : ''}`}
+      aria-label="实时计时塔"
+    >
       <div className="panel-header">
-        <h2>实时计时塔</h2>
-        <span className="muted-sm mono">间隔 / 胎龄 / 进站</span>
+        <h2>实时计时塔 ({cars.length} 车)</h2>
+        <div className="legend-inline">
+          <span className="legend-dot" style={{ background: SEGMENT_COLORS.purple }} />
+          <span>紫 全场最快</span>
+          <span className="legend-dot" style={{ background: SEGMENT_COLORS.green }} />
+          <span>绿 个人最快</span>
+          <span className="legend-dot" style={{ background: SEGMENT_COLORS.yellow }} />
+          <span>黄 慢于最佳</span>
+        </div>
       </div>
+
       <div className="timing-table-wrap">
-        <table className="timing-table">
+        <table className="timing-table" data-testid="timing-table">
           <thead>
             <tr>
-              <th>Pos</th>
-              <th>车手</th>
-              <th>胎</th>
-              <th>磨损</th>
-              <th>上圈</th>
-              <th>差距</th>
-              <th>停站</th>
+              <th className="col-pos">P</th>
+              <th className="col-delta">Δ</th>
+              <th className="col-drv">车手</th>
+              <th className="col-gap" title="距领跑者时间差（模拟估算）">
+                GAP(s)
+              </th>
+              <th className="col-int" title="距前车间隔（模拟估算）">
+                INT(s)
+              </th>
+              <th className="col-last desktop-only-cell">LAST</th>
+              <th className="col-sectors desktop-only-cell">S1 · S2 · S3 / 微赛段</th>
+              <th className="col-tyre">胎 · 龄 · 磨</th>
+              <th className="col-pit desktop-only-cell">停</th>
+              <th className="col-status">状态</th>
             </tr>
           </thead>
           <tbody>
             {cars.map((car) => {
               const tyre = COMPOUND_META[car.tyreCompound];
+              const delta = formatDelta(car.positionDelta);
+              const badge = getTrafficPriorityBadge(car);
               const isSelected = car.driverId === selectedDriverId;
-              const inPit = car.path !== 'track';
+              const isExpanded = expandedDriverId === car.driverId;
+              const playerSlot =
+                car.driverId === playerDriverIds[0]
+                  ? 'A'
+                  : car.driverId === playerDriverIds[1]
+                    ? 'B'
+                    : null;
+              const cliffMeta = CLIFF_RISK_META[car.tyreCliffRisk];
+
               return (
-                <tr
-                  key={car.driverId}
-                  className={`${car.isPlayer ? 'is-player' : ''} ${isSelected ? 'is-selected' : ''}`}
-                  onClick={() => {
-                    if (car.isPlayer) onSelectDriver(car.driverId);
-                  }}
-                >
-                  <td className="mono col-pos">{car.position}</td>
-                  <td className="col-driver">
-                    <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
-                    <span className="driver-code">{car.driverCode}</span>
-                    {car.isPlayer && <span className="you-dot" title="玩家车手">★</span>}
-                    {car.pendingPitCompound && (
-                      <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
-                    )}
-                    {inPit && <span className="in-pit-tag">PIT</span>}
-                    {!inPit && car.blueFlagActive && (
-                      <span className="blue-flag-tag" title="蓝旗让车">蓝旗</span>
-                    )}
-                    {!inPit && !car.blueFlagActive && car.trafficState === 'blocked' && (
-                      <span className="traffic-blocked-tag" title="被前车阻挡">受阻</span>
-                    )}
-                    {!inPit && !car.blueFlagActive && car.trafficState === 'dirty_air' && (
-                      <span className="traffic-dirty-tag" title="处于尾流脏空气">脏流</span>
-                    )}
-                  </td>
-                  <td>
-                    <span
-                      className="tyre-badge-sm"
-                      style={{ backgroundColor: tyre.color, color: tyre.textColor }}
-                      title={tyre.shortLabel}
+                <Fragment key={car.driverId}>
+                  <tr
+                    data-testid={`timing-row-${car.driverId}`}
+                    className={`${car.isPlayer ? 'is-player' : ''} ${isSelected ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      if (car.isPlayer) {
+                        onSelectDriver(car.driverId);
+                      }
+                      setExpandedDriverId((prev) =>
+                        prev === car.driverId ? null : car.driverId,
+                      );
+                    }}
+                  >
+                    <td className="mono col-pos">{car.position}</td>
+                    <td className={`mono col-delta delta-${delta.tone}`}>{delta.text}</td>
+                    <td className="col-drv">
+                      <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
+                      <span className="driver-code">{car.driverCode}</span>
+                      <span className="driver-num mono desktop-only-inline">#{car.driverNumber}</span>
+                      {playerSlot && <span className="slot-badge">{playerSlot}</span>}
+                      {car.pendingPitCompound && (
+                        <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
+                      )}
+                    </td>
+                    <td className="mono col-gap">
+                      {car.status === 'finished'
+                        ? 'FIN'
+                        : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
+                    </td>
+                    <td className="mono col-int">
+                      {formatInterval(car.intervalToAheadMs, car.position === 1)}
+                    </td>
+                    <td className="mono col-last desktop-only-cell">
+                      {formatLapTime(car.lastLapMs)}
+                    </td>
+                    <td className="col-sectors desktop-only-cell">
+                      <div className="sector-stack">
+                        <div className="sector-times-row mono">
+                          {car.sectorTimesMs.map((st, idx) => (
+                            <span
+                              key={idx}
+                              style={{
+                                color:
+                                  car.sectorStatuses[idx] === 'none'
+                                    ? '#98A2B3'
+                                    : SEGMENT_COLORS[car.sectorStatuses[idx]!],
+                              }}
+                            >
+                              {formatSectorTime(st)}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="mini-sector-bar" aria-label="9段微赛段">
+                          {car.miniSectorStatuses.map((ms, idx) => (
+                            <span
+                              key={idx}
+                              className="mini-seg"
+                              style={{ backgroundColor: SEGMENT_COLORS[ms] }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="col-tyre">
+                      <div className="tyre-cell-wrap">
+                        <span
+                          className="tyre-badge-xs"
+                          style={{ backgroundColor: tyre.color, color: tyre.textColor }}
+                          title={tyre.shortLabel}
+                        >
+                          {car.tyreCompound}
+                        </span>
+                        <span className="mono tyre-age">{Math.floor(car.tyreAgeLaps)}L</span>
+                        <span
+                          className={`mono tyre-wear-pct wear-${cliffMeta.tone}`}
+                          title={`胎温 ${Math.round(car.tyreTemperatureNorm * 100)}% · ${cliffMeta.label}`}
+                        >
+                          {car.tyreWearPct}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="mono col-pit desktop-only-cell">{car.pitStops}</td>
+                    <td className="col-status">
+                      <span className={badge.cls}>{badge.text}</span>
+                    </td>
+                  </tr>
+
+                  {isExpanded && (
+                    <tr
+                      className="mobile-expand-row"
+                      data-testid={`timing-detail-${car.driverId}`}
                     >
-                      {car.tyreCompound}
-                    </span>
-                  </td>
-                  <td className="mono col-wear">{car.tyreWearPct}%</td>
-                  <td className="mono col-lap">{formatLapTime(car.lastLapMs)}</td>
-                  <td className="mono col-gap">
-                    {car.status === 'finished'
-                      ? 'FIN'
-                      : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
-                  </td>
-                  <td className="mono col-pit">{car.pitStops}</td>
-                </tr>
+                      <td colSpan={10}>
+                        <div className="mobile-expand-box">
+                          <div className="expand-kv">
+                            <span>上圈 {formatLapTime(car.lastLapMs)}</span>
+                            <span>最佳 {formatLapTime(car.bestLapMs)}</span>
+                            <span>停站 {car.pitStops}</span>
+                            <span>
+                              胎温 {Math.round(car.tyreTemperatureNorm * 100)}% ({cliffMeta.label})
+                            </span>
+                          </div>
+                          <div className="expand-sectors">
+                            <div className="sector-times-row mono">
+                              <span>S1 {formatSectorTime(car.sectorTimesMs[0])}</span>
+                              <span>S2 {formatSectorTime(car.sectorTimesMs[1])}</span>
+                              <span>S3 {formatSectorTime(car.sectorTimesMs[2])}</span>
+                            </div>
+                            <div className="mini-sector-bar">
+                              {car.miniSectorStatuses.map((ms, idx) => (
+                                <span
+                                  key={idx}
+                                  className="mini-seg"
+                                  style={{ backgroundColor: SEGMENT_COLORS[ms] }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>

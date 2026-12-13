@@ -1,6 +1,14 @@
 import type { CommandValidationResult, RaceCommand, RaceState } from '@pitwall/contracts';
 
-export function validateCommand(state: RaceState, command: RaceCommand): CommandValidationResult {
+export interface CommandValidationOptions {
+  allowRivalSource?: boolean;
+}
+
+export function validateCommand(
+  state: RaceState,
+  command: RaceCommand,
+  options: CommandValidationOptions = {},
+): CommandValidationResult {
   if (state.phase === 'finished') {
     return { valid: false, reason: '比赛已结束，无法下达新指令' };
   }
@@ -13,8 +21,15 @@ export function validateCommand(state: RaceState, command: RaceCommand): Command
   if (!car) {
     return { valid: false, reason: `未找到车手 ${command.driverId}` };
   }
-  if (!car.isPlayer) {
+  const source = command.source ?? 'player';
+  if (source === 'rival' && !options.allowRivalSource) {
+    return { valid: false, reason: '外部接口禁止提交对手策略指令' };
+  }
+  if (source === 'player' && !car.isPlayer) {
     return { valid: false, reason: `车手 ${command.driverId} 不在玩家控制范围内` };
+  }
+  if (source === 'rival' && car.isPlayer) {
+    return { valid: false, reason: `对手策略模块无权操控玩家车手 ${command.driverId}` };
   }
   if (car.status !== 'running') {
     return { valid: false, reason: '赛车已完赛或退赛，无法执行指令' };

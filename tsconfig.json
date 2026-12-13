@@ -4,6 +4,7 @@
     { "path": "packages/contracts" },
     { "path": "packages/scenarios" },
     { "path": "packages/simulation" },
+    { "path": "packages/strategy-analysis" },
     { "path": "apps/web" }
   ]
 }

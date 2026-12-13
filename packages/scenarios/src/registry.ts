@@ -20,6 +20,7 @@ import dryScenarioJson from '../../../content/scenarios/syn-dry-highspeed-01/sce
 import drySeasonJson from '../../../content/scenarios/syn-dry-highspeed-01/season.json' with { type: 'json' };
 
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
+import { HIST_2022_MONACO_01_RAW, PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
 export const SYN_WET_STREET_01_RAW: ScenarioBundle = {
   circuit: wetCircuitJson as CircuitSchema,
@@ -37,9 +38,12 @@ export const SYN_DRY_HIGHSPEED_01_RAW: ScenarioBundle = {
   scenario: dryScenarioJson as ScenarioSchema,
 };
 
+export { HIST_2022_MONACO_01_RAW };
+
 const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
   'syn-wet-street-01': SYN_WET_STREET_01_RAW,
   'syn-dry-highspeed-01': SYN_DRY_HIGHSPEED_01_RAW,
+  ...PENDING_RAW_SCENARIOS,
 };
 
 export const SCENARIO_IDS = Object.keys(RAW_SCENARIOS);
@@ -51,9 +55,11 @@ export function listScenarios(): ScenarioCatalogEntry[] {
     title: raw.scenario.title,
     subtitle: raw.scenario.subtitle,
     synthetic: raw.scenario.synthetic,
+    licenseStatus: raw.scenario.provenance.licenseStatus,
     tags: [...raw.scenario.tags],
     circuitName: raw.circuit.name,
     scheduledLaps: raw.scenario.scheduledLaps,
+    driverCount: raw.scenario.initialCars.length,
   }));
 }
 
@@ -71,4 +77,14 @@ export function getSynWetStreet01Bundle(): ScenarioBundle {
 
 export function getSynDryHighspeed01Bundle(): ScenarioBundle {
   return loadScenarioBundle(SYN_DRY_HIGHSPEED_01_RAW);
+}
+
+export function getHist2022Monaco01Bundle(): ScenarioBundle {
+  if (!HIST_2022_MONACO_01_RAW) {
+    throw new ScenarioValidationError(
+      'INVALID_DATA',
+      'Scenario hist-2022-monaco-01 is gated (licenseStatus: pending) in standard production builds.',
+    );
+  }
+  return loadScenarioBundle(HIST_2022_MONACO_01_RAW);
 }

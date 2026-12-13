@@ -10,6 +10,7 @@ import type {
 } from '@pitwall/contracts';
 import { computeStandings } from './ranking.js';
 import { isMandatoryDryRuleSatisfied } from '../race-control/rulesEngine.js';
+import { computeTyreCliffRisk } from '../tyres/tyreModel.js';
 
 function interpolatePolyline(points: Point2D[], progress01: number, closed: boolean): Point2D {
   if (points.length === 0) return { x: 0, y: 0 };
@@ -53,17 +54,7 @@ function projectCarToMap(state: RaceState, car: CarState): Point2D {
     const progress = car.lapDistanceM / state.circuit.lengthM;
     return interpolatePolyline(state.circuit.trackPoints, progress, true);
   }
-  const { pitLane } = state.circuit;
-  const halfTransitMs = pitLane.baseTransitMs / 2;
-  let pitNorm = 0.5;
-  if (car.path === 'pit_entry' || car.path === 'pit_lane') {
-    pitNorm = Math.min(0.45, (car.pitProgressMs / Math.max(1, halfTransitMs)) * 0.45);
-  } else if (car.path === 'pit_box') {
-    pitNorm = 0.5;
-  } else if (car.path === 'pit_exit') {
-    pitNorm = 0.55 + Math.min(0.45, (car.pitProgressMs / Math.max(1, halfTransitMs)) * 0.45);
-  }
-  return interpolatePolyline(state.circuit.pitPoints, pitNorm, false);
+  return interpolatePolyline(state.circuit.pitPoints, car.pitProgressNorm, false);
 }
 
 function buildWeatherTrendLabel(state: RaceState): string {
@@ -74,6 +65,37 @@ function buildWeatherTrendLabel(state: RaceState): string {
   if (avg > 0.45) return '雨停排水中 · 全雨/半雨窗口';
   if (avg > 0.16) return '赛道快速变干 · 接近干胎交叉点';
   return '干燥路面 · 干胎最佳窗口';
+}
+
+function buildCausalWeatherForecast(state: RaceState): PlayerObservation['weatherForecast'] {
+  const avgWet =
+    (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
+  const rainPct = Math.round(state.weather.rainIntensity * 100);
+  if (state.weather.rainIntensity <= 0.05 && avgWet > 0.1) {
+    return {
+      horizonMin: 5,
+      rainTrend: 'drying',
+      rainRangePct: [0, Math.min(15, rainPct + 5)],
+      note: '短时无强降水信号，赛道按排水速率逐步变干（预测区间，存在误差）',
+      provenance: 'forecast',
+    };
+  }
+  if (state.weather.rainIntensity > 0.25) {
+    return {
+      horizonMin: 5,
+      rainTrend: 'wetting',
+      rainRangePct: [Math.max(15, rainPct - 15), Math.min(100, rainPct + 20)],
+      note: '云团仍在赛道上空，积水可能维持或小幅增加（预测区间）',
+      provenance: 'forecast',
+    };
+  }
+  return {
+    horizonMin: 5,
+    rainTrend: 'steady',
+    rainRangePct: [Math.max(0, rainPct - 5), Math.min(20, rainPct + 10)],
+    note: '未来 5 分钟天气总体平稳，重点关注轮胎衰减与温度窗口（预测区间）',
+    provenance: 'forecast',
+  };
 }
 
 function buildSummary(state: RaceState, standings: ReturnType<typeof computeStandings>): RaceSummaryView | null {
@@ -143,6 +165,7 @@ export function buildPlayerObservation(
     const { car } = entry;
     const profile = state.drivers[car.driverId]!;
     const team = teamMap.get(car.teamId);
+    const spec = state.season.compounds[car.tyre.compound];
     const activeRecord = car.activePitCommandId ? state.commandRecords[car.activePitCommandId] : undefined;
     const canCancelPit =
       car.isPlayer &&
@@ -152,6 +175,8 @@ export function buildPlayerObservation(
 
     return {
       position: entry.position,
+      startPosition: car.startPosition,
+      positionDelta: car.startPosition - entry.position,
       driverId: car.driverId,
       driverCode: profile.code,
       driverName: profile.name,
@@ -169,17 +194,28 @@ export function buildPlayerObservation(
       gapToLeaderMs: entry.gapToLeaderMs,
       intervalToAheadMs: entry.intervalToAheadMs,
       lapsBehindLeader: entry.lapsBehindLeader,
+      lapsDownDisplay: entry.lapsBehindLeader > 0 ? `+${entry.lapsBehindLeader}L` : null,
       lastLapMs: car.lastLapMs,
       bestLapMs: car.bestLapMs,
       currentLapTimeMs: car.currentLapTimeMs,
       sectorTimesMs: [...car.sectorTimesMs] as [number | null, number | null, number | null],
+      sectorStatuses: [...car.sectorStatuses] as [
+        CarStandingView['sectorStatuses'][0],
+        CarStandingView['sectorStatuses'][1],
+        CarStandingView['sectorStatuses'][2],
+      ],
+      miniSectorStatuses: [...car.miniSectorStatuses],
       tyreCompound: car.tyre.compound,
       tyreAgeLaps: Math.round(car.tyre.ageLaps * 10) / 10,
       tyreWearPct: Math.round(car.tyre.wear * 100),
+      tyreTemperatureNorm: Math.round(car.tyre.temperatureNorm * 100) / 100,
+      tyreCliffRisk: computeTyreCliffRisk(car.tyre.wear, spec),
+      isOutLap: car.isOutLap,
       usedDryCompounds: [...car.usedDryCompounds],
       paceMode: car.paceMode,
       pitStops: car.pitStops,
       totalPitLossMs: car.totalPitLossMs,
+      pitProgressNorm: car.pitProgressNorm,
       activePitCommandId: car.isPlayer ? car.activePitCommandId : null,
       pendingPitCompound: car.isPlayer ? car.pendingPitCompound : null,
       canCancelPit,
@@ -212,6 +248,8 @@ export function buildPlayerObservation(
     scenarioVersion: state.scenarioVersion,
     scenarioTitle: state.scenarioTitle,
     synthetic: state.synthetic,
+    licenseStatus: state.licenseStatus,
+    provenanceNote: state.provenanceNote,
     phase: state.phase,
     globalFlag: state.globalFlag,
     localFlags: state.localFlags.map((f) => ({ ...f })),
@@ -225,6 +263,7 @@ export function buildPlayerObservation(
       trackTempC: state.weather.trackTempC,
       trendLabel: buildWeatherTrendLabel(state),
     },
+    weatherForecast: buildCausalWeatherForecast(state),
     track: {
       lengthM: state.circuit.lengthM,
       sectorWetness: [...state.track.sectorWetness] as [number, number, number],
@@ -235,6 +274,7 @@ export function buildPlayerObservation(
       pitExitM: state.circuit.pitLane.exitM,
       trackPoints: state.circuit.trackPoints.map((p) => ({ ...p })),
       pitPoints: state.circuit.pitPoints.map((p) => ({ ...p })),
+      corners: (state.circuit.corners ?? []).map((c) => ({ ...c })),
     },
     compounds: structuredClone(state.season.compounds),
     cars,
@@ -282,6 +322,7 @@ export function buildRivalObservation(state: RaceState, driverId: string): Rival
       path: ownCar.path,
       tyreCompound: ownCar.tyre.compound,
       tyreWearPct: Math.round(ownCar.tyre.wear * 100),
+      tyreTemperatureNorm: Math.round(ownCar.tyre.temperatureNorm * 100) / 100,
       usedDryCompounds: [...ownCar.usedDryCompounds],
       tyreInventory: ownCar.tyreInventory.map((s) => ({ ...s })),
       pitStops: ownCar.pitStops,
