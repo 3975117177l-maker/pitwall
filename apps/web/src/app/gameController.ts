@@ -175,6 +175,8 @@ export class GameController {
       for (const evt of events) {
         if (
           evt.type === 'WEATHER_CHANGED' ||
+          evt.type === 'LOCAL_FLAG_CHANGED' ||
+          evt.type === 'GLOBAL_PHASE_CHANGED' ||
           evt.type === 'CHECKERED_FLAG' ||
           evt.type === 'PIT_QUEUED' ||
           evt.type === 'COMMAND_REJECTED'

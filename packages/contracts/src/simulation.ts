@@ -4,6 +4,7 @@ import type {
   DriverProfile,
   GlobalFlag,
   Point2D,
+  RaceControlScheduleEvent,
   RacePhase,
   RulesetSchema,
   ScenarioObjective,
@@ -159,12 +160,17 @@ export type RaceEventType =
   | 'SECTOR_COMPLETED'
   | 'LAP_COMPLETED'
   | 'WEATHER_CHANGED'
+  | 'LOCAL_FLAG_CHANGED'
+  | 'GLOBAL_PHASE_CHANGED'
+  | 'RULE_WARNING'
   | 'CHECKERED_FLAG'
   | 'CAR_FINISHED'
   | 'RACE_FINISHED';
 
 export interface RaceEvent {
   id: string;
+  seq: number;
+  priority: number;
   simulationTimeMs: number;
   revision: number;
   type: RaceEventType;
@@ -178,7 +184,7 @@ export interface DiagnosticLogEntry {
   id: string;
   simulationTimeMs: number;
   revision: number;
-  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing';
+  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing' | 'rules';
   commandId?: string;
   driverId?: string;
   reason: string;
@@ -200,6 +206,7 @@ export interface RaceState {
   phase: RacePhase;
   globalFlag: GlobalFlag;
   raceClock: RaceClockState;
+  redFlagPausedClockMs: number;
   localFlags: LocalFlagState[];
   weather: WeatherState;
   track: TrackState;
@@ -208,8 +215,13 @@ export interface RaceState {
   drivers: Record<string, DriverProfile>;
   ruleset: RulesetSchema;
   objectives: ScenarioObjective[];
-  /** Authoritative external weather timeline — NEVER exposed directly to player observation */
+  /** Authoritative external weather timeline — NEVER exposed directly to observations */
   weatherSchedule: WeatherScheduleEvent[];
+  /** Authoritative race control schedule — NEVER exposed directly to observations */
+  raceControlSchedule: RaceControlScheduleEvent[];
+  appliedRaceControlEventIds: string[];
+  /** Authoritative hidden rival command queue — NEVER exposed to player observation */
+  rivalPendingCommands: RaceCommand[];
   cars: CarState[];
   pitResources: PitResourceState;
   processedCommandIds: string[];
@@ -248,6 +260,7 @@ export interface CarStandingView {
   tyreCompound: TyreCompound;
   tyreAgeLaps: number;
   tyreWearPct: number;
+  usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
   pitStops: number;
   totalPitLossMs: number;
@@ -272,6 +285,7 @@ export interface RaceSummaryView {
     pitStops: number;
     totalPitLossMs: number;
     finishTimeMs: number | null;
+    dryCompoundRuleMet: boolean;
   }>;
   objectivesMet: Array<{
     id: string;
@@ -283,7 +297,7 @@ export interface RaceSummaryView {
 
 /**
  * Strictly isolated read-only player view.
- * Excludes rngState, future weatherSchedule entries, hidden rival plans, and historical future results.
+ * Excludes rngState, future weatherSchedule, future raceControlSchedule, rivalPendingCommands, and historicalReference.
  */
 export interface PlayerObservation {
   schemaVersion: number;
@@ -299,6 +313,7 @@ export interface PlayerObservation {
   raceClock: RaceClockState;
   leaderLap: number;
   scheduledLaps: number;
+  mandatoryDryCompounds: number;
   weather: {
     rainIntensity: number;
     airTempC: number;
@@ -323,6 +338,48 @@ export interface PlayerObservation {
   pitBoxStatus: TeamPitBoxState;
   objectives: ScenarioObjective[];
   summary: RaceSummaryView | null;
+}
+
+/**
+ * Strictly isolated observation view for a rival/AI strategist.
+ * Never exposes player's unexecuted pit commands, future schedules, rngState, or historicalReference.
+ */
+export interface RivalObservation {
+  revision: number;
+  simulationTimeMs: number;
+  driverId: string;
+  phase: RacePhase;
+  globalFlag: GlobalFlag;
+  localFlags: LocalFlagState[];
+  leaderLap: number;
+  scheduledLaps: number;
+  mandatoryDryCompounds: number;
+  weather: {
+    rainIntensity: number;
+    trackTempC: number;
+    avgWetness: number;
+  };
+  ownCar: {
+    position: number;
+    completedLaps: number;
+    lapDistanceM: number;
+    path: CarPath;
+    tyreCompound: TyreCompound;
+    tyreWearPct: number;
+    usedDryCompounds: TyreCompound[];
+    tyreInventory: TyreSetState[];
+    pitStops: number;
+  };
+  publicStandings: Array<{
+    position: number;
+    driverId: string;
+    teamId: string;
+    completedLaps: number;
+    tyreCompound: TyreCompound;
+    pitStops: number;
+    path: CarPath;
+    gapToLeaderMs: number | null;
+  }>;
 }
 
 export interface StepInput {

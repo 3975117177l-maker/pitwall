@@ -7,6 +7,9 @@ interface TrackMapProps {
 
 export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
   const { trackPoints, pitPoints, avgWetness, sectorWetness } = observation.track;
+  const activeYellowSectors = observation.localFlags
+    .filter((f) => f.flag !== 'clear')
+    .map((f) => `S${f.sectorIndex}`);
 
   const trackPathData =
     trackPoints.length > 0
@@ -23,14 +26,14 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
     <section className="panel map-panel" aria-label="赛道实时位置图">
       <div className="panel-header">
         <h2>赛道与维修区位置</h2>
-        <span className="mono muted-sm">
+        <span className="mono muted-sm" data-testid="track-map-meta">
           均湿 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}%
+          {activeYellowSectors.length > 0 && ` · 局部黄旗 ${activeYellowSectors.join('/')}`}
         </span>
       </div>
 
       <div className="map-canvas-wrap">
-        <svg viewBox="0 0 600 340" className="track-svg" role="img" aria-label="合成街道赛道实时俯视图">
-          {/* Pit lane path */}
+        <svg viewBox="0 0 600 340" className="track-svg" role="img" aria-label="赛道实时俯视图">
           {pitPathData && (
             <path
               d={pitPathData}
@@ -43,7 +46,6 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
             />
           )}
 
-          {/* Main circuit track */}
           {trackPathData && (
             <>
               <path
@@ -63,7 +65,6 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
             </>
           )}
 
-          {/* Start / Finish marker */}
           {startPoint && (
             <g transform={`translate(${startPoint.x}, ${startPoint.y})`}>
               <line x1="0" y1="-12" x2="0" y2="12" stroke="#E4E7EC" strokeWidth="3" />
@@ -73,7 +74,6 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
             </g>
           )}
 
-          {/* Cars */}
           {observation.cars.map((car) => {
             const isSelected = car.driverId === selectedDriverId;
             const r = car.isPlayer ? (isSelected ? 9 : 7.5) : 5.5;
@@ -91,12 +91,7 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
                     opacity={0.85}
                   />
                 )}
-                <circle
-                  r={r}
-                  fill={car.teamColor}
-                  stroke="#101318"
-                  strokeWidth="1.5"
-                />
+                <circle r={r} fill={car.teamColor} stroke="#101318" strokeWidth="1.5" />
                 {(car.isPlayer || car.position <= 3) && (
                   <text
                     x="10"
@@ -115,12 +110,22 @@ export function TrackMap({ observation, selectedDriverId }: TrackMapProps) {
       </div>
 
       <div className="sector-wetness-bar">
-        {sectorWetness.map((w, idx) => (
-          <div key={idx} className="sector-wet-pill">
-            <span>S{idx + 1} 湿度</span>
-            <strong className="mono">{Math.round(w * 100)}%</strong>
-          </div>
-        ))}
+        {sectorWetness.map((w, idx) => {
+          const localFlag = observation.localFlags.find((f) => f.sectorIndex === idx + 1);
+          const isYellow = Boolean(localFlag && localFlag.flag !== 'clear');
+          return (
+            <div
+              key={idx}
+              className={`sector-wet-pill ${isYellow ? 'is-yellow' : ''}`}
+              data-testid={`sector-pill-${idx + 1}`}
+            >
+              <span>
+                S{idx + 1} {isYellow ? '黄旗' : '湿度'}
+              </span>
+              <strong className="mono">{Math.round(w * 100)}%</strong>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

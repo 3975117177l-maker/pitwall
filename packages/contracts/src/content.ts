@@ -16,7 +16,8 @@ export type RuleCapability =
   | 'virtual_safety_car'
   | 'red_flag_restart'
   | 'overtaking_traffic'
-  | 'blue_flag_lapping';
+  | 'blue_flag_lapping'
+  | 'refueling_2008';
 
 export interface EntityRef {
   id: string;
@@ -136,6 +137,11 @@ export interface RulesetSchema {
   pitSpeedLimitKph: number;
   pointsTable: number[];
   allowPitUnderFlags: Record<GlobalFlag, boolean>;
+  speedLimitFactorByPhase: Record<RacePhase, number>;
+  localYellowSpeedFactor: number;
+  allowOvertakeByPhase: Record<RacePhase, boolean>;
+  allowOvertakeUnderLocalYellow: boolean;
+  pauseRaceClockUnderRedFlag: boolean;
 }
 
 export interface InitialTyreSetSpec {
@@ -178,6 +184,20 @@ export interface WeatherScheduleEvent {
   summary: string;
 }
 
+export interface RaceControlScheduleEvent {
+  id: string;
+  atMs: number;
+  kind:
+    | 'LOCAL_YELLOW_ON'
+    | 'LOCAL_YELLOW_OFF'
+    | 'GLOBAL_VSC_ON'
+    | 'GLOBAL_SC_ON'
+    | 'GLOBAL_RED_ON'
+    | 'GLOBAL_GREEN_RESUME';
+  sectorIndex?: 1 | 2 | 3;
+  reason: string;
+}
+
 export interface ScenarioObjective {
   id: string;
   label: string;
@@ -206,8 +226,10 @@ export interface ScenarioSchema {
   playerTeamId: string;
   playerDriverIds: [string, string];
   initialWeather: WeatherSnapshotInput;
-  /** Future external weather timeline; strictly hidden from player observation until simulationTimeMs >= atMs */
+  /** Future external weather timeline; strictly hidden from player/rival observation until simulationTimeMs >= atMs */
   weatherSchedule: WeatherScheduleEvent[];
+  /** Future race control schedule; strictly hidden from observation until simulationTimeMs >= atMs */
+  raceControlSchedule?: RaceControlScheduleEvent[];
   initialCars: InitialCarSpec[];
   objectives: ScenarioObjective[];
   provenance: {
@@ -232,4 +254,15 @@ export interface ScenarioBundle {
   drivers: DriverCatalogSchema;
   ruleset: RulesetSchema;
   scenario: ScenarioSchema;
+}
+
+export interface ScenarioCatalogEntry {
+  id: string;
+  version: string;
+  title: string;
+  subtitle: string;
+  synthetic: boolean;
+  tags: string[];
+  circuitName: string;
+  scheduledLaps: number;
 }

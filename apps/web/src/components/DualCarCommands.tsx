@@ -101,6 +101,11 @@ function CarCommandCard({
             {car.tyreCompound}
           </span>
           <span className="mono muted-sm">{car.tyreWearPct}% 磨损</span>
+          {observation.mandatoryDryCompounds > 0 && (
+            <span className="dry-rule-pill mono" data-testid={`dry-rule-${car.driverId}`}>
+              干胎 {car.usedDryCompounds.length}/{observation.mandatoryDryCompounds}
+            </span>
+          )}
         </div>
         <span className="cmd-status-pill" data-testid={`pit-status-${car.driverId}`}>
           {pitStatusLabel}

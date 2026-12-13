@@ -10,7 +10,10 @@ export function WeatherAndRadio({ observation, difficulty }: WeatherAndRadioProp
   const avgWet = observation.track.avgWetness;
   let recommendedHint = '当前处于全雨胎 (W) 区间。';
   if (avgWet < 0.17) {
-    recommendedHint = '赛道已接近干线条件，软胎 (S) / 中性胎 (M) 明显占优。';
+    recommendedHint =
+      observation.mandatoryDryCompounds >= 2
+        ? `干地路面建议留意磨损与双干胎规则（需使用至少 ${observation.mandatoryDryCompounds} 种干地胎）。`
+        : '赛道已接近干线条件，软胎 (S) / 中性胎 (M) 明显占优。';
   } else if (avgWet < 0.48) {
     recommendedHint = '积水已降至半雨胎 (I) 窗口，比全雨胎单圈更快且不易过热。';
   }

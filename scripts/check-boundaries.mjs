@@ -50,6 +50,10 @@ const forbiddenSimPatterns = [
     re: /\b(monaco|ferrari|leclerc|sainz|verstappen|hamilton)\b/i,
     msg: 'simulation must not contain hardcoded real event or driver names',
   },
+  {
+    re: /syn-wet-street-01|syn-dry-highspeed-01/,
+    msg: 'simulation must not hardcode scenario IDs',
+  },
 ];
 
 for (const file of simFiles) {

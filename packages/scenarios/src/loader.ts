@@ -15,6 +15,10 @@ export const SUPPORTED_CAPABILITIES: ReadonlySet<RuleCapability> = new Set<RuleC
   'tyre_compounds',
   'flag_states_basic',
   'race_clock',
+  'local_yellow_flags',
+  'safety_car',
+  'virtual_safety_car',
+  'red_flag_restart',
 ]);
 
 export class ScenarioValidationError extends Error {
@@ -110,6 +114,34 @@ export function validateScenarioBundle(
       throw new ScenarioValidationError(
         'UNSUPPORTED_CAPABILITY',
         `Ruleset "${ruleset.id}@${ruleset.version}" requires unsupported capability "${cap}"`,
+      );
+    }
+  }
+
+  // Validate ruleset factors
+  if (
+    ruleset.localYellowSpeedFactor <= 0 ||
+    ruleset.localYellowSpeedFactor > 1 ||
+    ruleset.mandatoryDryCompounds < 0
+  ) {
+    throw new ScenarioValidationError(
+      'INVALID_DATA',
+      `Ruleset "${ruleset.id}" has invalid speed factor or mandatoryDryCompounds`,
+    );
+  }
+
+  // Validate optional raceControlSchedule entries
+  for (const rcEvt of scenario.raceControlSchedule ?? []) {
+    if (rcEvt.atMs < 0) {
+      throw new ScenarioValidationError('INVALID_DATA', `Negative raceControlSchedule timestamp on ${rcEvt.id}`);
+    }
+    if (
+      (rcEvt.kind === 'LOCAL_YELLOW_ON' || rcEvt.kind === 'LOCAL_YELLOW_OFF') &&
+      (!rcEvt.sectorIndex || rcEvt.sectorIndex < 1 || rcEvt.sectorIndex > 3)
+    ) {
+      throw new ScenarioValidationError(
+        'INVALID_DATA',
+        `Local flag event "${rcEvt.id}" requires valid sectorIndex (1..3)`,
       );
     }
   }

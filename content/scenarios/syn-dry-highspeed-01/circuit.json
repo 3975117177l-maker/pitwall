@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-dry-highspeed-circuit",
+  "version": "1.0.0",
+  "layoutVersion": "v1",
+  "name": "高速合成环道（虚构干地验证赛道）",
+  "provenance": "synthetic",
+  "lengthM": 5790,
+  "baseLapTimeMs": 81000,
+  "sectors": [
+    { "index": 1, "startM": 0, "endM": 1920 },
+    { "index": 2, "startM": 1920, "endM": 3890 },
+    { "index": 3, "startM": 3890, "endM": 5790 }
+  ],
+  "pitLane": {
+    "entryM": 5420,
+    "exitM": 380,
+    "commitPointM": 5180,
+    "laneLengthM": 640,
+    "baseTransitMs": 21000,
+    "baseServiceMs": 2400
+  },
+  "overtakingZones": [
+    { "id": "oz-main-straight", "startM": 140, "endM": 1080, "difficulty": 0.28 },
+    { "id": "oz-back-drs", "startM": 2350, "endM": 3180, "difficulty": 0.34 },
+    { "id": "oz-fast-sweep", "startM": 4420, "endM": 5020, "difficulty": 0.42 }
+  ],
+  "drainageRatePerMin": 0.14,
+  "baseGrip": 0.94,
+  "trackPoints": [
+    { "x": 120, "y": 272 },
+    { "x": 450, "y": 272 },
+    { "x": 540, "y": 238 },
+    { "x": 510, "y": 176 },
+    { "x": 430, "y": 152 },
+    { "x": 465, "y": 95 },
+    { "x": 395, "y": 55 },
+    { "x": 270, "y": 62 },
+    { "x": 215, "y": 115 },
+    { "x": 145, "y": 92 },
+    { "x": 72, "y": 128 },
+    { "x": 62, "y": 225 }
+  ],
+  "pitPoints": [
+    { "x": 100, "y": 250 },
+    { "x": 210, "y": 246 },
+    { "x": 355, "y": 246 },
+    { "x": 435, "y": 256 }
+  ]
+}

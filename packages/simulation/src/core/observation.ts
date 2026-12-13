@@ -6,8 +6,10 @@ import type {
   RaceEvent,
   RaceState,
   RaceSummaryView,
+  RivalObservation,
 } from '@pitwall/contracts';
 import { computeStandings } from './ranking.js';
+import { isMandatoryDryRuleSatisfied } from '../race-control/rulesEngine.js';
 
 function interpolatePolyline(points: Point2D[], progress01: number, closed: boolean): Point2D {
   if (points.length === 0) return { x: 0, y: 0 };
@@ -86,6 +88,7 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
     .map((item) => {
       const profile = state.drivers[item.car.driverId];
       const pts = pointsTable[item.position - 1] ?? 0;
+      const dryCompoundRuleMet = isMandatoryDryRuleSatisfied(state, item.car);
       return {
         driverId: item.car.driverId,
         driverCode: profile?.code ?? item.car.driverId,
@@ -95,6 +98,7 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
         pitStops: item.car.pitStops,
         totalPitLossMs: item.car.totalPitLossMs,
         finishTimeMs: item.car.finishTimeMs,
+        dryCompoundRuleMet,
       };
     });
 
@@ -170,13 +174,14 @@ export function buildPlayerObservation(
       tyreCompound: car.tyre.compound,
       tyreAgeLaps: Math.round(car.tyre.ageLaps * 10) / 10,
       tyreWearPct: Math.round(car.tyre.wear * 100),
+      usedDryCompounds: [...car.usedDryCompounds],
       paceMode: car.paceMode,
       pitStops: car.pitStops,
       totalPitLossMs: car.totalPitLossMs,
-      activePitCommandId: car.activePitCommandId,
-      pendingPitCompound: car.pendingPitCompound,
+      activePitCommandId: car.isPlayer ? car.activePitCommandId : null,
+      pendingPitCompound: car.isPlayer ? car.pendingPitCompound : null,
       canCancelPit,
-      tyreInventory: car.tyreInventory.map((s) => ({ ...s })),
+      tyreInventory: car.isPlayer ? car.tyreInventory.map((s) => ({ ...s })) : [],
       mapPosition: projectCarToMap(state, car),
       lapProgressNorm: car.lapDistanceM / state.circuit.lengthM,
     };
@@ -207,6 +212,7 @@ export function buildPlayerObservation(
     raceClock: { ...state.raceClock },
     leaderLap: Math.min(state.scheduledLaps, state.leaderCompletedLaps + 1),
     scheduledLaps: state.scheduledLaps,
+    mandatoryDryCompounds: state.ruleset.mandatoryDryCompounds,
     weather: {
       rainIntensity: Math.round(state.weather.rainIntensity * 100) / 100,
       airTempC: state.weather.airTempC,
@@ -234,5 +240,55 @@ export function buildPlayerObservation(
     },
     objectives: state.objectives.map((o) => ({ ...o })),
     summary: buildSummary(state, standings),
+  };
+}
+
+export function buildRivalObservation(state: RaceState, driverId: string): RivalObservation {
+  const standings = computeStandings(state);
+  const ownStanding = standings.find((s) => s.car.driverId === driverId);
+  if (!ownStanding) {
+    throw new Error(`Driver "${driverId}" not found in race state`);
+  }
+
+  const avgWetness =
+    (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
+  const ownCar = ownStanding.car;
+
+  return {
+    revision: state.revision,
+    simulationTimeMs: state.simulationTimeMs,
+    driverId,
+    phase: state.phase,
+    globalFlag: state.globalFlag,
+    localFlags: state.localFlags.map((f) => ({ ...f })),
+    leaderLap: Math.min(state.scheduledLaps, state.leaderCompletedLaps + 1),
+    scheduledLaps: state.scheduledLaps,
+    mandatoryDryCompounds: state.ruleset.mandatoryDryCompounds,
+    weather: {
+      rainIntensity: Math.round(state.weather.rainIntensity * 100) / 100,
+      trackTempC: state.weather.trackTempC,
+      avgWetness: Math.round(avgWetness * 100) / 100,
+    },
+    ownCar: {
+      position: ownStanding.position,
+      completedLaps: ownCar.completedLaps,
+      lapDistanceM: ownCar.lapDistanceM,
+      path: ownCar.path,
+      tyreCompound: ownCar.tyre.compound,
+      tyreWearPct: Math.round(ownCar.tyre.wear * 100),
+      usedDryCompounds: [...ownCar.usedDryCompounds],
+      tyreInventory: ownCar.tyreInventory.map((s) => ({ ...s })),
+      pitStops: ownCar.pitStops,
+    },
+    publicStandings: standings.map((entry) => ({
+      position: entry.position,
+      driverId: entry.car.driverId,
+      teamId: entry.car.teamId,
+      completedLaps: entry.car.completedLaps,
+      tyreCompound: entry.car.tyre.compound,
+      pitStops: entry.car.pitStops,
+      path: entry.car.path,
+      gapToLeaderMs: entry.gapToLeaderMs,
+    })),
   };
 }

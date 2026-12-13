@@ -11,10 +11,12 @@ import type {
 } from '@pitwall/contracts';
 import { createRngState } from './rng.js';
 import { validateCommand } from './validation.js';
+import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
 import { computeFreeSpeedMps } from '../pace/paceModel.js';
 import { computeWearIncrement } from '../tyres/tyreModel.js';
 import { advanceCarInPit } from '../pit/pitModel.js';
-import { updateRaceControl } from '../race-control/raceControl.js';
+import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
+import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
 
 export const FIXED_STEP_MS = 250;
 
@@ -115,6 +117,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       maxRaceTimeMs: ruleset.maxRaceTimeMs,
       remainingMs: Math.max(0, ruleset.maxRaceTimeMs - scenario.takeoverTimeMs),
     },
+    redFlagPausedClockMs: 0,
     localFlags: [
       { sectorIndex: 1, flag: 'clear' },
       { sectorIndex: 2, flag: 'clear' },
@@ -136,6 +139,9 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     ruleset,
     objectives: scenario.objectives,
     weatherSchedule: [...scenario.weatherSchedule].sort((a, b) => a.atMs - b.atMs),
+    raceControlSchedule: [...(scenario.raceControlSchedule ?? [])].sort((a, b) => a.atMs - b.atMs),
+    appliedRaceControlEventIds: [],
+    rivalPendingCommands: [],
     cars,
     pitResources: { boxes: teamBoxes },
     processedCommandIds: [],
@@ -172,22 +178,17 @@ function applyCommand(
         reason: validation.reason,
       };
     }
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.COMMAND,
       type: 'COMMAND_REJECTED',
       driverId: command.driverId,
       commandId: command.id,
       message: `${command.driverId} 指令被拒绝：${validation.reason}`,
       payload: { type: command.type, reason: validation.reason },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'command',
       commandId: command.id,
       driverId: command.driverId,
@@ -216,22 +217,17 @@ function applyCommand(
       compound: command.compound,
       reason: '待到达承诺点执行进站',
     };
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.COMMAND,
       type: 'COMMAND_ACCEPTED',
       driverId: command.driverId,
       commandId: command.id,
       message: `${command.driverId} 收到进站指令：准备换上 ${command.compound} 胎`,
       payload: { type: 'BOX', compound: command.compound, setId: set.setId },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'command',
       commandId: command.id,
       driverId: command.driverId,
@@ -261,22 +257,17 @@ function applyCommand(
       updatedAtMs: nextTimeMs,
       reason: '进站已取消，留场继续比赛',
     };
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.COMMAND,
       type: 'COMMAND_CANCELLED',
       driverId: command.driverId,
       commandId: command.id,
       message: `${command.driverId} 在承诺点前取消进站，继续留场`,
       payload: { cancelledCommandId: prevCmdId },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'command',
       commandId: command.id,
       driverId: command.driverId,
@@ -298,22 +289,17 @@ function applyCommand(
       paceMode: command.paceMode,
       reason: `节奏调整为 ${command.paceMode}`,
     };
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.COMMAND,
       type: 'COMMAND_ACCEPTED',
       driverId: command.driverId,
       commandId: command.id,
       message: `${command.driverId} 调整节奏模式为 ${command.paceMode.toUpperCase()}`,
       payload: { type: 'SET_PACE', paceMode: command.paceMode },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'command',
       commandId: command.id,
       driverId: command.driverId,
@@ -330,7 +316,6 @@ function updateEnvironment(
   events: RaceEvent[],
   diagnostics: DiagnosticLogEntry[],
 ): void {
-  // Apply strictly causal external weather transitions
   for (const evt of state.weatherSchedule) {
     if (evt.atMs > state.weather.lastUpdatedMs && evt.atMs <= nextTimeMs) {
       state.weather.rainIntensity = evt.rainIntensity;
@@ -338,11 +323,9 @@ function updateEnvironment(
       state.weather.trackTempC = evt.trackTempC;
       state.weather.lastUpdatedMs = evt.atMs;
 
-      state.eventSeq += 1;
-      events.push({
-        id: `evt-${state.eventSeq}`,
+      emitEvent(state, events, {
         simulationTimeMs: nextTimeMs,
-        revision: state.revision,
+        priority: EVENT_PRIORITY.WEATHER,
         type: 'WEATHER_CHANGED',
         message: `天气更新：${evt.summary}`,
         payload: {
@@ -350,11 +333,8 @@ function updateEnvironment(
           trackTempC: evt.trackTempC,
         },
       });
-      state.logSeq += 1;
-      diagnostics.push({
-        id: `diag-${state.logSeq}`,
+      emitDiagnostic(state, diagnostics, {
         simulationTimeMs: nextTimeMs,
-        revision: state.revision,
         category: 'weather',
         reason: 'WEATHER_SCHEDULE_EVENT',
         summary: evt.summary,
@@ -371,7 +351,7 @@ function updateEnvironment(
     const carsInSector = state.cars.filter(
       (c) => c.status === 'running' && c.path === 'track' && c.sectorIndex === i + 1,
     ).length;
-    const trafficDrying = carsInSector * 0.008;
+    const trafficDrying = state.phase === 'red_flag' ? 0 : carsInSector * 0.008;
     const nextW = Math.max(
       0,
       Math.min(1, current + (rainRatePerMin - drainagePerMin - trafficDrying) * dtMin),
@@ -390,7 +370,6 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     return { state: structuredClone(rawState), events: [], diagnostics: [] };
   }
 
-  // Deep clone input state so input snapshot is NEVER mutated
   const state = structuredClone(rawState);
   const events: RaceEvent[] = [];
   const diagnostics: DiagnosticLogEntry[] = [];
@@ -403,11 +382,18 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
   const nextTimeMs = prevTimeMs + dtMs;
   state.simulationTimeMs = nextTimeMs;
   state.revision += 1;
-  state.raceClock.elapsedMs += dtMs;
-  state.raceClock.remainingMs = Math.max(0, state.ruleset.maxRaceTimeMs - state.raceClock.elapsedMs);
 
-  // 1. Update environment & rules first
+  // 1. Race control scheduled flag/phase transitions & environment update first
+  applyScheduledRaceControl(state, nextTimeMs, events, diagnostics);
   updateEnvironment(state, dtMs, nextTimeMs, events, diagnostics);
+
+  const isClockPaused = state.phase === 'red_flag' && state.ruleset.pauseRaceClockUnderRedFlag;
+  if (isClockPaused) {
+    state.redFlagPausedClockMs += dtMs;
+  } else {
+    state.raceClock.elapsedMs += dtMs;
+    state.raceClock.remainingMs = Math.max(0, state.ruleset.maxRaceTimeMs - state.raceClock.elapsedMs);
+  }
 
   // 2. Process deterministic commands due in this step
   const dueCommands = [...(input.commands ?? [])]
@@ -418,184 +404,177 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     applyCommand(state, cmd, nextTimeMs, events, diagnostics);
   }
 
-  // 3. Advance cars
-  const teamMap = new Map(state.season.teams.map((t) => [t.id, t]));
-  const avgWetness =
-    (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
+  // 3. Advance cars (red_flag keeps cars stationary without advancing distance/wear)
+  if (state.phase !== 'red_flag') {
+    const teamMap = new Map(state.season.teams.map((t) => [t.id, t]));
+    const avgWetness =
+      (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
 
-  for (const car of state.cars) {
-    if (car.status !== 'running') continue;
+    for (const car of state.cars) {
+      if (car.status !== 'running') continue;
 
-    if (car.path !== 'track') {
-      advanceCarInPit(state, car, dtMs, nextTimeMs, events, diagnostics);
-      continue;
-    }
-
-    const driver = state.drivers[car.driverId]!;
-    const team = teamMap.get(car.teamId)!;
-    const sectorWetness = state.track.sectorWetness[car.sectorIndex - 1] ?? avgWetness;
-
-    const { speedMps, nextRngState } = computeFreeSpeedMps({
-      car,
-      driver,
-      team,
-      circuit: state.circuit,
-      season: state.season,
-      sectorWetness,
-      gripLevel: state.track.gripLevel,
-      rngState: state.rngState,
-    });
-    state.rngState = nextRngState;
-    car.lastSpeedMps = speedMps;
-
-    const prevDist = car.lapDistanceM;
-    const deltaDist = speedMps * (dtMs / 1000);
-    const lapFraction = deltaDist / state.circuit.lengthM;
-
-    // Update tyre state
-    car.tyre.ageLaps += lapFraction;
-    car.tyre.wear = Math.min(
-      1,
-      car.tyre.wear + computeWearIncrement(car, driver, state.season, lapFraction, avgWetness),
-    );
-    car.tyre.temperatureNorm = Math.min(1, car.tyre.temperatureNorm + lapFraction * 1.4);
-
-    // Check commit point & pit entry before crossing lap boundary
-    const { commitPointM, entryM } = state.circuit.pitLane;
-    const rawNextDist = prevDist + deltaDist;
-
-    if (car.activePitCommandId) {
-      const cmdRecord = state.commandRecords[car.activePitCommandId];
-      if (cmdRecord?.status === 'accepted' && prevDist < commitPointM && rawNextDist >= commitPointM) {
-        cmdRecord.status = 'committed';
-        cmdRecord.updatedAtMs = nextTimeMs;
-        cmdRecord.reason = '已越过承诺点，锁定本圈进站';
-        state.eventSeq += 1;
-        events.push({
-          id: `evt-${state.eventSeq}`,
-          simulationTimeMs: nextTimeMs,
-          revision: state.revision,
-          type: 'PIT_COMMITTED',
-          driverId: car.driverId,
-          commandId: cmdRecord.commandId,
-          message: `${car.driverId} 已越过维修区承诺点，准备本圈进站`,
-          payload: { commitPointM },
-        });
-      }
-
-      if (cmdRecord?.status === 'committed' && prevDist < entryM && rawNextDist >= entryM) {
-        // Enter pit lane!
-        const entryOvershootM = rawNextDist - entryM;
-        const entryOvershootMs = Math.round((entryOvershootM / Math.max(1, speedMps)) * 1000);
-        car.lapDistanceM = entryM;
-        car.totalDistanceM += entryM - prevDist;
-        car.path = 'pit_entry';
-        car.pitEntrySimTimeMs = nextTimeMs - entryOvershootMs;
-        car.pitProgressMs = entryOvershootMs;
-        car.pitTargetMs = Math.round(state.circuit.pitLane.baseTransitMs / 2);
-        car.currentLapTimeMs += dtMs;
-        car.currentSectorElapsedMs += dtMs;
-
-        cmdRecord.status = 'executing';
-        cmdRecord.updatedAtMs = nextTimeMs;
-        cmdRecord.reason = '正在驶入维修区';
-
-        state.eventSeq += 1;
-        events.push({
-          id: `evt-${state.eventSeq}`,
-          simulationTimeMs: nextTimeMs,
-          revision: state.revision,
-          type: 'PIT_ENTRY',
-          driverId: car.driverId,
-          commandId: cmdRecord.commandId,
-          message: `${car.driverId} 驶入维修区通道`,
-          payload: { targetCompound: car.pendingPitCompound },
-        });
+      if (car.path !== 'track') {
+        advanceCarInPit(state, car, dtMs, nextTimeMs, events, diagnostics);
         continue;
       }
-    }
 
-    // Normal track advancement & sector/lap crossings
-    car.totalDistanceM += deltaDist;
-    car.currentLapTimeMs += dtMs;
-    car.currentSectorElapsedMs += dtMs;
+      const driver = state.drivers[car.driverId]!;
+      const team = teamMap.get(car.teamId)!;
+      const sectorWetness = state.track.sectorWetness[car.sectorIndex - 1] ?? avgWetness;
 
-    if (rawNextDist >= state.circuit.lengthM) {
-      // Completed a lap
-      const overflowM = rawNextDist - state.circuit.lengthM;
-      const overflowMs = Math.round((overflowM / Math.max(1, speedMps)) * 1000);
-      const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
-      const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
-
-      car.sectorTimesMs = [car.sectorTimesMs[0], car.sectorTimesMs[1], s3Time];
-      car.lastLapMs = completedLapTimeMs;
-      if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
-        car.bestLapMs = completedLapTimeMs;
-      }
-      car.completedLaps += 1;
-      car.lapDistanceM = overflowM;
-      car.sectorIndex = findSectorIndex(state, overflowM);
-      car.currentLapTimeMs = overflowMs;
-      car.currentSectorElapsedMs = overflowMs;
-
-      state.eventSeq += 1;
-      events.push({
-        id: `evt-${state.eventSeq}`,
-        simulationTimeMs: nextTimeMs,
-        revision: state.revision,
-        type: 'LAP_COMPLETED',
-        driverId: car.driverId,
-        message: `${car.driverId} 完成第 ${car.completedLaps} 圈（${(completedLapTimeMs / 1000).toFixed(2)}s）`,
-        payload: {
-          completedLaps: car.completedLaps,
-          lapTimeMs: completedLapTimeMs,
-        },
+      const { speedMps: freeSpeedMps, nextRngState } = computeFreeSpeedMps({
+        car,
+        driver,
+        team,
+        circuit: state.circuit,
+        season: state.season,
+        sectorWetness,
+        gripLevel: state.track.gripLevel,
+        rngState: state.rngState,
       });
+      state.rngState = nextRngState;
 
-      if (car.completedLaps >= state.scheduledLaps || state.checkeredTriggered) {
-        car.status = 'finished';
-        car.finishTimeMs = nextTimeMs - overflowMs;
-        state.eventSeq += 1;
-        events.push({
-          id: `evt-${state.eventSeq}`,
-          simulationTimeMs: nextTimeMs,
-          revision: state.revision,
-          type: 'CAR_FINISHED',
-          driverId: car.driverId,
-          message: `${car.driverId} 冲线完赛（完成 ${car.completedLaps} 圈）`,
-          payload: { finishTimeMs: car.finishTimeMs, completedLaps: car.completedLaps },
-        });
+      const ruleMultiplier = getEffectiveSpeedMultiplier(state, car);
+      const speedMps = freeSpeedMps * ruleMultiplier;
+      car.lastSpeedMps = speedMps;
+
+      const prevDist = car.lapDistanceM;
+      const deltaDist = speedMps * (dtMs / 1000);
+      const lapFraction = deltaDist / state.circuit.lengthM;
+
+      car.tyre.ageLaps += lapFraction;
+      car.tyre.wear = Math.min(
+        1,
+        car.tyre.wear + computeWearIncrement(car, driver, state.season, lapFraction, avgWetness),
+      );
+      car.tyre.temperatureNorm = Math.min(1, car.tyre.temperatureNorm + lapFraction * 1.4);
+
+      const { commitPointM, entryM } = state.circuit.pitLane;
+      const rawNextDist = prevDist + deltaDist;
+
+      if (car.activePitCommandId) {
+        const cmdRecord = state.commandRecords[car.activePitCommandId];
+        if (cmdRecord?.status === 'accepted' && prevDist < commitPointM && rawNextDist >= commitPointM) {
+          cmdRecord.status = 'committed';
+          cmdRecord.updatedAtMs = nextTimeMs;
+          cmdRecord.reason = '已越过承诺点，锁定本圈进站';
+          emitEvent(state, events, {
+            simulationTimeMs: nextTimeMs,
+            priority: EVENT_PRIORITY.PIT,
+            type: 'PIT_COMMITTED',
+            driverId: car.driverId,
+            commandId: cmdRecord.commandId,
+            message: `${car.driverId} 已越过维修区承诺点，准备本圈进站`,
+            payload: { commitPointM },
+          });
+        }
+
+        if (cmdRecord?.status === 'committed' && prevDist < entryM && rawNextDist >= entryM) {
+          const entryOvershootM = rawNextDist - entryM;
+          const entryOvershootMs = Math.round((entryOvershootM / Math.max(1, speedMps)) * 1000);
+          car.lapDistanceM = entryM;
+          car.totalDistanceM += entryM - prevDist;
+          car.path = 'pit_entry';
+          car.pitEntrySimTimeMs = nextTimeMs - entryOvershootMs;
+          car.pitProgressMs = entryOvershootMs;
+          car.pitTargetMs = Math.round(state.circuit.pitLane.baseTransitMs / 2);
+          car.currentLapTimeMs += dtMs;
+          car.currentSectorElapsedMs += dtMs;
+
+          cmdRecord.status = 'executing';
+          cmdRecord.updatedAtMs = nextTimeMs;
+          cmdRecord.reason = '正在驶入维修区';
+
+          emitEvent(state, events, {
+            simulationTimeMs: nextTimeMs,
+            priority: EVENT_PRIORITY.PIT,
+            type: 'PIT_ENTRY',
+            driverId: car.driverId,
+            commandId: cmdRecord.commandId,
+            message: `${car.driverId} 驶入维修区通道`,
+            payload: { targetCompound: car.pendingPitCompound },
+          });
+          continue;
+        }
       }
-    } else {
-      car.lapDistanceM = rawNextDist;
-      const nextSector = findSectorIndex(state, rawNextDist);
-      if (nextSector !== car.sectorIndex) {
-        const finishedIdx = car.sectorIndex - 1;
-        const sectorBoundaryM = state.circuit.sectors[finishedIdx]!.endM;
-        const overshootM = rawNextDist - sectorBoundaryM;
-        const overshootMs = Math.round((overshootM / Math.max(1, speedMps)) * 1000);
-        const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
 
-        const nextSectorTimes = [...car.sectorTimesMs] as [
-          number | null,
-          number | null,
-          number | null,
-        ];
-        nextSectorTimes[finishedIdx] = sectorMs;
-        car.sectorTimesMs = nextSectorTimes;
-        car.sectorIndex = nextSector;
-        car.currentSectorElapsedMs = overshootMs;
+      car.totalDistanceM += deltaDist;
+      car.currentLapTimeMs += dtMs;
+      car.currentSectorElapsedMs += dtMs;
 
-        state.eventSeq += 1;
-        events.push({
-          id: `evt-${state.eventSeq}`,
+      if (rawNextDist >= state.circuit.lengthM) {
+        const overflowM = rawNextDist - state.circuit.lengthM;
+        const overflowMs = Math.round((overflowM / Math.max(1, speedMps)) * 1000);
+        const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
+        const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
+
+        car.sectorTimesMs = [car.sectorTimesMs[0], car.sectorTimesMs[1], s3Time];
+        car.lastLapMs = completedLapTimeMs;
+        if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
+          car.bestLapMs = completedLapTimeMs;
+        }
+        car.completedLaps += 1;
+        car.lapDistanceM = overflowM;
+        car.sectorIndex = findSectorIndex(state, overflowM);
+        car.currentLapTimeMs = overflowMs;
+        car.currentSectorElapsedMs = overflowMs;
+
+        emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
-          revision: state.revision,
-          type: 'SECTOR_COMPLETED',
+          priority: EVENT_PRIORITY.TIMING,
+          type: 'LAP_COMPLETED',
           driverId: car.driverId,
-          message: `${car.driverId} 完成 S${finishedIdx + 1}`,
-          payload: { sectorIndex: finishedIdx + 1, sectorTimeMs: sectorMs },
+          message: `${car.driverId} 完成第 ${car.completedLaps} 圈（${(completedLapTimeMs / 1000).toFixed(2)}s）`,
+          payload: { completedLaps: car.completedLaps, lapTimeMs: completedLapTimeMs },
         });
+
+        if (car.completedLaps >= state.scheduledLaps || state.checkeredTriggered) {
+          car.status = 'finished';
+          car.finishTimeMs = nextTimeMs - overflowMs;
+          emitEvent(state, events, {
+            simulationTimeMs: nextTimeMs,
+            priority: EVENT_PRIORITY.FINISH,
+            type: 'CAR_FINISHED',
+            driverId: car.driverId,
+            message: `${car.driverId} 冲线完赛（完成 ${car.completedLaps} 圈）`,
+            payload: { finishTimeMs: car.finishTimeMs, completedLaps: car.completedLaps },
+          });
+        }
+      } else {
+        car.lapDistanceM = rawNextDist;
+        const nextSector = findSectorIndex(state, rawNextDist);
+        if (nextSector !== car.sectorIndex) {
+          const finishedIdx = car.sectorIndex - 1;
+          const sectorBoundaryM = state.circuit.sectors[finishedIdx]!.endM;
+          const overshootM = rawNextDist - sectorBoundaryM;
+          const overshootMs = Math.round((overshootM / Math.max(1, speedMps)) * 1000);
+          const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
+
+          const nextSectorTimes = [...car.sectorTimesMs] as [
+            number | null,
+            number | null,
+            number | null,
+          ];
+          nextSectorTimes[finishedIdx] = sectorMs;
+          car.sectorTimesMs = nextSectorTimes;
+          car.sectorIndex = nextSector;
+          car.currentSectorElapsedMs = overshootMs;
+
+          emitEvent(state, events, {
+            simulationTimeMs: nextTimeMs,
+            priority: EVENT_PRIORITY.TIMING,
+            type: 'SECTOR_COMPLETED',
+            driverId: car.driverId,
+            message: `${car.driverId} 完成 S${finishedIdx + 1}`,
+            payload: { sectorIndex: finishedIdx + 1, sectorTimeMs: sectorMs },
+          });
+        }
+      }
+    }
+  } else {
+    for (const car of state.cars) {
+      if (car.status === 'running') {
+        car.lastSpeedMps = 0;
       }
     }
   }
@@ -603,7 +582,7 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
   // 4. Update race control & finish state
   updateRaceControl(state, nextTimeMs, events, diagnostics);
 
-  return { state, events, diagnostics };
+  return { state, events: sortStepEvents(events), diagnostics };
 }
 
 export function advanceUntil(

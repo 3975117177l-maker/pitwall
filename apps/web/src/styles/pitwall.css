@@ -593,6 +593,41 @@ button:disabled {
   font-size: 12px;
 }
 
+.sector-wet-pill.is-yellow {
+  border-color: var(--warn);
+  background: rgba(232, 188, 66, 0.16);
+  color: var(--warn);
+}
+
+.scenario-selector {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.scenario-tab {
+  text-align: left;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+}
+
+.scenario-tab.active {
+  border-color: var(--red);
+  background: rgba(229, 57, 53, 0.12);
+}
+
+.dry-rule-pill {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(78, 146, 223, 0.16);
+  color: var(--info);
+  border: 1px solid rgba(78, 146, 223, 0.4);
+}
+
 /* Weather & Radio */
 .intel-cards {
   display: flex;
@@ -812,7 +847,8 @@ button:disabled {
   .briefing-grid,
   .settlement-grid,
   .objectives-row,
-  .mode-selector {
+  .mode-selector,
+  .scenario-selector {
     grid-template-columns: 1fr;
   }
 

@@ -1,5 +1,5 @@
 import type { GameDifficulty, PaceMode, TyreCompound } from '@pitwall/contracts';
-import { getSynWetStreet01Bundle } from '@pitwall/scenarios';
+import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameController, type GameControllerSnapshot, type PlaybackSpeed } from './app/gameController.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
@@ -13,8 +13,29 @@ import { WeatherAndRadio } from './components/WeatherAndRadio.js';
 type ScreenMode = 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'intel';
 
+function readInitialScenarioSelection(): { id: string; warning: string | null } {
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get('scenario');
+  if (!requested) {
+    return { id: SCENARIO_IDS[0] ?? 'syn-wet-street-01', warning: null };
+  }
+  if (SCENARIO_IDS.includes(requested)) {
+    return { id: requested, warning: null };
+  }
+  return {
+    id: SCENARIO_IDS[0] ?? 'syn-wet-street-01',
+    warning: `未找到关卡 "${requested}"，已自动回退到默认验证场景。`,
+  };
+}
+
 export function App() {
-  const bundle = useMemo(() => getSynWetStreet01Bundle(), []);
+  const scenarios = useMemo(() => listScenarios(), []);
+  const initialSelection = useMemo(() => readInitialScenarioSelection(), []);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(initialSelection.id);
+  const [loadWarning, setLoadWarning] = useState<string | null>(initialSelection.warning);
+
+  const bundle = useMemo(() => getScenarioBundleById(selectedScenarioId), [selectedScenarioId]);
+
   const controllerRef = useRef<GameController | null>(null);
   if (!controllerRef.current) {
     controllerRef.current = new GameController(bundle, 202604, 'casual');
@@ -42,6 +63,19 @@ export function App() {
 
     return () => window.clearInterval(timer);
   }, [screen, snapshot.paused, snapshot.observation.phase]);
+
+  const handleSelectScenario = (nextId: string) => {
+    if (!SCENARIO_IDS.includes(nextId)) return;
+    const nextBundle = getScenarioBundleById(nextId);
+    setSelectedScenarioId(nextId);
+    setLoadWarning(null);
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('scenario', nextId);
+    window.history.replaceState({}, '', nextUrl);
+    controllerRef.current = new GameController(nextBundle, 202604, difficulty);
+    setSnapshot(controllerRef.current.getSnapshot());
+    setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
+  };
 
   const handleStartRace = () => {
     const next = controllerRef.current!.startNew(bundle, 202604, difficulty);
@@ -83,8 +117,12 @@ export function App() {
   if (screen === 'briefing') {
     return (
       <BriefingScreen
+        scenarios={scenarios}
+        selectedScenarioId={selectedScenarioId}
+        loadWarning={loadWarning}
         bundle={bundle}
         difficulty={difficulty}
+        onSelectScenario={handleSelectScenario}
         onSelectDifficulty={setDifficulty}
         onStartRace={handleStartRace}
       />
@@ -114,7 +152,6 @@ export function App() {
         onBackToBriefing={handleBackToBriefing}
       />
 
-      {/* Mobile Tab Bar */}
       <nav className="mobile-tab-bar" aria-label="手机端视图切换">
         <button
           type="button"
@@ -142,7 +179,6 @@ export function App() {
         </button>
       </nav>
 
-      {/* Main Pitwall Grid (3 columns on desktop; tabbed single panel on mobile) */}
       <main className="pitwall-workspace">
         <div className={`workspace-col col-timing ${mobileTab === 'timing' ? 'mobile-visible' : ''}`}>
           <TimingTower

@@ -1,5 +1,79 @@
 import type { DiagnosticLogEntry, RaceEvent, RaceState } from '@pitwall/contracts';
 import { computeStandings } from '../core/ranking.js';
+import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
+
+export function applyScheduledRaceControl(
+  state: RaceState,
+  nextTimeMs: number,
+  events: RaceEvent[],
+  diagnostics: DiagnosticLogEntry[],
+): void {
+  for (const rcEvt of state.raceControlSchedule) {
+    if (rcEvt.atMs > nextTimeMs || state.appliedRaceControlEventIds.includes(rcEvt.id)) {
+      continue;
+    }
+    state.appliedRaceControlEventIds.push(rcEvt.id);
+
+    if (rcEvt.kind === 'LOCAL_YELLOW_ON' || rcEvt.kind === 'LOCAL_YELLOW_OFF') {
+      const sectorIdx = rcEvt.sectorIndex ?? 1;
+      const target = state.localFlags.find((f) => f.sectorIndex === sectorIdx);
+      if (target) {
+        target.flag = rcEvt.kind === 'LOCAL_YELLOW_ON' ? 'yellow' : 'clear';
+        target.reason = rcEvt.kind === 'LOCAL_YELLOW_ON' ? rcEvt.reason : undefined;
+      }
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.RACE_CONTROL,
+        type: 'LOCAL_FLAG_CHANGED',
+        message: `S${sectorIdx} 旗帜变更：${rcEvt.reason}`,
+        payload: {
+          sectorIndex: sectorIdx,
+          flag: target?.flag ?? 'clear',
+          scheduleId: rcEvt.id,
+        },
+      });
+      emitDiagnostic(state, diagnostics, {
+        simulationTimeMs: nextTimeMs,
+        category: 'race_control',
+        reason: rcEvt.kind,
+        summary: `S${sectorIdx} -> ${target?.flag ?? 'clear'} (${rcEvt.reason})`,
+      });
+      continue;
+    }
+
+    if (rcEvt.kind === 'GLOBAL_VSC_ON') {
+      state.phase = 'vsc';
+      state.globalFlag = 'vsc';
+    } else if (rcEvt.kind === 'GLOBAL_SC_ON') {
+      state.phase = 'safety_car';
+      state.globalFlag = 'sc';
+    } else if (rcEvt.kind === 'GLOBAL_RED_ON') {
+      state.phase = 'red_flag';
+      state.globalFlag = 'red';
+    } else if (rcEvt.kind === 'GLOBAL_GREEN_RESUME') {
+      state.phase = 'running';
+      state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
+    }
+
+    emitEvent(state, events, {
+      simulationTimeMs: nextTimeMs,
+      priority: EVENT_PRIORITY.RACE_CONTROL,
+      type: 'GLOBAL_PHASE_CHANGED',
+      message: `赛会指令：${rcEvt.reason}`,
+      payload: {
+        phase: state.phase,
+        globalFlag: state.globalFlag,
+        scheduleId: rcEvt.id,
+      },
+    });
+    emitDiagnostic(state, diagnostics, {
+      simulationTimeMs: nextTimeMs,
+      category: 'race_control',
+      reason: rcEvt.kind,
+      summary: `全局阶段 -> ${state.phase} (${rcEvt.reason})`,
+    });
+  }
+}
 
 export function updateRaceControl(
   state: RaceState,
@@ -14,27 +88,22 @@ export function updateRaceControl(
     state.leaderCompletedLaps = Math.max(state.leaderCompletedLaps, leader.completedLaps);
   }
 
-  // Trigger checkered flag once leader completes scheduledLaps
+  // Trigger checkered flag once leader completes scheduledLaps or clock expires
   if (
     !state.checkeredTriggered &&
     (state.leaderCompletedLaps >= state.scheduledLaps || state.raceClock.remainingMs <= 0)
   ) {
     state.checkeredTriggered = true;
     state.globalFlag = 'checkered';
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.FINISH,
       type: 'CHECKERED_FLAG',
       message: `方格旗挥动！领跑者已完成 ${state.scheduledLaps} 圈`,
       payload: { leaderCompletedLaps: state.leaderCompletedLaps },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'race_control',
       reason: 'CHECKERED_FLAG',
       summary: `触发方格旗（领跑者完成圈数 ${state.leaderCompletedLaps}）`,
@@ -47,21 +116,16 @@ export function updateRaceControl(
     state.phase = 'finished';
     state.globalFlag = 'checkered';
     const winner = standings[0]?.car;
-    state.eventSeq += 1;
-    events.push({
-      id: `evt-${state.eventSeq}`,
+    emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
+      priority: EVENT_PRIORITY.FINISH,
       type: 'RACE_FINISHED',
       driverId: winner?.driverId,
       message: `比赛结束！冠军：${winner?.driverId ?? '未知'}`,
       payload: { winnerDriverId: winner?.driverId ?? null },
     });
-    state.logSeq += 1;
-    diagnostics.push({
-      id: `diag-${state.logSeq}`,
+    emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      revision: state.revision,
       category: 'race_control',
       driverId: winner?.driverId,
       reason: 'RACE_FINISHED',

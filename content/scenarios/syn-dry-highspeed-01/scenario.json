@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-dry-highspeed-01",
+  "version": "1.0.0",
+  "synthetic": true,
+  "title": "高速合成环道 · 干地双胎与 VSC 策略",
+  "subtitle": "合成验证场景（非真实历史赛事）",
+  "briefing": "干燥高速赛道对软胎损耗极高，本场执行强制双干胎配方规则（至少使用 2 种不同干地配方）。你在第 2 圈接管 Apex 双车（当前分别使用磨损软胎 S 与中性胎 M）。赛中可能出现局部黄旗或虚拟安全车 VSC 窗口，请把握进站时机并满足双干胎完赛规则。",
+  "tags": ["合成场景", "干地高速", "双干胎规则", "局部黄旗/VSC"],
+  "difficultyLabel": "Sprint 1 双场景验证",
+  "refs": {
+    "circuit": { "id": "syn-dry-highspeed-circuit", "version": "1.0.0" },
+    "season": { "id": "syn-202x-season", "version": "1.0.0" },
+    "drivers": { "id": "syn-dry-highspeed-01-drivers", "version": "1.0.0" },
+    "ruleset": { "id": "syn-modern-dry-ruleset", "version": "1.0.0" }
+  },
+  "scheduledLaps": 6,
+  "takeoverTimeMs": 132000,
+  "playerTeamId": "team-apx",
+  "playerDriverIds": ["drv-van", "drv-sat"],
+  "initialWeather": {
+    "rainIntensity": 0.0,
+    "airTempC": 29.5,
+    "trackTempC": 44.0,
+    "sectorWetness": [0.0, 0.0, 0.0]
+  },
+  "weatherSchedule": [
+    {
+      "atMs": 210000,
+      "rainIntensity": 0.0,
+      "airTempC": 30.0,
+      "trackTempC": 45.2,
+      "summary": "赛道温度持续攀升至 45°C，软胎热衰减加剧"
+    }
+  ],
+  "raceControlSchedule": [
+    {
+      "id": "rc-s2-yellow-on",
+      "atMs": 162000,
+      "kind": "LOCAL_YELLOW_ON",
+      "sectorIndex": 2,
+      "reason": "S2 弯角碎片清理，局部黄旗减速"
+    },
+    {
+      "id": "rc-s2-yellow-off",
+      "atMs": 192000,
+      "kind": "LOCAL_YELLOW_OFF",
+      "sectorIndex": 2,
+      "reason": "S2 局部黄旗解除"
+    },
+    {
+      "id": "rc-vsc-on",
+      "atMs": 225000,
+      "kind": "GLOBAL_VSC_ON",
+      "reason": "赛道边缘故障车回收，部署虚拟安全车 VSC"
+    },
+    {
+      "id": "rc-vsc-off",
+      "atMs": 255000,
+      "kind": "GLOBAL_GREEN_RESUME",
+      "reason": "虚拟安全车结束，恢复绿旗比赛"
+    }
+  ],
+  "initialCars": [
+    {
+      "driverId": "drv-lind",
+      "completedLaps": 1,
+      "lapDistanceM": 3360,
+      "currentLapTimeMs": 47200,
+      "lastLapMs": 80800,
+      "sectorTimesMs": [26400, 27600, 26800],
+      "currentTyre": { "setId": "lind-s1", "compound": "S", "ageLaps": 1.6, "wear": 0.42 },
+      "tyreInventory": [
+        { "setId": "lind-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "lind-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-van",
+      "completedLaps": 1,
+      "lapDistanceM": 3180,
+      "currentLapTimeMs": 48100,
+      "lastLapMs": 81100,
+      "sectorTimesMs": [26500, 27700, 26900],
+      "currentTyre": { "setId": "van-s1", "compound": "S", "ageLaps": 1.6, "wear": 0.44 },
+      "tyreInventory": [
+        { "setId": "van-s2", "compound": "S", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "van-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "van-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "van-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "van-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "van-w1", "compound": "W", "usedLaps": 0, "wear": 0, "available": false }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-mor",
+      "completedLaps": 1,
+      "lapDistanceM": 2920,
+      "currentLapTimeMs": 49100,
+      "lastLapMs": 81600,
+      "sectorTimesMs": [26700, 27900, 27000],
+      "currentTyre": { "setId": "mor-m1", "compound": "M", "ageLaps": 1.5, "wear": 0.34 },
+      "tyreInventory": [
+        { "setId": "mor-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "mor-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-sat",
+      "completedLaps": 1,
+      "lapDistanceM": 2740,
+      "currentLapTimeMs": 49900,
+      "lastLapMs": 82000,
+      "sectorTimesMs": [26900, 28000, 27100],
+      "currentTyre": { "setId": "sat-m1", "compound": "M", "ageLaps": 1.5, "wear": 0.35 },
+      "tyreInventory": [
+        { "setId": "sat-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "sat-m2", "compound": "M", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "sat-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "sat-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "sat-w1", "compound": "W", "usedLaps": 0, "wear": 0, "available": false }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-ros",
+      "completedLaps": 1,
+      "lapDistanceM": 2480,
+      "currentLapTimeMs": 50800,
+      "lastLapMs": 82500,
+      "sectorTimesMs": [27100, 28100, 27300],
+      "currentTyre": { "setId": "ros-m1", "compound": "M", "ageLaps": 1.5, "wear": 0.34 },
+      "tyreInventory": [
+        { "setId": "ros-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true },
+        { "setId": "ros-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-cho",
+      "completedLaps": 1,
+      "lapDistanceM": 2240,
+      "currentLapTimeMs": 51700,
+      "lastLapMs": 83000,
+      "sectorTimesMs": [27300, 28300, 27400],
+      "currentTyre": { "setId": "cho-h1", "compound": "H", "ageLaps": 1.4, "wear": 0.24 },
+      "tyreInventory": [
+        { "setId": "cho-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-keller",
+      "completedLaps": 1,
+      "lapDistanceM": 2050,
+      "currentLapTimeMs": 52500,
+      "lastLapMs": 83600,
+      "sectorTimesMs": [27500, 28500, 27600],
+      "currentTyre": { "setId": "kel-h1", "compound": "H", "ageLaps": 1.4, "wear": 0.25 },
+      "tyreInventory": [
+        { "setId": "kel-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    },
+    {
+      "driverId": "drv-silva",
+      "completedLaps": 1,
+      "lapDistanceM": 1910,
+      "currentLapTimeMs": 53400,
+      "lastLapMs": 84200,
+      "sectorTimesMs": [27700, 28700, 27800],
+      "currentTyre": { "setId": "sil-h1", "compound": "H", "ageLaps": 1.3, "wear": 0.24 },
+      "tyreInventory": [
+        { "setId": "sil-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }
+      ],
+      "pitStops": 0
+    }
+  ],
+  "objectives": [
+    {
+      "id": "obj-podium",
+      "label": "主力车手登上领奖台",
+      "targetPosition": 3,
+      "description": "任一 Apex 车手最终完赛名次不低于 P3"
+    },
+    {
+      "id": "obj-double-points",
+      "label": "双车前六完赛",
+      "targetPosition": 6,
+      "description": "两名 Apex 车手均进入前 6 名"
+    }
+  ],
+  "provenance": {
+    "dataClass": "synthetic",
+    "sourceNote": "独立构造的 Sprint 1 干地高速合成验证场景，非真实历史赛事数据。",
+    "licenseStatus": "synthetic-internal"
+  },
+  "calibration": {
+    "version": "syn-0.2.0",
+    "note": "合成干地高速参数未对真实历史比赛校准。"
+  },
+  "historicalReference": {
+    "note": "合成对照参考（仅用于隔离验证，不应出现在运行时观测中）",
+    "winnerDriverId": "drv-lind"
+  }
+}
