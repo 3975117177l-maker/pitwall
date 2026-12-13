@@ -369,4 +369,37 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
       expect(oneStopMedOrSoft.deltaVsBestMs).toBeLessThanOrEqual(oneStopHard.deltaVsBestMs);
     }
   });
+
+  it('exposes takeoverLap boundaries and separates pre-takeover historical laps/stints from post-takeover simulated telemetry', () => {
+    const hungary = getHist2022Hungary01Bundle();
+    const s0 = initialize(hungary, 202207);
+    const sLater = advanceUntil(s0, s0.simulationTimeMs + 190_000).state;
+    const obs = buildPlayerObservation(sLater, []);
+
+    const trace = buildRaceTraceData(obs, 'leader', null);
+    expect(trace.takeoverLap).toBe(38);
+    expect(trace.minLap).toBe(1);
+    const lecTrace = trace.series.find((s) => s.driverId === 'drv-lec')!;
+    expect(lecTrace.points.some((p) => p.lap <= 37 && p.source === 'historical_pre_takeover')).toBe(true);
+    expect(lecTrace.points.some((p) => p.lap >= 38 && p.source === 'simulated')).toBe(true);
+
+    const pace = buildRacePaceData(obs);
+    expect(pace.takeoverLap).toBe(38);
+    const lecPace = pace.series.find((s) => s.driverId === 'drv-lec')!;
+    expect(lecPace.points.some((p) => p.lap <= 37 && p.source === 'historical_pre_takeover')).toBe(true);
+    expect(lecPace.points.some((p) => p.lap >= 38 && p.source === 'simulated')).toBe(true);
+    // Rolling median resets cleanly right at lap 38 (first simulated lap) so <2 clean simulated samples => null median
+    const lap38Pt = lecPace.points.find((p) => p.lap === 38);
+    if (lap38Pt) {
+      expect(lap38Pt.rollingMedianSec).toBeNull();
+    }
+
+    const stints = buildStintHistoryData(obs);
+    expect(stints.takeoverLap).toBe(38);
+    const lecStints = stints.rows.find((r) => r.driverId === 'drv-lec')!;
+    expect(lecStints.stints.length).toBeGreaterThanOrEqual(2);
+    expect(lecStints.stints[0]!.dataSource).toBe('historical_pre_takeover');
+    expect(lecStints.stints[0]!.startLap).toBe(1);
+    expect(lecStints.stints[0]!.endLap).toBe(21);
+  });
 });

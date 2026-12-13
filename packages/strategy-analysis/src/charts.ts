@@ -156,6 +156,7 @@ export function buildRaceTraceData(
   );
 
   return {
+    takeoverLap: lt.takeoverLap,
     referenceMode,
     referenceLabel,
     observedUpToLap: lt.observedUpToLap,
@@ -173,18 +174,24 @@ export function buildRacePaceData(observation: PlayerObservation): RacePaceData 
   const series: RacePaceDriverSeries[] = featuredIds.map((driverId) => {
     const carView = observation.cars.find((c) => c.driverId === driverId);
     const driverLaps = lt.completedLaps
-      .filter((r) => r.driverId === driverId && r.source === 'simulated')
+      .filter(
+        (r) =>
+          r.driverId === driverId &&
+          (r.source === 'historical_pre_takeover' || r.source === 'simulated'),
+      )
       .sort((a, b) => a.lap - b.lap);
 
-    // Trailing 5 clean laps median broken on tyre set changes
+    // Trailing 5 clean laps median broken on tyre set changes OR crossing historical->simulated boundary
     let activeSetId: string | null = null;
+    let activeSource: string | null = null;
     let cleanWindow: number[] = [];
     let cleanSampleCount = 0;
     let latestMedianSec: number | null = null;
 
     const points = driverLaps.map((rec) => {
-      if (rec.setId !== activeSetId) {
+      if (rec.setId !== activeSetId || rec.source !== activeSource) {
         activeSetId = rec.setId;
+        activeSource = rec.source;
         cleanWindow = [];
       }
       if (rec.isValidCleanLap) {
@@ -210,6 +217,7 @@ export function buildRacePaceData(observation: PlayerObservation): RacePaceData 
         isPitLap: rec.isPitLap,
         isOutLap: rec.isOutLap,
         hadNeutralization: rec.hadNeutralization,
+        source: rec.source,
       };
     });
 
@@ -225,6 +233,7 @@ export function buildRacePaceData(observation: PlayerObservation): RacePaceData 
   });
 
   return {
+    takeoverLap: lt.takeoverLap,
     observedUpToLap: lt.observedUpToLap,
     series,
   };
@@ -248,6 +257,7 @@ export function buildStintHistoryData(observation: PlayerObservation): StintHist
         isActive: s.isActive,
         isRedFlagSwap: s.isRedFlagSwap,
         startedBeforeTakeover: s.startedBeforeTakeover,
+        dataSource: s.dataSource,
         cleanLapCount: s.cleanLapCount,
         avgCleanLapMs: s.avgCleanLapMs,
       }));
@@ -263,6 +273,7 @@ export function buildStintHistoryData(observation: PlayerObservation): StintHist
   });
 
   return {
+    takeoverLap: lt.takeoverLap,
     observedUpToLap: lt.observedUpToLap,
     currentLap: observation.leaderLap,
     scheduledLaps: observation.scheduledLaps,

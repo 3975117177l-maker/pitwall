@@ -128,6 +128,30 @@ export function RaceTraceChart({
           strokeDasharray="2 2"
           strokeWidth="1"
         />
+        {data.takeoverLap !== undefined &&
+          data.takeoverLap > data.minLap &&
+          data.takeoverLap <= data.maxLap && (
+            <g>
+              <line
+                x1={toX(data.takeoverLap)}
+                y1={padT}
+                x2={toX(data.takeoverLap)}
+                y2={svgH - padB}
+                stroke="#F5B942"
+                strokeDasharray="3 2"
+                strokeWidth="1.2"
+                data-testid="takeover-boundary-trace"
+              />
+              <text
+                x={Math.min(svgW - padR - 36, toX(data.takeoverLap) + 3)}
+                y={padT + 9}
+                fill="#F5B942"
+                fontSize="7.5"
+              >
+                L{data.takeoverLap}接管
+              </text>
+            </g>
+          )}
 
         {data.series.map((s, sIdx) => {
           const stroke =
@@ -136,7 +160,14 @@ export function RaceTraceChart({
               : s.driverId === playerIds[1]
                 ? '#F5B942'
                 : s.teamColor || (sIdx % 2 === 0 ? '#38BDF8' : '#8B92A1');
-          const histPts = s.points
+          const preRaw = s.points.filter((p) => p.source === 'historical_pre_takeover');
+          const simRaw = s.points.filter((p) => p.source !== 'historical_pre_takeover');
+          const bridgePre =
+            preRaw.length > 0 && simRaw.length > 0 ? [preRaw[preRaw.length - 1]!, ...simRaw] : simRaw;
+          const prePts = preRaw
+            .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
+            .join(' ');
+          const simPts = bridgePre
             .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
             .join(' ');
           const predPts = (s.predictedPitPoints ?? [])
@@ -154,13 +185,22 @@ export function RaceTraceChart({
                   points={predPts}
                 />
               )}
-              {histPts && (
+              {prePts && (
+                <polyline
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={s.isPlayer ? 1.8 : 1.1}
+                  opacity={s.isPlayer ? 0.68 : 0.45}
+                  points={prePts}
+                />
+              )}
+              {simPts && (
                 <polyline
                   fill="none"
                   stroke={stroke}
                   strokeWidth={s.isPlayer ? 2.2 : 1.2}
                   opacity={s.isPlayer ? 1 : 0.72}
-                  points={histPts}
+                  points={simPts}
                 />
               )}
               {s.points
@@ -230,7 +270,7 @@ export function RaceTraceChart({
               </span>
             );
           })}
-          <span className="muted-xs">实线=历史 · 虚线=进站预测 · 圆点=进站圈</span>
+          <span className="muted-xs">实线=历史与实测 · 琥珀线=接管界线 · 虚线=进站预测</span>
         </span>
         {effectiveHoverLap !== null && (
           <span className="mono">
@@ -330,6 +370,20 @@ export function RacePaceChart({
             stroke="#2B303B"
             strokeWidth="1"
           />
+          {data.takeoverLap !== undefined &&
+            data.takeoverLap > minLap &&
+            data.takeoverLap <= maxLap && (
+              <line
+                x1={toX(data.takeoverLap)}
+                y1={padT}
+                x2={toX(data.takeoverLap)}
+                y2={svgH - padB}
+                stroke="#F5B942"
+                strokeDasharray="3 2"
+                strokeWidth="1.2"
+                data-testid="takeover-boundary-pace"
+              />
+            )}
 
           {data.series.map((s) => {
             const lineStroke =
@@ -338,8 +392,12 @@ export function RacePaceChart({
                 : s.driverId === playerIds[1]
                   ? '#F5B942'
                   : '#38BDF8';
-            const medPts = s.points
-              .filter((p) => p.rollingMedianSec !== null)
+            const preMedPts = s.points
+              .filter((p) => p.rollingMedianSec !== null && p.source === 'historical_pre_takeover')
+              .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.rollingMedianSec!).toFixed(1)}`)
+              .join(' ');
+            const simMedPts = s.points
+              .filter((p) => p.rollingMedianSec !== null && p.source !== 'historical_pre_takeover')
               .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.rollingMedianSec!).toFixed(1)}`)
               .join(' ');
             return (
@@ -355,16 +413,25 @@ export function RacePaceChart({
                       fill={p.isValidCleanLap ? compColor : 'transparent'}
                       stroke={compColor}
                       strokeWidth={p.isValidCleanLap ? 0.5 : 1}
-                      opacity={p.isValidCleanLap ? 0.92 : 0.45}
+                      opacity={p.isValidCleanLap ? (p.source === 'historical_pre_takeover' ? 0.65 : 0.92) : 0.45}
                     />
                   );
                 })}
-                {medPts && (
+                {preMedPts && (
+                  <polyline
+                    fill="none"
+                    stroke={lineStroke}
+                    strokeWidth={s.isPlayer ? 1.6 : 1.1}
+                    opacity="0.68"
+                    points={preMedPts}
+                  />
+                )}
+                {simMedPts && (
                   <polyline
                     fill="none"
                     stroke={lineStroke}
                     strokeWidth={s.isPlayer ? 2.0 : 1.3}
-                    points={medPts}
+                    points={simMedPts}
                   />
                 )}
               </g>
@@ -410,7 +477,11 @@ export function StintHistoryChart({
         <span className="muted-xs">
           <strong>胎段历史</strong>（第1–{totalLaps}圈 · 当前第{data.currentLap}圈）
         </span>
-        <span className="muted-xs">斜纹=接管前用胎 · 虚线框=已排进站</span>
+        <span className="muted-xs">
+          {data.takeoverLap && data.takeoverLap > 1
+            ? `斜纹=接管前历史 · 黄线=L${data.takeoverLap}接管`
+            : '斜纹=接管前用胎 · 虚线框=已排进站'}
+        </span>
       </div>
 
       <div className="stint-rows">
@@ -467,6 +538,14 @@ export function StintHistoryChart({
                 >
                   <span>→{row.pendingPitCompound}</span>
                 </div>
+              )}
+              {data.takeoverLap !== undefined && data.takeoverLap > 1 && (
+                <div
+                  className="stint-takeover-cursor"
+                  data-testid="takeover-boundary-stints"
+                  style={{ left: `${Math.min(98, ((data.takeoverLap - 1) / totalLaps) * 100)}%` }}
+                  title={`第 ${data.takeoverLap} 圈接管边界（左侧为真实历史，右侧为玩家接管后模拟）`}
+                />
               )}
               <div
                 className="stint-now-cursor"

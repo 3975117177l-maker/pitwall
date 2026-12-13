@@ -191,15 +191,33 @@ try {
     const lapText = await page.locator('[data-testid="lap-counter"]').innerText();
     assert(lapText.endsWith('/70'), `Expected 70 laps for 2022 Hungary, got ${lapText}`);
 
+    // Verify takeover boundary markers and real pre-takeover stints/history render on Hungary L38
+    await page.locator('[data-testid="takeover-boundary-trace"]').first().waitFor({ state: 'attached' });
+    const traceBoundaryText = await page.locator('[data-testid="race-trace-chart"]').innerText();
+    assert(traceBoundaryText.includes('L38接管'), `Expected L38 takeover label in RaceTraceChart: ${traceBoundaryText}`);
+    await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });
+    const stintSubText = await page.locator('[data-testid="stint-history-chart"]').innerText();
+    assert(stintSubText.includes('L38接管'), `Expected L38 takeover marker in StintHistoryChart: ${stintSubText}`);
+    const hunPreBars = await page.locator('.stint-bar.is-pretakeover').count();
+    assert(hunPreBars >= 6, `Expected >=6 pre-takeover stint bars rendered, got ${hunPreBars}`);
+
     await page.locator('[data-testid="tyre-tab-plans"]').click();
     const hunMultiText = await page.locator('[data-testid="multi-stop-plans"]').innerText();
     assert(hunMultiText.includes('25.5°C'), `Expected 25.5°C cold warning in Hungary: ${hunMultiText}`);
 
     const hungaryShot = path.join(OUT_DIR, 'sprint5-desktop-hungary.png');
     await page.screenshot({ path: hungaryShot, fullPage: false });
+
+    // Also verify Monaco L16 takeover line & history render cleanly
+    await page.goto(`${BASE_URL}?scenario=hist-2022-monaco-01`, { waitUntil: 'networkidle' });
+    await page.locator('[data-testid="start-race-btn"]').click();
+    await page.locator('[data-testid="takeover-boundary-trace"]').first().waitFor({ state: 'attached' });
+    const monacoTraceText = await page.locator('[data-testid="race-trace-chart"]').innerText();
+    assert(monacoTraceText.includes('L16接管'), `Expected L16 takeover label in Monaco RaceTraceChart: ${monacoTraceText}`);
+    await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });
     await ctx.close();
 
-    return { allTabsCount, lapText, hungaryShot };
+    return { allTabsCount, lapText, hunPreBars, hungaryShot };
   });
 } finally {
   execSync('npm run build --workspace=@pitwall/web', {

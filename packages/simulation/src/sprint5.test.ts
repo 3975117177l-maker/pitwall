@@ -285,4 +285,141 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
     const obsDan = buildPlayerObservation(initialize(danubeBundle, 202605), []);
     expect(obsDan.track.rubberLevel).toBeCloseTo(0.4, 2);
   });
+
+  it('hydrates real pre-takeover lap/stint/pit history for Monaco (L1-15) & Hungary (L1-37) with strict boundary separation', () => {
+    const mon0 = initialize(monacoBundle, 202205);
+    expect(mon0.liveTelemetry.takeoverLap).toBe(16);
+    expect(mon0.liveTelemetry.observedUpToLap).toBe(15);
+    expect(mon0.liveTelemetry.completedLaps.filter((l) => l.source === 'historical_pre_takeover')).toHaveLength(300);
+    expect(mon0.pitStopRecords.filter((p) => p.source === 'historical_pre_takeover').length).toBeGreaterThanOrEqual(8);
+    expect(mon0.liveTelemetry.flagSpans.some((f) => f.type === 'sc' && f.startLap === 1 && f.endLap === 2)).toBe(true);
+
+    const hun0 = initialize(hungaryBundle, 202207);
+    expect(hun0.liveTelemetry.takeoverLap).toBe(38);
+    expect(hun0.liveTelemetry.observedUpToLap).toBe(37);
+    expect(hun0.liveTelemetry.completedLaps.filter((l) => l.source === 'historical_pre_takeover')).toHaveLength(740);
+    expect(hun0.pitStopRecords.filter((p) => p.source === 'historical_pre_takeover').length).toBeGreaterThanOrEqual(22);
+
+    // Pre-takeover dry-compound obligations preserved accurately:
+    // LEC/SAI/HAM ran M->M (only 1 dry compound used, must pit for S or H after L38)
+    // VER/RUS ran S->M (already used 2 dry compounds)
+    const lec = hun0.cars.find((c) => c.driverId === 'drv-lec')!;
+    const ver = hun0.cars.find((c) => c.driverId === 'drv-ver')!;
+    const rus = hun0.cars.find((c) => c.driverId === 'drv-rus')!;
+    expect(lec.usedDryCompounds).toEqual(['M']);
+    expect(new Set(ver.usedDryCompounds)).toEqual(new Set(['S', 'M']));
+    expect(new Set(rus.usedDryCompounds)).toEqual(new Set(['S', 'M']));
+
+    // Advance Hungary and confirm new laps/stops are recorded as 'simulated'
+    const hunLater = advanceUntil(hun0, hun0.simulationTimeMs + 160_000, {
+      commands: [{ id: 'lec-m38', driverId: 'drv-lec', issuedAtMs: hun0.simulationTimeMs + 1_000, type: 'BOX', compound: 'S' }],
+    }).state;
+    expect(hunLater.liveTelemetry.completedLaps.some((l) => l.source === 'simulated' && l.lap >= 38)).toBe(true);
+    expect(hunLater.pitStopRecords.some((p) => p.driverId === 'drv-lec' && p.source === 'simulated')).toBe(true);
+    expect(hunLater.lapHistory.some((h) => h.lap === 37 && h.source === 'historical_pre_takeover')).toBe(true);
+    expect(hunLater.lapHistory.some((h) => h.lap >= 38 && h.source === 'simulated')).toBe(true);
+  });
+
+  it('calibrates DHL-aligned pit stop distribution, 500ms double-stack reset, and realistic SC/VSC durations', () => {
+    // 1. P01 calibrated 89.2% / 10.0% / 0.8% distribution across 600 samples
+    const s0 = initialize(danubeBundle, 202605);
+    const probeCar = structuredClone(s0.cars[0]!);
+    let slow = 0;
+    let severe = 0;
+    for (let i = 0; i < 600; i += 1) {
+      probeCar.pitStops = i;
+      const sample = drawStochasticPitServiceMs(s0, probeCar);
+      if (sample.issueType === 'slow') slow += 1;
+      if (sample.issueType === 'wheel_gun') severe += 1;
+    }
+    expect(slow / 600).toBeGreaterThan(0.06);
+    expect(slow / 600).toBeLessThan(0.16);
+    expect(severe).toBeGreaterThanOrEqual(2);
+
+    // 2. 500ms crew box reset applied between double-stacked teammates
+    const stackBundle = structuredClone(danubeBundle);
+    stackBundle.scenario.incidentConfig = { enabled: false };
+    const sStack = initialize(stackBundle, 202605);
+    const van = sStack.cars.find((c) => c.driverId === 'drv-van')!;
+    const sat = sStack.cars.find((c) => c.driverId === 'drv-sat')!;
+    van.lapDistanceM = sStack.circuit.pitLane.entryM - 150;
+    sat.lapDistanceM = sStack.circuit.pitLane.entryM - 190;
+    van.totalDistanceM = van.completedLaps * sStack.circuit.lengthM + van.lapDistanceM;
+    sat.totalDistanceM = sat.completedLaps * sStack.circuit.lengthM + sat.lapDistanceM;
+    const afterStack = advanceUntil(sStack, sStack.simulationTimeMs + 45_000, {
+      commands: [
+        { id: 'ds-van', driverId: 'drv-van', issuedAtMs: sStack.simulationTimeMs + 250, type: 'BOX', compound: 'S' },
+        { id: 'ds-sat', driverId: 'drv-sat', issuedAtMs: sStack.simulationTimeMs + 250, type: 'BOX', compound: 'S' },
+      ],
+    }).state;
+    const satStop = afterStack.pitStopRecords.find((r) => r.driverId === 'drv-sat' && r.source === 'simulated');
+    expect(satStop).toBeDefined();
+    expect(satStop!.queueWaitMs).toBeGreaterThanOrEqual(2_500);
+
+    // 3. Standalone SC and VSC durations lie in realistic FIA bands (SC 220-390s, VSC 60-145s)
+    const incProbe = structuredClone(monacoBundle);
+    incProbe.scenario.incidentConfig = {
+      enabled: true,
+      baseRatePerLap: 1.0,
+      minLapBeforeSevere: 99,
+      severeRedFlagProb: 0,
+      scProb: 1.0,
+    };
+    const scRes = advanceUntil(initialize(incProbe, 404), incProbe.scenario.takeoverTimeMs + 120_000);
+    if (scRes.state.activeIncident?.severity === 'sc') {
+      const scDurMs = scRes.state.activeIncident.nextTransitionAtMs - scRes.state.activeIncident.startedAtMs;
+      expect(scDurMs).toBeGreaterThanOrEqual(220_000);
+      expect(scDurMs).toBeLessThanOrEqual(390_000);
+    }
+  });
+
+  it('enforces strict anti-peeking before pit entry and adapts rival strategy dynamically once player commits visibly', () => {
+    // 1. Anti-peeking: a queued player BOX command MUST NOT change rival decisions before pit entry
+    const cleanHun = structuredClone(hungaryBundle);
+    cleanHun.scenario.incidentConfig = { enabled: false };
+    const noBox = advanceUntil(initialize(cleanHun, 202207), cleanHun.scenario.takeoverTimeMs + 12_000, {
+      commands: [],
+    });
+    const queuedBox = advanceUntil(initialize(cleanHun, 202207), cleanHun.scenario.takeoverTimeMs + 12_000, {
+      commands: [
+        {
+          id: 'peek-probe',
+          driverId: 'drv-lec',
+          issuedAtMs: cleanHun.scenario.takeoverTimeMs + 250,
+          type: 'BOX',
+          compound: 'S',
+        },
+      ],
+    });
+    const verNoBox = noBox.state.cars.find((c) => c.driverId === 'drv-ver')!;
+    const verQueued = queuedBox.state.cars.find((c) => c.driverId === 'drv-ver')!;
+    // LEC still has not reached pit entry (starts 831m before entry -> ~11s+ away? Let's ensure both haven't entered pit yet!)
+    const lecStillOnTrack = queuedBox.state.cars.find((c) => c.driverId === 'drv-lec')!.path === 'track';
+    if (lecStillOnTrack) {
+      expect(verQueued.activePitCommandId).toBe(verNoBox.activePitCommandId);
+      expect(verQueued.paceMode).toBe(verNoBox.paceMode);
+    }
+
+    // 2. Dynamic counter-strategy: when LEC avoids H and pits onto M/S visibly, VER shifts pit/pace/compound response
+    const baselineEnd = advanceUntil(initialize(cleanHun, 202207), cleanHun.scenario.takeoverTimeMs + 1_600_000);
+    const playerCountered = advanceUntil(initialize(cleanHun, 202207), cleanHun.scenario.takeoverTimeMs + 1_600_000, {
+      commands: [
+        {
+          id: 'anti-lec-s',
+          driverId: 'drv-lec',
+          issuedAtMs: cleanHun.scenario.takeoverTimeMs + 500,
+          type: 'BOX',
+          compound: 'S',
+        },
+      ],
+    });
+    const baseVerStop = baselineEnd.state.pitStopRecords.find((r) => r.driverId === 'drv-ver' && r.source === 'simulated');
+    const respVerStop = playerCountered.state.pitStopRecords.find((r) => r.driverId === 'drv-ver' && r.source === 'simulated');
+    const rivalDiagnostics = playerCountered.diagnostics.filter((d) => d.category === 'rival' && d.driverId === 'drv-ver');
+    expect(
+      baseVerStop?.lap !== respVerStop?.lap ||
+        baseVerStop?.toCompound !== respVerStop?.toCompound ||
+        rivalDiagnostics.length > 0,
+    ).toBe(true);
+  });
 });

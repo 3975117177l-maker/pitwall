@@ -22,8 +22,9 @@
   "incidentConfig": {
     "enabled": true,
     "minLapBeforeSevere": 44,
-    "baseRatePerLap": 0.04,
-    "severeRedFlagProb": 0.18
+    "baseRatePerLap": 0.032,
+    "severeRedFlagProb": 0.14,
+    "scProb": 0.25
   },
   "playerTeamId": "team-apx",
   "playerDriverIds": ["drv-van", "drv-sat"],

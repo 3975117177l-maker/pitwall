@@ -68,8 +68,116 @@ export function createInitialLiveTelemetry(args: {
     });
   });
 
+  const takeoverLap = scenario.takeoverLap ?? Math.max(1, Math.max(0, ...cars.map((c) => c.completedLaps)) + 1);
+  const pre = scenario.preTakeoverHistory;
+
+  if (pre && pre.laps.length > 0) {
+    const driverLaps = new Map<string, typeof pre.laps>();
+    for (const l of pre.laps) {
+      const arr = driverLaps.get(l.driverId);
+      if (arr) arr.push(l);
+      else driverLaps.set(l.driverId, [l]);
+    }
+
+    const completedLaps: ObservedLapRecord[] = pre.laps.map((l) => {
+      const code = drivers[l.driverId]?.code ?? l.driverId;
+      const isPitLap = Boolean(l.isPitLap);
+      const isOutLap = Boolean(l.isOutLap);
+      const hadNeutralization = Boolean(l.hadNeutralization);
+      return {
+        lap: l.lap,
+        driverId: l.driverId,
+        driverCode: code,
+        lapTimeMs: l.lapTimeMs,
+        cumulativeTimeMs: l.cumulativeTimeMs,
+        compound: l.compound,
+        setId: l.setId,
+        tyreAgeLaps: l.tyreAgeLaps,
+        position: l.position,
+        isPitLap,
+        isOutLap,
+        hadNeutralization,
+        isValidCleanLap: !isPitLap && !isOutLap && !hadNeutralization,
+        source: 'historical_pre_takeover',
+      };
+    });
+
+    const stints: ObservedStintRecord[] = pre.stints.map((s) => {
+      const code = drivers[s.driverId]?.code ?? s.driverId;
+      const stintCleanLaps = (driverLaps.get(s.driverId) ?? []).filter(
+        (l) =>
+          l.lap >= s.startLap &&
+          l.lap <= s.endLap &&
+          !l.isPitLap &&
+          !l.isOutLap &&
+          !l.hadNeutralization,
+      );
+      const avgCleanLapMs =
+        stintCleanLaps.length > 0
+          ? Math.round(stintCleanLaps.reduce((acc, x) => acc + x.lapTimeMs, 0) / stintCleanLaps.length)
+          : null;
+      return {
+        driverId: s.driverId,
+        driverCode: code,
+        stintIndex: s.stintIndex,
+        setId: s.setId,
+        compound: s.compound,
+        startLap: s.startLap,
+        endLap: s.isActiveAtTakeover ? Math.max(s.endLap, takeoverLap) : s.endLap,
+        isActive: Boolean(s.isActiveAtTakeover),
+        isRedFlagSwap: false,
+        startedBeforeTakeover: true,
+        dataSource: 'historical_pre_takeover',
+        cleanLapCount: stintCleanLaps.length,
+        avgCleanLapMs,
+      };
+    });
+
+    // Ensure any car pitting right on the takeover lap boundary starts a clean active stint entry
+    for (const car of sorted) {
+      const hasActive = stints.some((s) => s.driverId === car.driverId && s.isActive);
+      if (!hasActive) {
+        const prevCount = stints.filter((s) => s.driverId === car.driverId).length;
+        const code = drivers[car.driverId]?.code ?? car.driverId;
+        stints.push({
+          driverId: car.driverId,
+          driverCode: code,
+          stintIndex: prevCount + 1,
+          setId: car.tyre.setId,
+          compound: car.tyre.compound,
+          startLap: takeoverLap,
+          endLap: takeoverLap,
+          isActive: true,
+          isRedFlagSwap: false,
+          startedBeforeTakeover: true,
+          dataSource: 'historical_pre_takeover',
+          cleanLapCount: 0,
+          avgCleanLapMs: null,
+        });
+      }
+    }
+
+    const flagSpans = pre.flagSpans.map((f) => ({
+      type: f.type,
+      startLap: f.startLap,
+      endLap: f.endLap,
+      isActive: false,
+      label: f.label,
+    }));
+
+    return {
+      takeoverLap,
+      observedUpToLap: pre.upToLap,
+      referenceBaselineLapMs: circuit.baseLapTimeMs,
+      completedLaps,
+      stints,
+      flagSpans,
+    };
+  }
+
   const observedUpToLap = Math.max(0, ...cars.map((c) => c.completedLaps));
   return {
+    takeoverLap,
     observedUpToLap,
     referenceBaselineLapMs: circuit.baseLapTimeMs,
     completedLaps,

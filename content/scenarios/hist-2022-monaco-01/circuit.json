@@ -7,7 +7,7 @@
   "provenance": "estimated",
   "lengthM": 3337,
   "baseLapTimeMs": 74500,
-  "incidentRiskFactor": 1.35,
+  "incidentRiskFactor": 1.55,
   "sectorTraits": [
     { "power": 0.35, "aero": 0.55, "traction": 0.75 },
     { "power": 0.15, "aero": 0.85, "traction": 0.90 },

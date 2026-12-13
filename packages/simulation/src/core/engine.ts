@@ -88,8 +88,22 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     const profile = driverMap[spec.driverId]!;
     const isPlayer = scenario.playerDriverIds.includes(spec.driverId);
     const compoundSpec = season.compounds[spec.currentTyre.compound];
-    const usedDryCompounds =
-      compoundSpec.category === 'dry' ? [spec.currentTyre.compound] : [];
+    const preDriverStints =
+      scenario.preTakeoverHistory?.stints.filter((s) => s.driverId === spec.driverId) ?? [];
+    const derivedPreDry = Array.from(
+      new Set(
+        preDriverStints
+          .map((s) => s.compound)
+          .filter((comp) => season.compounds[comp]?.category === 'dry'),
+      ),
+    );
+    const usedDryCompounds = spec.usedDryCompounds
+      ? [...spec.usedDryCompounds]
+      : derivedPreDry.length > 0
+        ? derivedPreDry
+        : compoundSpec.category === 'dry'
+          ? [spec.currentTyre.compound]
+          : [];
 
     let sectorIndex: 1 | 2 | 3 = 1;
     for (const sector of circuit.sectors) {
@@ -185,6 +199,72 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     scenario.initialRubberLevel ??
     (scenario.initialWeather.sectorWetness[0] > 0.2 ? 0.08 : 0.35);
 
+  const preHistory = scenario.preTakeoverHistory;
+  const initialLapHistory =
+    preHistory && preHistory.laps.length > 0
+      ? (() => {
+          const byLap = new Map<number, typeof preHistory.laps>();
+          for (const r of preHistory.laps) {
+            const arr = byLap.get(r.lap);
+            if (arr) arr.push(r);
+            else byLap.set(r.lap, [r]);
+          }
+          const entries = [...byLap.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([lap, rows]) => {
+              const positions: Record<string, number> = {};
+              const compounds: Record<string, CarState['tyre']['compound']> = {};
+              for (const row of rows) {
+                positions[row.driverId] = row.position;
+                compounds[row.driverId] = row.compound;
+              }
+              return {
+                lap,
+                positions,
+                compounds,
+                source: 'historical_pre_takeover' as const,
+              };
+            });
+          if (!entries.some((e) => e.lap === maxCompleted)) {
+            entries.push({
+              lap: maxCompleted,
+              positions: initialPositions,
+              compounds: initialCompounds,
+              source: 'historical_pre_takeover' as const,
+            });
+          }
+          return entries;
+        })()
+      : [
+          {
+            lap: maxCompleted,
+            positions: initialPositions,
+            compounds: initialCompounds,
+            source: 'simulated' as const,
+          },
+        ];
+
+  const initialPitStopRecords = preHistory
+    ? preHistory.pitStops.map((p) => {
+        const beforeRow = preHistory.laps.find((l) => l.lap === p.lap && l.driverId === p.driverId);
+        const afterRow = preHistory.laps.find((l) => l.lap === p.lap + 1 && l.driverId === p.driverId);
+        return {
+          driverId: p.driverId,
+          driverCode: driverMap[p.driverId]?.code ?? p.driverId,
+          lap: p.lap,
+          simulationTimeMs: 0,
+          fromCompound: p.fromCompound,
+          toCompound: p.toCompound,
+          pitLossMs: p.laneDurationMs ?? 0,
+          queueWaitMs: 0,
+          positionBefore: beforeRow?.position ?? startPosMap.get(p.driverId) ?? 1,
+          positionAfter: afterRow?.position ?? beforeRow?.position ?? 1,
+          wasRedFlagSwap: false,
+          source: 'historical_pre_takeover' as const,
+        };
+      })
+    : [];
+
   return {
     schemaVersion: scenario.schemaVersion,
     revision: 0,
@@ -265,14 +345,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     sessionBestSectorMs: [null, null, null],
     sessionBestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
     sessionBestLapMs: null,
-    lapHistory: [
-      {
-        lap: maxCompleted,
-        positions: initialPositions,
-        compounds: initialCompounds,
-      },
-    ],
-    pitStopRecords: [],
+    lapHistory: initialLapHistory,
+    pitStopRecords: initialPitStopRecords,
     liveTelemetry: createInitialLiveTelemetry({
       scenario,
       circuit,
@@ -391,6 +465,7 @@ function applyCommand(
         positionBefore: curPos,
         positionAfter: curPos,
         wasRedFlagSwap: true,
+        source: 'simulated',
       });
 
       state.commandRecords[command.id] = {

@@ -149,7 +149,7 @@ export interface RaceTracePoint {
   deltaVsRefSec: number;
   compound: TyreCompound;
   isPitLap: boolean;
-  source: 'takeover_snapshot' | 'simulated' | 'predicted';
+  source: 'historical_pre_takeover' | 'takeover_snapshot' | 'simulated' | 'predicted';
 }
 
 export interface RaceTraceSeries {
@@ -163,6 +163,7 @@ export interface RaceTraceSeries {
 }
 
 export interface RaceTraceData {
+  takeoverLap?: number;
   referenceMode: RaceTraceReferenceMode;
   referenceLabel: string;
   observedUpToLap: number;
@@ -181,6 +182,7 @@ export interface RacePaceLapPoint {
   isPitLap: boolean;
   isOutLap: boolean;
   hadNeutralization: boolean;
+  source?: 'historical_pre_takeover' | 'takeover_snapshot' | 'simulated';
 }
 
 export interface RacePaceDriverSeries {
@@ -194,6 +196,7 @@ export interface RacePaceDriverSeries {
 }
 
 export interface RacePaceData {
+  takeoverLap?: number;
   observedUpToLap: number;
   series: RacePaceDriverSeries[];
 }
@@ -207,6 +210,7 @@ export interface StintHistorySegment {
   isActive: boolean;
   isRedFlagSwap: boolean;
   startedBeforeTakeover: boolean;
+  dataSource?: 'historical_pre_takeover' | 'simulated';
   cleanLapCount: number;
   avgCleanLapMs: number | null;
 }
@@ -221,6 +225,7 @@ export interface StintHistoryDriverRow {
 }
 
 export interface StintHistoryData {
+  takeoverLap?: number;
   observedUpToLap: number;
   currentLap: number;
   scheduledLaps: number;

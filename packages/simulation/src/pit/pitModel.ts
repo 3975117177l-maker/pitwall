@@ -12,6 +12,14 @@ import {
 import { nextStreamFloat } from '../core/rng.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
 
+function sampleTriangular(u: number, minVal: number, modeVal: number, maxVal: number): number {
+  const c = (modeVal - minVal) / Math.max(1e-6, maxVal - minVal);
+  if (u < c) {
+    return minVal + Math.sqrt(u * (maxVal - minVal) * (modeVal - minVal));
+  }
+  return maxVal - Math.sqrt((1 - u) * (maxVal - minVal) * (maxVal - modeVal));
+}
+
 export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
   serviceMs: number;
   isSlowStop: boolean;
@@ -21,20 +29,37 @@ export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
   const key = `pit:${car.driverId}:stop${car.pitStops + 1}`;
   const { value: r1, nextState: s1 } = nextStreamFloat(state.rngState, `${key}:roll`);
   const { value: r2, nextState: s2 } = nextStreamFloat(s1, `${key}:mag`);
-  state.rngState = s2;
+  const { value: r3, nextState: s3 } = nextStreamFloat(s2, `${key}:aux`);
+  state.rngState = s3;
 
-  // P01 stochastic pit execution: ~0.8% severe wheel-gun issue (+8..13s), ~5.2% slow stop (+2..5.2s), else +/-220ms jitter
+  // P01 DHL-calibrated 2022-2024 execution distribution:
+  // - 89.2% nominal: clipped normal around baseServiceMs (sigma=220ms, +/-550ms)
+  // - 10.0% moderate slow stop: triangular 3.5s / 4.2s / 6.0s (+900 / +1600 / +3400ms on 2.6s ref)
+  // - 0.8% severe wheel-gun / release issue: 95% at 8-16s, 5% tail 16-55s
   if (r1 < 0.008) {
-    const extraMs = Math.round(8000 + r2 * 5000);
-    return { serviceMs: baseMs + extraMs, isSlowStop: true, issueType: 'wheel_gun' };
+    const severeTargetMs =
+      r3 < 0.95 ? 8000 + r2 * 8000 : 16000 + Math.pow(r2, 2) * 39000;
+    const baseOffset = Math.max(0, baseMs - 2600);
+    return {
+      serviceMs: Math.round(severeTargetMs + baseOffset),
+      isSlowStop: true,
+      issueType: 'wheel_gun',
+    };
   }
-  if (r1 < 0.06) {
-    const extraMs = Math.round(2000 + r2 * 3200);
-    return { serviceMs: baseMs + extraMs, isSlowStop: true, issueType: 'slow' };
+  if (r1 < 0.108) {
+    const deltaMs = sampleTriangular(r2, 900, 1600, 3400);
+    return {
+      serviceMs: Math.round(baseMs + deltaMs),
+      isSlowStop: true,
+      issueType: 'slow',
+    };
   }
-  const jitterMs = Math.round((r2 - 0.5) * 440);
+  const u1 = Math.max(1e-6, Math.min(1 - 1e-6, r2));
+  const u2 = Math.max(1e-6, Math.min(1 - 1e-6, r3));
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  const normalOffsetMs = Math.max(-550, Math.min(550, Math.round(z * 220)));
   return {
-    serviceMs: Math.max(1800, baseMs + jitterMs),
+    serviceMs: Math.max(1850, baseMs + normalOffsetMs),
     isSlowStop: false,
     issueType: 'normal',
   };
@@ -76,8 +101,9 @@ export function advanceCarInPit(
     if (car.pitProgressMs >= halfTransitMs) {
       const isNextInQueue =
         teamBox.queueDriverIds.length === 0 || teamBox.queueDriverIds[0] === car.driverId;
+      const boxReady = teamBox.boxReadyAtMs === undefined || nextTimeMs >= teamBox.boxReadyAtMs;
       if (
-        (teamBox.occupiedByDriverId === null && isNextInQueue) ||
+        (teamBox.occupiedByDriverId === null && isNextInQueue && boxReady) ||
         teamBox.occupiedByDriverId === car.driverId
       ) {
         teamBox.occupiedByDriverId = car.driverId;
@@ -202,6 +228,7 @@ export function advanceCarInPit(
 
       if (teamBox.occupiedByDriverId === car.driverId) {
         teamBox.occupiedByDriverId = null;
+        teamBox.boxReadyAtMs = nextTimeMs + 500;
       }
 
       emitEvent(state, events, {
@@ -310,6 +337,7 @@ export function advanceCarInPit(
         queueWaitMs,
         positionBefore: car.pitEntryPosition ?? posAfter,
         positionAfter: posAfter,
+        source: 'simulated',
       });
       car.pitEntryPosition = null;
       car.pitFromCompound = null;

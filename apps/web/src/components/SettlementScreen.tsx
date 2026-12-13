@@ -52,6 +52,7 @@ export function SettlementScreen({
     : '历史赛事参考原型结算（非官方遥测）';
 
   const lapHistory = summary?.lapHistory ?? [];
+  const takeoverLap = observation.liveTelemetry.takeoverLap;
   const totalCars = Math.max(2, observation.cars.length);
   const svgW = 540;
   const svgH = 148;
@@ -267,6 +268,28 @@ export function SettlementScreen({
                       </text>
                     </g>
                   ))}
+                  {takeoverLap > minLap && takeoverLap <= maxLap && (
+                    <g>
+                      <line
+                        x1={toX(takeoverLap)}
+                        y1={padT}
+                        x2={toX(takeoverLap)}
+                        y2={svgH - padB}
+                        stroke="#F5B942"
+                        strokeDasharray="3 2"
+                        strokeWidth="1.3"
+                        data-testid="settlement-takeover-line"
+                      />
+                      <text
+                        x={Math.min(svgW - padR - 42, toX(takeoverLap) + 3)}
+                        y={padT + 9}
+                        fill="#F5B942"
+                        fontSize="8.5"
+                      >
+                        L{takeoverLap} 接管
+                      </text>
+                    </g>
+                  )}
                   {seriesMeta.map((s) => {
                     const pts = lapHistory
                       .map((h) => {
@@ -369,7 +392,12 @@ export function SettlementScreen({
                       const toM = COMPOUND_META[stop.toCompound];
                       return (
                         <tr key={`${stop.driverId}-${idx}`}>
-                          <td>{stop.driverCode}</td>
+                          <td>
+                            {stop.driverCode}{' '}
+                            <span className="pill pill-muted">
+                              {stop.source === 'historical_pre_takeover' ? '历史' : '模拟'}
+                            </span>
+                          </td>
                           <td>L{stop.lap}</td>
                           <td>
                             {stop.fromCompound} → {stop.toCompound}

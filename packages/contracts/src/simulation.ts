@@ -128,6 +128,7 @@ export interface LapPositionSnapshot {
   lap: number;
   positions: Record<string, number>;
   compounds: Record<string, TyreCompound>;
+  source?: 'historical_pre_takeover' | 'simulated';
 }
 
 export interface PitStopRecord {
@@ -144,6 +145,7 @@ export interface PitStopRecord {
   positionBefore: number;
   positionAfter: number;
   wasRedFlagSwap?: boolean;
+  source?: 'historical_pre_takeover' | 'simulated';
 }
 
 export interface WeatherState {
@@ -162,6 +164,7 @@ export interface TrackState {
 export interface TeamPitBoxState {
   occupiedByDriverId: string | null;
   queueDriverIds: string[];
+  boxReadyAtMs?: number;
 }
 
 export interface PitResourceState {
@@ -288,7 +291,7 @@ export interface ObservedLapRecord {
   isOutLap: boolean;
   hadNeutralization: boolean;
   isValidCleanLap: boolean;
-  source: 'simulated' | 'takeover_snapshot';
+  source: 'historical_pre_takeover' | 'takeover_snapshot' | 'simulated';
 }
 
 export interface ObservedStintRecord {
@@ -302,6 +305,7 @@ export interface ObservedStintRecord {
   isActive: boolean;
   isRedFlagSwap: boolean;
   startedBeforeTakeover: boolean;
+  dataSource?: 'historical_pre_takeover' | 'simulated';
   cleanLapCount: number;
   avgCleanLapMs: number | null;
 }
@@ -311,9 +315,11 @@ export interface ObservedFlagSpan {
   startLap: number;
   endLap: number;
   isActive: boolean;
+  label?: string;
 }
 
 export interface LiveTelemetryHistory {
+  takeoverLap: number;
   observedUpToLap: number;
   referenceBaselineLapMs: number;
   completedLaps: ObservedLapRecord[];

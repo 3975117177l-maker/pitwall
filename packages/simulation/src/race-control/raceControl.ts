@@ -17,7 +17,7 @@ function snapshotLapStandings(
     positions[entry.car.driverId] = entry.position;
     compounds[entry.car.driverId] = entry.car.tyre.compound;
   }
-  const snap = { lap, positions, compounds };
+  const snap = { lap, positions, compounds, source: 'simulated' as const };
   if (existingIdx >= 0) {
     state.lapHistory[existingIdx] = snap;
   } else {

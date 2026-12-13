@@ -1288,6 +1288,16 @@ button:disabled {
   z-index: 3;
 }
 
+.stint-takeover-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: #f5b942;
+  opacity: 0.9;
+  z-index: 3;
+}
+
 .analytics-modal-backdrop {
   position: fixed;
   inset: 0;

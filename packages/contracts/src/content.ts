@@ -196,8 +196,60 @@ export interface InitialCarSpec {
     ageLaps: number;
     wear: number;
   };
+  usedDryCompounds?: TyreCompound[];
   tyreInventory: InitialTyreSetSpec[];
   pitStops: number;
+}
+
+export interface PreTakeoverStintRecord {
+  driverId: string;
+  stintIndex: number;
+  setId: string;
+  compound: TyreCompound;
+  startLap: number;
+  endLap: number;
+  isActiveAtTakeover?: boolean;
+}
+
+export interface PreTakeoverPitStopRecord {
+  driverId: string;
+  lap: number;
+  stopNumber: number;
+  fromCompound: TyreCompound;
+  toCompound: TyreCompound;
+  laneDurationMs: number | null;
+  timeOfDay?: string;
+}
+
+export interface PreTakeoverLapRecord {
+  lap: number;
+  driverId: string;
+  position: number;
+  lapTimeMs: number;
+  cumulativeTimeMs: number;
+  compound: TyreCompound;
+  setId: string;
+  tyreAgeLaps: number;
+  isPitLap?: boolean;
+  isOutLap?: boolean;
+  hadNeutralization?: boolean;
+}
+
+export interface PreTakeoverFlagSpan {
+  type: 'vsc' | 'sc' | 'red_flag';
+  startLap: number;
+  endLap: number;
+  label?: string;
+}
+
+export interface PreTakeoverHistorySchema {
+  provenance: DataProvenance;
+  sourceNote: string;
+  upToLap: number;
+  stints: PreTakeoverStintRecord[];
+  pitStops: PreTakeoverPitStopRecord[];
+  laps: PreTakeoverLapRecord[];
+  flagSpans: PreTakeoverFlagSpan[];
 }
 
 export interface WeatherSnapshotInput {
@@ -262,7 +314,9 @@ export interface ScenarioSchema {
     baseRatePerLap?: number;
     minLapBeforeSevere?: number;
     severeRedFlagProb?: number;
+    scProb?: number;
   };
+  preTakeoverHistory?: PreTakeoverHistorySchema;
   playerTeamId: string;
   playerDriverIds: [string, string];
   initialWeather: WeatherSnapshotInput;

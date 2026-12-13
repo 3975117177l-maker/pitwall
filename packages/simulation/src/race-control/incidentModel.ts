@@ -3,10 +3,21 @@ import { nextStreamFloat } from '../core/rng.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
 import { transitionRacePhase } from './raceControl.js';
 
+function sampleTriangularMs(u: number, minMs: number, modeMs: number, maxMs: number): number {
+  const c = (modeMs - minMs) / Math.max(1, maxMs - minMs);
+  if (u < c) {
+    return Math.round(minMs + Math.sqrt(u * (maxMs - minMs) * (modeMs - minMs)));
+  }
+  return Math.round(maxMs - Math.sqrt((1 - u) * (maxMs - minMs) * (maxMs - modeMs)));
+}
+
 /**
- * Endogenous dynamic incident & Race Control escalation model (GDD causality).
- * Driven solely by runtime conditions (stability, wetness, tyre wear, circuit risk)
- * rather than pre-scripted fixed-time red flags.
+ * Endogenous dynamic incident & Race Control escalation model (R03/R04, GDD causality).
+ * Calibrated from 2022-2024 FIA race-control timing logs:
+ * - Local yellow: 6 / 14 / 45s (self-clearing spins & sector debris)
+ * - Standalone VSC: 60 / 105 / 145s (~1-2 laps)
+ * - Standalone SC: 220 / 310 / 390s (~3-4.5 laps)
+ * - Red Flag escalation: VSC -> SC -> Red Flag suspension (45-65s gameplay-compressed, net clock paused) -> green restart
  */
 export function evaluateAndAdvanceIncidents(
   state: RaceState,
@@ -52,10 +63,24 @@ export function evaluateAndAdvanceIncidents(
       return;
     }
 
+    if (active.severity === 'sc') {
+      state.activeIncident = null;
+      transitionRacePhase(
+        state,
+        'running',
+        nextTimeMs,
+        '事故清理与车辆吊离完成，安全车撤离恢复竞争',
+        events,
+        diagnostics,
+        active.id,
+      );
+      return;
+    }
+
     if (active.severity === 'red_flag') {
       if (active.stage === 'vsc') {
         active.stage = 'sc';
-        active.nextTransitionAtMs = nextTimeMs + 30_000;
+        active.nextTransitionAtMs = nextTimeMs + 135_000;
         transitionRacePhase(
           state,
           'safety_car',
@@ -69,12 +94,12 @@ export function evaluateAndAdvanceIncidents(
       }
       if (active.stage === 'sc') {
         active.stage = 'red_flag';
-        active.nextTransitionAtMs = nextTimeMs + 25_000;
+        active.nextTransitionAtMs = nextTimeMs + 50_000;
         transitionRacePhase(
           state,
           'red_flag',
           nextTimeMs,
-          '护栏修复出示红旗停赛（净赛时暂停，允许安全换胎）',
+          '护栏修复出示红旗停赛（净赛时暂停，总窗口继续计时并允许安全换胎）',
           events,
           diagnostics,
           active.id,
@@ -115,8 +140,14 @@ export function evaluateAndAdvanceIncidents(
   const avgWetness =
     (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
   const riskFactor = state.circuit.incidentRiskFactor ?? 1.0;
-  const basePerLap = cfg.baseRatePerLap ?? 0.045;
-  const lapProb = Math.min(0.28, basePerLap * riskFactor * (1 + avgWetness * 0.9));
+
+  // Use explicit scenario override when supplied, else empirical F1 baseline (~0.018 local yellow + field DNF hazard)
+  const runningCount = state.cars.filter((c) => c.status === 'running').length;
+  const empiricalRate =
+    0.018 * riskFactor * (1 + avgWetness * 0.7) +
+    runningCount * (0.0007 + 0.0005 * riskFactor * (1 + avgWetness * 0.9));
+  const basePerLap = cfg.baseRatePerLap ?? empiricalRate;
+  const lapProb = Math.min(0.45, basePerLap * riskFactor * (1 + avgWetness * 0.75));
 
   const { value: triggerRoll, nextState: s1 } = nextStreamFloat(
     state.rngState,
@@ -150,7 +181,11 @@ export function evaluateAndAdvanceIncidents(
     state.rngState,
     `incident:L${currentLap}:sev`,
   );
-  state.rngState = s3;
+  const { value: durRoll, nextState: s4 } = nextStreamFloat(
+    s3,
+    `incident:L${currentLap}:dur`,
+  );
+  state.rngState = s4;
 
   let cursor = pickRoll * Math.max(1e-6, totalWeight);
   let victim = weighted[weighted.length - 1]!.car;
@@ -167,10 +202,12 @@ export function evaluateAndAdvanceIncidents(
   const canSevere =
     currentLap >= (cfg.minLapBeforeSevere ?? 18) &&
     state.ruleset.requiredCapabilities.includes('red_flag_restart');
-  const severeProb = canSevere ? (cfg.severeRedFlagProb ?? 0.35) * Math.min(1.4, riskFactor) : 0;
+  const severeProb = canSevere ? (cfg.severeRedFlagProb ?? 0.24) * Math.min(1.3, riskFactor) : 0;
+  const scEnabled = state.ruleset.requiredCapabilities.includes('safety_car');
+  const scShare = scEnabled ? (cfg.scProb ?? 0.28) : 0;
 
-  if (sevRoll < 0.48) {
-    // Minor spin / debris: brief local yellow, car stays running
+  if (sevRoll < 0.50) {
+    const yellowMs = sampleTriangularMs(durRoll, 6_000, 14_000, 45_000);
     const target = state.localFlags.find((f) => f.sectorIndex === sectorIdx);
     if (target) {
       target.flag = 'yellow';
@@ -184,7 +221,7 @@ export function evaluateAndAdvanceIncidents(
       severity: 'yellow',
       stage: 'yellow',
       startedAtMs: nextTimeMs,
-      nextTransitionAtMs: nextTimeMs + 22_000,
+      nextTransitionAtMs: nextTimeMs + yellowMs,
       reason: `${driverCode} 打滑引发 S${sectorIdx} 局部黄旗`,
     };
     emitEvent(state, events, {
@@ -192,19 +229,19 @@ export function evaluateAndAdvanceIncidents(
       priority: EVENT_PRIORITY.RACE_CONTROL,
       type: 'LOCAL_FLAG_CHANGED',
       message: `S${sectorIdx} 黄旗：${driverCode} 在弯角冲出缓冲区`,
-      payload: { sectorIndex: sectorIdx, flag: 'yellow', incidentId: incId },
+      payload: { sectorIndex: sectorIdx, flag: 'yellow', incidentId: incId, durationMs: yellowMs },
     });
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
       category: 'race_control',
       driverId: victim.driverId,
       reason: 'INCIDENT_LOCAL_YELLOW',
-      summary: `第 ${currentLap} 圈 S${sectorIdx} 动态黄旗 (${driverCode})`,
+      summary: `第 ${currentLap} 圈 S${sectorIdx} 动态黄旗 (${driverCode}, ${Math.round(yellowMs / 1000)}s)`,
     });
     return;
   }
 
-  // Mechanical retirement or crash -> car retires
+  // Mechanical retirement or crash -> car retires cleanly
   victim.status = 'retired';
   victim.trafficState = 'clean_air';
   victim.blockedByDriverId = null;
@@ -212,8 +249,13 @@ export function evaluateAndAdvanceIncidents(
   victim.pendingPitCompound = null;
   victim.pendingPitSetId = null;
 
-  const isHeavyBarrier = sevRoll >= 1 - severeProb;
-  victim.retirementReason = isHeavyBarrier ? '事故撞墙退赛' : '赛车故障路边停靠';
+  const isHeavyBarrier = sevRoll >= 1 - severeProb * 0.50;
+  const isStandaloneSc = !isHeavyBarrier && sevRoll >= 1 - severeProb * 0.50 - scShare * 0.50;
+  victim.retirementReason = isHeavyBarrier
+    ? '事故撞墙退赛'
+    : isStandaloneSc
+      ? '冲出护栏区退赛'
+      : '赛车故障路边停靠';
 
   emitEvent(state, events, {
     simulationTimeMs: nextTimeMs,
@@ -226,6 +268,7 @@ export function evaluateAndAdvanceIncidents(
 
   if (isHeavyBarrier) {
     const incId = `inc-red-L${currentLap}`;
+    const vscStageMs = sampleTriangularMs(durRoll, 55_000, 75_000, 95_000);
     state.activeIncident = {
       id: incId,
       driverId: victim.driverId,
@@ -233,7 +276,7 @@ export function evaluateAndAdvanceIncidents(
       severity: 'red_flag',
       stage: 'vsc',
       startedAtMs: nextTimeMs,
-      nextTransitionAtMs: nextTimeMs + 18_000,
+      nextTransitionAtMs: nextTimeMs + vscStageMs,
       reason: `${driverCode} 撞车损毁护栏`,
     };
     transitionRacePhase(
@@ -245,8 +288,31 @@ export function evaluateAndAdvanceIncidents(
       diagnostics,
       incId,
     );
+  } else if (isStandaloneSc) {
+    const incId = `inc-sc-L${currentLap}`;
+    const scMs = sampleTriangularMs(durRoll, 220_000, 310_000, 390_000);
+    state.activeIncident = {
+      id: incId,
+      driverId: victim.driverId,
+      sectorIndex: sectorIdx,
+      severity: 'sc',
+      stage: 'sc',
+      startedAtMs: nextTimeMs,
+      nextTransitionAtMs: nextTimeMs + scMs,
+      reason: `${driverCode} 停靠危险缓冲区出动安全车`,
+    };
+    transitionRacePhase(
+      state,
+      'safety_car',
+      nextTimeMs,
+      `${driverCode} 在 S${sectorIdx} 引发安全车 (SC) 出动清理`,
+      events,
+      diagnostics,
+      incId,
+    );
   } else {
     const incId = `inc-vsc-L${currentLap}`;
+    const vscMs = sampleTriangularMs(durRoll, 60_000, 105_000, 145_000);
     state.activeIncident = {
       id: incId,
       driverId: victim.driverId,
@@ -254,7 +320,7 @@ export function evaluateAndAdvanceIncidents(
       severity: 'vsc',
       stage: 'vsc',
       startedAtMs: nextTimeMs,
-      nextTransitionAtMs: nextTimeMs + 38_000,
+      nextTransitionAtMs: nextTimeMs + vscMs,
       reason: `${driverCode} 停车触发 VSC`,
     };
     transitionRacePhase(

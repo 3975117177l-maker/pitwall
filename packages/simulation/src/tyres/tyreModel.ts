@@ -81,9 +81,11 @@ export function advanceTyreState(args: {
     }
   }
 
+  const coldHardFactor = spec.code === 'H' ? clamp((27 - trackTempC) / 2, 0, 1) : 0;
   const coldHardSlowdown =
     spec.code === 'H' && trackTempC <= 27 ? 1 + (27 - Math.max(18, trackTempC)) * 0.08 : 1.0;
-  const tau = Math.max(0.18, spec.warmupLaps * 0.65 * coldHardSlowdown);
+  const effectiveWarmupLaps = spec.warmupLaps + 0.5 * coldHardFactor;
+  const tau = Math.max(0.18, effectiveWarmupLaps * 0.65 * coldHardSlowdown);
   const decay = Math.exp(-Math.max(0, lapFraction) / tau);
   const nextTemp = clamp(equilibriumTemp + (temperatureNorm - equilibriumTemp) * decay, 0.25, 1.35);
 
@@ -149,15 +151,18 @@ export function computeThermalPenaltyMs(
   spec: TyreCompoundSpec,
   trackTempC = 28,
 ): number {
+  const coldHardFactor = spec.code === 'H' ? clamp((27 - trackTempC) / 2, 0, 1) : 0;
   const coldTrackBoost =
     spec.code === 'H' && trackTempC <= 27 ? 1 + (27 - Math.max(18, trackTempC)) * 0.14 : 1.0;
+  const effectiveWarmupPenaltyMs = spec.warmupPenaltyMs + 1320 * coldHardFactor;
+  const coldSteadyOffsetMs = 120 * coldHardFactor;
   const coldPenalty =
     temperatureNorm < 0.95
-      ? spec.warmupPenaltyMs * coldTrackBoost * clamp((0.95 - temperatureNorm) / 0.65, 0, 1)
+      ? effectiveWarmupPenaltyMs * coldTrackBoost * clamp((0.95 - temperatureNorm) / 0.65, 0, 1)
       : 0;
   const overheatPenalty =
     temperatureNorm > 1.05 ? 320 * clamp((temperatureNorm - 1.05) / 0.25, 0, 1) : 0;
-  return coldPenalty + overheatPenalty;
+  return coldSteadyOffsetMs + coldPenalty + overheatPenalty;
 }
 
 export function computeWetnessMismatchMs(sectorWetness: number, spec: TyreCompoundSpec): number {
