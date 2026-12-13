@@ -1,2 +1,30 @@
-# pitwall
-Historical Motorsport Strategy Simulator
+# Pit Wall — 历史赛事策略挑战游戏
+
+项目研发交接包 v0.2 | 2026-12-13 | 产品设计草案，未实施、未校准、未授权
+
+Pit Wall 是暂用内部代号，不代表已完成商标检索或可对外使用。产品定位：玩家在历史比赛中途接管车队，以策略决策改变比赛结局。专业模拟内核、低门槛网页挑战、移动端优先。
+
+## 阅读顺序
+
+| 文档 | 权威范围 |
+|---|---|
+| `docs/PRD.md` | 产品范围、目标、用户流程、经营验证 |
+| `docs/GDD.md` | 玩法、22项变量、候选模型与规则 |
+| `docs/DATA_SPEC.md` | 数据来源、可信度、校准与授权 |
+| `docs/ARCHITECTURE.md` | 模块边界、状态、接口及候选技术栈 |
+| `docs/UI_SPEC.md` | 信息架构、视觉及交互验收 |
+| `docs/TEST_PLAN.md` | 测试、质量门与性能验证 |
+| `docs/ROADMAP.md` | Sprint 0 至上线的分阶段计划 |
+| `docs/OPC_SOP.md` | 岗位、交付流程、OKR/KPI 与关卡生产 |
+| `docs/adr/0001-core-decisions.md` | 已讨论的架构取舍及复审条件 |
+| `AGENTS.md` | AI 研发协作规范 |
+| `SPRINT_0.md` | 首轮工程启动任务 |
+| `PROJECT_STATUS.md` | 当前阶段、事实状态与下一步 |
+| `HANDOFF.md` | Codex / Antigravity 共用交接记录 |
+
+文档之间若存在冲突，先记录冲突及其影响，再修订对应权威文档；不要自行扩张产品范围。模型参数均须校准，示例并非历史事实。此前讨论的界面原型不是已完成的设计资产，第一版需重新完成真实参考研究和原型验证。
+
+首个历史关卡目标：2022 摩纳哥大奖赛，接管点暂定领跑者第16圈附近，精确时刻待数据核查。授权未确认前，公开发布与商业化均不得视为获批；使用独立合成数据建立可运行的内部技术切片。
+
+## 跨工具接力
+Codex 与 Antigravity 共用此仓库和 AGENTS.md，不依赖任何一方的聊天历史。首次接手先读 PROJECT_STATUS.md、HANDOFF.md、AGENTS.md，再核对 Git 分支、提交及工作区，按当前批准的 Sprint 工作。交接规则见 AGENTS.md。
