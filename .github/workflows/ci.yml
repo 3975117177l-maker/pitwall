@@ -1,0 +1,40 @@
+name: Pitwall CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Boundary & Isolation Check
+        run: npm run check:boundaries
+
+      - name: Run Core Unit & Invariant Tests
+        run: npm test
+
+      - name: Build Workspaces
+        run: npm run build
+
+      - name: Verify Isolated Python Pipeline Boundary
+        run: python3 -m unittest discover -s tools/data-pipeline/tests

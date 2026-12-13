@@ -1,0 +1,68 @@
+import type { CommandValidationResult, RaceCommand, RaceState } from '@pitwall/contracts';
+
+export function validateCommand(state: RaceState, command: RaceCommand): CommandValidationResult {
+  if (state.phase === 'finished') {
+    return { valid: false, reason: '比赛已结束，无法下达新指令' };
+  }
+
+  if (state.processedCommandIds.includes(command.id)) {
+    return { valid: false, reason: '重复指令 ID，已幂等忽略' };
+  }
+
+  const car = state.cars.find((c) => c.driverId === command.driverId);
+  if (!car) {
+    return { valid: false, reason: `未找到车手 ${command.driverId}` };
+  }
+  if (!car.isPlayer) {
+    return { valid: false, reason: `车手 ${command.driverId} 不在玩家控制范围内` };
+  }
+  if (car.status !== 'running') {
+    return { valid: false, reason: '赛车已完赛或退赛，无法执行指令' };
+  }
+
+  if (command.type === 'BOX') {
+    if (!state.ruleset.allowPitUnderFlags[state.globalFlag]) {
+      return { valid: false, reason: `当前旗帜状态 (${state.globalFlag}) 不允许进站` };
+    }
+    if (car.path !== 'track') {
+      return { valid: false, reason: '赛车已在维修区流程中，无法重复进站' };
+    }
+    if (car.activePitCommandId) {
+      const existing = state.commandRecords[car.activePitCommandId];
+      if (existing && (existing.status === 'accepted' || existing.status === 'committed')) {
+        return { valid: false, reason: '已有待执行进站指令，如需更改请先在承诺点前取消' };
+      }
+    }
+    const compoundSpec = state.season.compounds[command.compound];
+    if (!compoundSpec) {
+      return { valid: false, reason: `未知轮胎配方 ${command.compound}` };
+    }
+    const availableSet = car.tyreInventory.find(
+      (s) => s.compound === command.compound && s.available,
+    );
+    if (!availableSet) {
+      return { valid: false, reason: `没有可用的 ${compoundSpec.label} (${command.compound}) 轮胎库存` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
+  if (command.type === 'CANCEL_PIT') {
+    if (car.path !== 'track' || !car.activePitCommandId) {
+      return { valid: false, reason: '当前没有可取消的待执行进站指令' };
+    }
+    const record = state.commandRecords[car.activePitCommandId];
+    if (!record || record.status !== 'accepted') {
+      return { valid: false, reason: '赛车已越过维修区承诺点，无法取消进站' };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
+  if (command.type === 'SET_PACE') {
+    if (command.paceMode !== 'save' && command.paceMode !== 'normal' && command.paceMode !== 'push') {
+      return { valid: false, reason: `非法节奏模式 ${String(command.paceMode)}` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
+  return { valid: false, reason: '未知指令类型' };
+}

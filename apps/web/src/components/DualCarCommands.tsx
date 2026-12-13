@@ -1,0 +1,264 @@
+import type {
+  CarStandingView,
+  CommandRecord,
+  PaceMode,
+  PlayerObservation,
+  TyreCompound,
+} from '@pitwall/contracts';
+import { useState } from 'react';
+import { COMPOUND_META } from './format.js';
+
+interface DualCarCommandsProps {
+  observation: PlayerObservation;
+  selectedDriverId: string;
+  lastActionNotice: string | null;
+  onSelectDriver: (driverId: string) => void;
+  onBox: (driverId: string, compound: TyreCompound) => void;
+  onCancelPit: (driverId: string) => void;
+  onSetPace: (driverId: string, paceMode: PaceMode) => void;
+}
+
+const COMPOUNDS: TyreCompound[] = ['S', 'M', 'H', 'I', 'W'];
+const PACE_OPTIONS: Array<{ mode: PaceMode; label: string }> = [
+  { mode: 'save', label: '省胎' },
+  { mode: 'normal', label: '标准' },
+  { mode: 'push', label: '推进' },
+];
+
+function getLatestCarCommand(
+  car: CarStandingView,
+  commands: CommandRecord[],
+): CommandRecord | undefined {
+  if (car.activePitCommandId) {
+    return commands.find((c) => c.commandId === car.activePitCommandId);
+  }
+  return commands.find((c) => c.driverId === car.driverId && c.type === 'BOX');
+}
+
+function CarCommandCard({
+  car,
+  observation,
+  selectedCompound,
+  onSelectCompound,
+  onBox,
+  onCancelPit,
+  onSetPace,
+  compact,
+}: {
+  car: CarStandingView;
+  observation: PlayerObservation;
+  selectedCompound: TyreCompound;
+  onSelectCompound: (compound: TyreCompound) => void;
+  onBox: (driverId: string, compound: TyreCompound) => void;
+  onCancelPit: (driverId: string) => void;
+  onSetPace: (driverId: string, paceMode: PaceMode) => void;
+  compact?: boolean;
+}) {
+  const currentTyre = COMPOUND_META[car.tyreCompound];
+  const latestPitCmd = getLatestCarCommand(car, observation.playerCommands);
+  const availableCount = (comp: TyreCompound) =>
+    car.tyreInventory.filter((s) => s.compound === comp && s.available).length;
+  const selectedAvailable = availableCount(selectedCompound) > 0;
+  const canIssueBox =
+    car.status === 'running' &&
+    car.path === 'track' &&
+    !car.activePitCommandId &&
+    selectedAvailable &&
+    observation.phase !== 'finished';
+
+  let pitStatusLabel = '未计划进站';
+  if (car.path !== 'track') {
+    pitStatusLabel = '正在维修区换胎流程中';
+  } else if (latestPitCmd && car.activePitCommandId) {
+    if (latestPitCmd.status === 'accepted') {
+      pitStatusLabel = `已排定进站换 ${car.pendingPitCompound}（可取消）`;
+    } else if (latestPitCmd.status === 'committed') {
+      pitStatusLabel = `已过承诺点，锁定本圈换 ${car.pendingPitCompound}`;
+    } else {
+      pitStatusLabel = `${latestPitCmd.status} (${car.pendingPitCompound ?? ''})`;
+    }
+  } else if (latestPitCmd?.status === 'cancelled') {
+    pitStatusLabel = '上次进站已取消';
+  } else if (latestPitCmd?.status === 'completed') {
+    pitStatusLabel = `已完成进站 (${car.pitStops} 停)`;
+  }
+
+  return (
+    <div
+      className={`car-cmd-card ${compact ? 'is-compact' : ''}`}
+      data-testid={`car-card-${car.driverId}`}
+    >
+      <div className="car-cmd-head">
+        <div className="car-cmd-identity">
+          <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
+          <strong>
+            P{car.position} {car.driverCode}
+          </strong>
+          <span
+            className="tyre-badge-sm"
+            style={{ backgroundColor: currentTyre.color, color: currentTyre.textColor }}
+          >
+            {car.tyreCompound}
+          </span>
+          <span className="mono muted-sm">{car.tyreWearPct}% 磨损</span>
+        </div>
+        <span className="cmd-status-pill" data-testid={`pit-status-${car.driverId}`}>
+          {pitStatusLabel}
+        </span>
+      </div>
+
+      <div className="car-cmd-controls">
+        <div className="tyre-selector" role="group" aria-label={`${car.driverCode} 选择进站轮胎`}>
+          {COMPOUNDS.map((comp) => {
+            const count = availableCount(comp);
+            const meta = COMPOUND_META[comp];
+            const isSelected = selectedCompound === comp;
+            return (
+              <button
+                key={comp}
+                type="button"
+                disabled={count === 0}
+                data-testid={`tyre-${car.driverId}-${comp}`}
+                className={`tyre-pick-btn ${isSelected ? 'active' : ''}`}
+                onClick={() => onSelectCompound(comp)}
+                title={count === 0 ? `${meta.shortLabel} 库存已耗尽` : `${meta.shortLabel} 可用 ${count} 套`}
+              >
+                <span
+                  className="tyre-dot"
+                  style={{ backgroundColor: meta.color, color: meta.textColor }}
+                >
+                  {comp}
+                </span>
+                <span className="tyre-btn-text">{meta.shortLabel.slice(2)}</span>
+                <span className="mono tyre-count">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="action-btn-row">
+          <button
+            type="button"
+            className="btn-box"
+            disabled={!canIssueBox}
+            data-testid={`box-btn-${car.driverId}`}
+            onClick={() => onBox(car.driverId, selectedCompound)}
+          >
+            进站 BOX ({selectedCompound})
+          </button>
+          <button
+            type="button"
+            className="btn-cancel-pit"
+            disabled={!car.canCancelPit}
+            data-testid={`cancel-btn-${car.driverId}`}
+            onClick={() => onCancelPit(car.driverId)}
+          >
+            取消进站
+          </button>
+          <div className="pace-group" role="group" aria-label={`${car.driverCode} 节奏模式`}>
+            {PACE_OPTIONS.map((opt) => (
+              <button
+                key={opt.mode}
+                type="button"
+                disabled={car.status !== 'running'}
+                data-testid={`pace-${car.driverId}-${opt.mode}`}
+                className={`btn-pace ${car.paceMode === opt.mode ? 'active' : ''}`}
+                onClick={() => onSetPace(car.driverId, opt.mode)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DualCarCommands({
+  observation,
+  selectedDriverId,
+  lastActionNotice,
+  onSelectDriver,
+  onBox,
+  onCancelPit,
+  onSetPace,
+}: DualCarCommandsProps) {
+  const playerCars = observation.cars.filter((c) => c.isPlayer);
+  const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>({
+    [playerCars[0]?.driverId ?? 'drv-van']: 'I',
+    [playerCars[1]?.driverId ?? 'drv-sat']: 'I',
+  });
+
+  const activeMobileCar =
+    playerCars.find((c) => c.driverId === selectedDriverId) ?? playerCars[0];
+
+  return (
+    <footer className="command-dock" aria-label="双车策略指令台">
+      {lastActionNotice && (
+        <div className="action-feedback" data-testid="action-feedback">
+          指令反馈：{lastActionNotice}
+        </div>
+      )}
+
+      {/* Desktop: side-by-side dual-car cards */}
+      <div className="desktop-dual-commands">
+        {playerCars.map((car) => (
+          <CarCommandCard
+            key={car.driverId}
+            car={car}
+            observation={observation}
+            selectedCompound={selectedCompounds[car.driverId] ?? 'I'}
+            onSelectCompound={(comp) =>
+              setSelectedCompounds((prev) => ({ ...prev, [car.driverId]: comp }))
+            }
+            onBox={onBox}
+            onCancelPit={onCancelPit}
+            onSetPace={onSetPace}
+          />
+        ))}
+      </div>
+
+      {/* Mobile: switcher tabs showing both cars + single thumb-reachable active card */}
+      <div className="mobile-commands">
+        <div className="mobile-car-switcher" role="tablist" aria-label="切换控制车手">
+          {playerCars.map((car) => {
+            const isSelected = car.driverId === activeMobileCar?.driverId;
+            return (
+              <button
+                key={car.driverId}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                data-testid={`mobile-car-tab-${car.driverId}`}
+                className={`mobile-car-tab ${isSelected ? 'active' : ''}`}
+                onClick={() => onSelectDriver(car.driverId)}
+              >
+                <span>
+                  P{car.position} {car.driverCode} ({car.tyreCompound})
+                </span>
+                {car.pendingPitCompound && (
+                  <span className="pit-pending-tag">待进站→{car.pendingPitCompound}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {activeMobileCar && (
+          <CarCommandCard
+            car={activeMobileCar}
+            observation={observation}
+            selectedCompound={selectedCompounds[activeMobileCar.driverId] ?? 'I'}
+            onSelectCompound={(comp) =>
+              setSelectedCompounds((prev) => ({ ...prev, [activeMobileCar.driverId]: comp }))
+            }
+            onBox={onBox}
+            onCancelPit={onCancelPit}
+            onSetPace={onSetPace}
+            compact
+          />
+        )}
+      </div>
+    </footer>
+  );
+}

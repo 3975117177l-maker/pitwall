@@ -1,0 +1,140 @@
+import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
+import { COMPOUND_META } from './format.js';
+
+interface BriefingScreenProps {
+  bundle: ScenarioBundle;
+  difficulty: GameDifficulty;
+  onSelectDifficulty: (mode: GameDifficulty) => void;
+  onStartRace: () => void;
+}
+
+export function BriefingScreen({
+  bundle,
+  difficulty,
+  onSelectDifficulty,
+  onStartRace,
+}: BriefingScreenProps) {
+  const { scenario, circuit, drivers } = bundle;
+  const driverMap = new Map(drivers.drivers.map((d) => [d.id, d]));
+  const playerCars = scenario.initialCars.filter((c) =>
+    scenario.playerDriverIds.includes(c.driverId),
+  );
+  const avgWetness = Math.round(
+    ((scenario.initialWeather.sectorWetness[0] +
+      scenario.initialWeather.sectorWetness[1] +
+      scenario.initialWeather.sectorWetness[2]) /
+      3) *
+      100,
+  );
+
+  return (
+    <main className="briefing-shell">
+      <section className="briefing-card">
+        <div className="badge-row">
+          <span className="pill pill-synthetic" data-testid="synthetic-badge">
+            合成验证场景 · SYNTHETIC（非真实历史数据）
+          </span>
+          <span className="pill pill-info">{scenario.difficultyLabel}</span>
+          <span className="pill pill-muted">引擎版本 v{scenario.version}</span>
+        </div>
+
+        <h1 className="briefing-title">{scenario.title}</h1>
+        <p className="briefing-subtitle">
+          {circuit.name} · 全长 {(circuit.lengthM / 1000).toFixed(2)} km · 共 {scenario.scheduledLaps} 圈
+        </p>
+
+        <p className="briefing-copy">{scenario.briefing}</p>
+
+        <div className="briefing-grid">
+          <div className="briefing-panel">
+            <h2>接管时初始局势</h2>
+            <ul className="kv-list">
+              <li>
+                <span>当前赛道状态</span>
+                <strong className="mono">平均积水 {avgWetness}% · 气温 {scenario.initialWeather.airTempC}°C</strong>
+              </li>
+              <li>
+                <span>接管时间点</span>
+                <strong className="mono">第 2 圈中段（剩余约 4.5 圈）</strong>
+              </li>
+              <li>
+                <span>维修区预计损失</span>
+                <strong className="mono">~{((circuit.pitLane.baseTransitMs + circuit.pitLane.baseServiceMs) / 1000).toFixed(1)}s 通道+换胎</strong>
+              </li>
+            </ul>
+          </div>
+
+          <div className="briefing-panel">
+            <h2>我方双车状态</h2>
+            <div className="player-briefing-cars">
+              {playerCars.map((car) => {
+                const profile = driverMap.get(car.driverId);
+                const tyreMeta = COMPOUND_META[car.currentTyre.compound];
+                return (
+                  <div key={car.driverId} className="briefing-car-row">
+                    <div>
+                      <strong>
+                        #{profile?.number} {profile?.name} ({profile?.code})
+                      </strong>
+                      <div className="muted-sm">
+                        已完成 {car.completedLaps} 圈 · 磨损 {Math.round(car.currentTyre.wear * 100)}%
+                      </div>
+                    </div>
+                    <span
+                      className="tyre-chip"
+                      style={{ backgroundColor: tyreMeta.color, color: tyreMeta.textColor }}
+                    >
+                      {tyreMeta.shortLabel}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="briefing-panel">
+          <h2>挑战目标与模式</h2>
+          <div className="objectives-row">
+            {scenario.objectives.map((obj) => (
+              <div key={obj.id} className="objective-chip">
+                <strong>{obj.label}</strong>
+                <span>{obj.description}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mode-selector" role="radiogroup" aria-label="辅助模式选择">
+            <button
+              type="button"
+              className={`mode-btn ${difficulty === 'casual' ? 'active' : ''}`}
+              onClick={() => onSelectDifficulty('casual')}
+            >
+              <strong>休闲模式（推荐首次体验）</strong>
+              <span>保留战略状态提示与进站建议说明，同一模拟物理内核</span>
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${difficulty === 'pro' ? 'active' : ''}`}
+              onClick={() => onSelectDifficulty('pro')}
+            >
+              <strong>专业模式</strong>
+              <span>减少辅助提示，纯粹依据计时与赛道湿度自定策略</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="briefing-actions">
+          <button
+            type="button"
+            className="btn-primary btn-lg"
+            data-testid="start-race-btn"
+            onClick={onStartRace}
+          >
+            开始接管比赛
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}

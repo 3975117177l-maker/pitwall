@@ -1,0 +1,1 @@
+{"root":["./src/app/gamecontroller.ts","./src/components/format.ts","./src/app.tsx","./src/main.tsx","./src/components/briefingscreen.tsx","./src/components/dualcarcommands.tsx","./src/components/settlementscreen.tsx","./src/components/timingtower.tsx","./src/components/topcontrolbar.tsx","./src/components/trackmap.tsx","./src/components/weatherandradio.tsx"],"version":"5.9.3"}

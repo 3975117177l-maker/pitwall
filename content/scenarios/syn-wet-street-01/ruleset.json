@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-modern-ruleset",
+  "version": "1.0.0",
+  "year": 2026,
+  "requiredCapabilities": [
+    "pit_stop_basic",
+    "tyre_compounds",
+    "flag_states_basic",
+    "race_clock"
+  ],
+  "maxRaceTimeMs": 7200000,
+  "mandatoryDryCompounds": 0,
+  "pitSpeedLimitKph": 60,
+  "pointsTable": [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
+  "allowPitUnderFlags": {
+    "green": true,
+    "yellow": true,
+    "sc": true,
+    "vsc": true,
+    "red": false,
+    "checkered": false
+  }
+}

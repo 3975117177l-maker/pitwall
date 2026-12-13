@@ -1,0 +1,235 @@
+export type DataProvenance = 'synthetic' | 'observed' | 'estimated' | 'simulated' | 'forecast';
+
+export type TyreCompound = 'S' | 'M' | 'H' | 'I' | 'W';
+export type TyreCategory = 'dry' | 'wet';
+
+export type GlobalFlag = 'green' | 'yellow' | 'sc' | 'vsc' | 'red' | 'checkered';
+export type RacePhase = 'running' | 'safety_car' | 'vsc' | 'red_flag' | 'finished';
+
+export type RuleCapability =
+  | 'pit_stop_basic'
+  | 'tyre_compounds'
+  | 'flag_states_basic'
+  | 'race_clock'
+  | 'local_yellow_flags'
+  | 'safety_car'
+  | 'virtual_safety_car'
+  | 'red_flag_restart'
+  | 'overtaking_traffic'
+  | 'blue_flag_lapping';
+
+export interface EntityRef {
+  id: string;
+  version: string;
+}
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface SectorDef {
+  index: 1 | 2 | 3;
+  startM: number;
+  endM: number;
+}
+
+export interface PitLaneDef {
+  entryM: number;
+  exitM: number;
+  commitPointM: number;
+  laneLengthM: number;
+  baseTransitMs: number;
+  baseServiceMs: number;
+}
+
+export interface OvertakingZoneDef {
+  id: string;
+  startM: number;
+  endM: number;
+  /** 0 (impossible) to 1 (very easy) */
+  difficulty: number;
+}
+
+export interface CircuitSchema {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  layoutVersion: string;
+  name: string;
+  provenance: DataProvenance;
+  lengthM: number;
+  baseLapTimeMs: number;
+  sectors: SectorDef[];
+  pitLane: PitLaneDef;
+  overtakingZones: OvertakingZoneDef[];
+  drainageRatePerMin: number;
+  baseGrip: number;
+  trackPoints: Point2D[];
+  pitPoints: Point2D[];
+}
+
+export interface TeamDef {
+  id: string;
+  name: string;
+  shortName: string;
+  color: string;
+  carPaceDeltaMs: number;
+}
+
+export interface TyreCompoundSpec {
+  code: TyreCompound;
+  label: string;
+  category: TyreCategory;
+  baseLapDeltaMs: number;
+  degPerLapMs: number;
+  cliffWearThreshold: number;
+  cliffPenaltyMs: number;
+  warmupLaps: number;
+  warmupPenaltyMs: number;
+  optimalWetnessMin: number;
+  optimalWetnessMax: number;
+  mismatchPenaltyMs: number;
+}
+
+export interface SeasonSchema {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  year: number;
+  provenance: DataProvenance;
+  teams: TeamDef[];
+  compounds: Record<TyreCompound, TyreCompoundSpec>;
+}
+
+export interface DriverProfile {
+  id: string;
+  code: string;
+  name: string;
+  number: number;
+  teamId: string;
+  provenance: DataProvenance;
+  basePaceDeltaMs: number;
+  tyreManagement: number;
+  wetSkill: number;
+  overtakeSkill: number;
+  defenseSkill: number;
+  consistency: number;
+}
+
+export interface DriverCatalogSchema {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  seasonId: string;
+  drivers: DriverProfile[];
+}
+
+export interface RulesetSchema {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  year: number;
+  requiredCapabilities: RuleCapability[];
+  maxRaceTimeMs: number;
+  mandatoryDryCompounds: number;
+  pitSpeedLimitKph: number;
+  pointsTable: number[];
+  allowPitUnderFlags: Record<GlobalFlag, boolean>;
+}
+
+export interface InitialTyreSetSpec {
+  setId: string;
+  compound: TyreCompound;
+  usedLaps: number;
+  wear: number;
+  available: boolean;
+}
+
+export interface InitialCarSpec {
+  driverId: string;
+  completedLaps: number;
+  lapDistanceM: number;
+  currentLapTimeMs: number;
+  lastLapMs: number | null;
+  sectorTimesMs: [number | null, number | null, number | null];
+  currentTyre: {
+    setId: string;
+    compound: TyreCompound;
+    ageLaps: number;
+    wear: number;
+  };
+  tyreInventory: InitialTyreSetSpec[];
+  pitStops: number;
+}
+
+export interface WeatherSnapshotInput {
+  rainIntensity: number; // 0..1
+  airTempC: number;
+  trackTempC: number;
+  sectorWetness: [number, number, number]; // 0..1
+}
+
+export interface WeatherScheduleEvent {
+  atMs: number;
+  rainIntensity: number;
+  airTempC: number;
+  trackTempC: number;
+  summary: string;
+}
+
+export interface ScenarioObjective {
+  id: string;
+  label: string;
+  targetPosition: number;
+  description: string;
+}
+
+export interface ScenarioSchema {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  synthetic: boolean;
+  title: string;
+  subtitle: string;
+  briefing: string;
+  tags: string[];
+  difficultyLabel: string;
+  refs: {
+    circuit: EntityRef;
+    season: EntityRef;
+    drivers: EntityRef;
+    ruleset: EntityRef;
+  };
+  scheduledLaps: number;
+  takeoverTimeMs: number;
+  playerTeamId: string;
+  playerDriverIds: [string, string];
+  initialWeather: WeatherSnapshotInput;
+  /** Future external weather timeline; strictly hidden from player observation until simulationTimeMs >= atMs */
+  weatherSchedule: WeatherScheduleEvent[];
+  initialCars: InitialCarSpec[];
+  objectives: ScenarioObjective[];
+  provenance: {
+    dataClass: DataProvenance;
+    sourceNote: string;
+    licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
+  };
+  calibration: {
+    version: string;
+    note: string;
+  };
+  /** Historical reference for post-race comparison only; strictly excluded from runtime observation */
+  historicalReference?: {
+    note: string;
+    winnerDriverId?: string;
+  };
+}
+
+export interface ScenarioBundle {
+  circuit: CircuitSchema;
+  season: SeasonSchema;
+  drivers: DriverCatalogSchema;
+  ruleset: RulesetSchema;
+  scenario: ScenarioSchema;
+}

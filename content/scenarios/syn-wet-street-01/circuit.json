@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-wet-street-circuit",
+  "version": "1.0.0",
+  "layoutVersion": "v1",
+  "name": "港湾合成街道赛（虚构湿地验证赛道）",
+  "provenance": "synthetic",
+  "lengthM": 3320,
+  "baseLapTimeMs": 76000,
+  "sectors": [
+    { "index": 1, "startM": 0, "endM": 1100 },
+    { "index": 2, "startM": 1100, "endM": 2240 },
+    { "index": 3, "startM": 2240, "endM": 3320 }
+  ],
+  "pitLane": {
+    "entryM": 3060,
+    "exitM": 250,
+    "commitPointM": 2900,
+    "laneLengthM": 420,
+    "baseTransitMs": 18500,
+    "baseServiceMs": 2600
+  },
+  "overtakingZones": [
+    { "id": "oz-harbor-straight", "startM": 120, "endM": 580, "difficulty": 0.78 },
+    { "id": "oz-quay-chicane", "startM": 1850, "endM": 2180, "difficulty": 0.85 }
+  ],
+  "drainageRatePerMin": 0.095,
+  "baseGrip": 0.88,
+  "trackPoints": [
+    { "x": 180, "y": 285 },
+    { "x": 380, "y": 285 },
+    { "x": 495, "y": 265 },
+    { "x": 540, "y": 205 },
+    { "x": 505, "y": 140 },
+    { "x": 435, "y": 120 },
+    { "x": 395, "y": 72 },
+    { "x": 310, "y": 55 },
+    { "x": 225, "y": 80 },
+    { "x": 185, "y": 135 },
+    { "x": 115, "y": 125 },
+    { "x": 70, "y": 175 },
+    { "x": 85, "y": 248 },
+    { "x": 135, "y": 282 }
+  ],
+  "pitPoints": [
+    { "x": 145, "y": 262 },
+    { "x": 210, "y": 255 },
+    { "x": 325, "y": 255 },
+    { "x": 395, "y": 266 }
+  ]
+}

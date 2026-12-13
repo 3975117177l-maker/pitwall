@@ -1,0 +1,19 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
+      '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
+      '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
+    },
+  },
+  test: {
+    include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
+    environment: 'node',
+  },
+});

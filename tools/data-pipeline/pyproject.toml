@@ -1,0 +1,12 @@
+[project]
+name = "pitwall-data-pipeline"
+version = "0.1.0"
+description = "Isolated offline Python data probe, cleaning, and calibration workspace for Pitwall V0.4"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+fastf1 = ["fastf1>=3.10.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

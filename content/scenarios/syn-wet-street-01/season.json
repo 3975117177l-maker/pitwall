@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-202x-season",
+  "version": "1.0.0",
+  "year": 2026,
+  "provenance": "synthetic",
+  "teams": [
+    {
+      "id": "team-apx",
+      "name": "Apex Racing（玩家车队）",
+      "shortName": "APX",
+      "color": "#E53935",
+      "carPaceDeltaMs": -180
+    },
+    {
+      "id": "team-vol",
+      "name": "Volt Motorsport",
+      "shortName": "VOL",
+      "color": "#4E92DF",
+      "carPaceDeltaMs": -220
+    },
+    {
+      "id": "team-nva",
+      "name": "Nova Grand Prix",
+      "shortName": "NVA",
+      "color": "#3DBB78",
+      "carPaceDeltaMs": 120
+    },
+    {
+      "id": "team-krn",
+      "name": "Kronos Racing",
+      "shortName": "KRN",
+      "color": "#E8BC42",
+      "carPaceDeltaMs": 360
+    }
+  ],
+  "compounds": {
+    "S": {
+      "code": "S",
+      "label": "软胎",
+      "category": "dry",
+      "baseLapDeltaMs": -900,
+      "degPerLapMs": 290,
+      "cliffWearThreshold": 0.72,
+      "cliffPenaltyMs": 2200,
+      "warmupLaps": 0.35,
+      "warmupPenaltyMs": 450,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.16,
+      "mismatchPenaltyMs": 7200
+    },
+    "M": {
+      "code": "M",
+      "label": "中性胎",
+      "category": "dry",
+      "baseLapDeltaMs": -350,
+      "degPerLapMs": 180,
+      "cliffWearThreshold": 0.78,
+      "cliffPenaltyMs": 1600,
+      "warmupLaps": 0.5,
+      "warmupPenaltyMs": 550,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 6800
+    },
+    "H": {
+      "code": "H",
+      "label": "硬胎",
+      "category": "dry",
+      "baseLapDeltaMs": 250,
+      "degPerLapMs": 110,
+      "cliffWearThreshold": 0.85,
+      "cliffPenaltyMs": 1200,
+      "warmupLaps": 0.75,
+      "warmupPenaltyMs": 700,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 6800
+    },
+    "I": {
+      "code": "I",
+      "label": "半雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 1400,
+      "degPerLapMs": 220,
+      "cliffWearThreshold": 0.76,
+      "cliffPenaltyMs": 1900,
+      "warmupLaps": 0.3,
+      "warmupPenaltyMs": 350,
+      "optimalWetnessMin": 0.14,
+      "optimalWetnessMax": 0.56,
+      "mismatchPenaltyMs": 3800
+    },
+    "W": {
+      "code": "W",
+      "label": "全雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 3100,
+      "degPerLapMs": 170,
+      "cliffWearThreshold": 0.80,
+      "cliffPenaltyMs": 1600,
+      "warmupLaps": 0.25,
+      "warmupPenaltyMs": 250,
+      "optimalWetnessMin": 0.48,
+      "optimalWetnessMax": 1.0,
+      "mismatchPenaltyMs": 4200
+    }
+  }
+}
