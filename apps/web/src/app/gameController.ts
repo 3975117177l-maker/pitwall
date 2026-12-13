@@ -177,6 +177,11 @@ export class GameController {
           evt.type === 'WEATHER_CHANGED' ||
           evt.type === 'LOCAL_FLAG_CHANGED' ||
           evt.type === 'GLOBAL_PHASE_CHANGED' ||
+          evt.type === 'SC_RESTART' ||
+          evt.type === 'BLUE_FLAG_YIELD' ||
+          (evt.type === 'OVERTAKE_COMPLETED' &&
+            evt.driverId &&
+            this.state.playerDriverIds.includes(evt.driverId)) ||
           evt.type === 'CHECKERED_FLAG' ||
           evt.type === 'PIT_QUEUED' ||
           evt.type === 'COMMAND_REJECTED'

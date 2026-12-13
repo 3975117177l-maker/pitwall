@@ -11,7 +11,9 @@
     "local_yellow_flags",
     "virtual_safety_car",
     "safety_car",
-    "red_flag_restart"
+    "red_flag_restart",
+    "overtaking_traffic",
+    "blue_flag_lapping"
   ],
   "maxRaceTimeMs": 7200000,
   "mandatoryDryCompounds": 2,

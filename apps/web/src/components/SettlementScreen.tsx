@@ -47,7 +47,11 @@ export function SettlementScreen({
                         P{res.position} · {res.driverName} ({res.driverCode})
                       </strong>
                       <div className="muted-sm mono">
-                        停站 {res.pitStops} 次 · 进站总损失 {(res.totalPitLossMs / 1000).toFixed(1)}s
+                        停站 {res.pitStops} 次 · 进站损失 {(res.totalPitLossMs / 1000).toFixed(1)}s · 超车{' '}
+                        {res.overtakesCompleted} 次 · 交通损失{' '}
+                        {(res.trafficTimeLostMs / 1000).toFixed(1)}s
+                        {observation.mandatoryDryCompounds > 0 &&
+                          ` · 干胎规则 ${res.dryCompoundRuleMet ? '✓' : '✗'}`}
                       </div>
                     </div>
                     <strong className="mono">+{res.points} pts</strong>

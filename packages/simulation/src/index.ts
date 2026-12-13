@@ -10,3 +10,10 @@ export {
   isMandatoryDryRuleSatisfied,
   isOvertakingAllowed,
 } from './race-control/rulesEngine.js';
+export {
+  BLUE_FLAG_RANGE_M,
+  BLOCK_GAP_M,
+  computeOvertakeProbability,
+  DIRTY_AIR_RANGE_M,
+  SC_PACK_GAP_M,
+} from './traffic/trafficModel.js';

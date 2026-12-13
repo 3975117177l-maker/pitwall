@@ -79,8 +79,8 @@
     {
       "driverId": "drv-van",
       "completedLaps": 1,
-      "lapDistanceM": 3180,
-      "currentLapTimeMs": 48100,
+      "lapDistanceM": 3295,
+      "currentLapTimeMs": 47600,
       "lastLapMs": 81100,
       "sectorTimesMs": [26500, 27700, 26900],
       "currentTyre": { "setId": "van-s1", "compound": "S", "ageLaps": 1.6, "wear": 0.44 },
@@ -111,8 +111,8 @@
     {
       "driverId": "drv-sat",
       "completedLaps": 1,
-      "lapDistanceM": 2740,
-      "currentLapTimeMs": 49900,
+      "lapDistanceM": 2845,
+      "currentLapTimeMs": 49500,
       "lastLapMs": 82000,
       "sectorTimesMs": [26900, 28000, 27100],
       "currentTyre": { "setId": "sat-m1", "compound": "M", "ageLaps": 1.5, "wear": 0.35 },

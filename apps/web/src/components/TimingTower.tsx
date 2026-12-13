@@ -49,6 +49,15 @@ export function TimingTower({ cars, selectedDriverId, onSelectDriver }: TimingTo
                       <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
                     )}
                     {inPit && <span className="in-pit-tag">PIT</span>}
+                    {!inPit && car.blueFlagActive && (
+                      <span className="blue-flag-tag" title="蓝旗让车">蓝旗</span>
+                    )}
+                    {!inPit && !car.blueFlagActive && car.trafficState === 'blocked' && (
+                      <span className="traffic-blocked-tag" title="被前车阻挡">受阻</span>
+                    )}
+                    {!inPit && !car.blueFlagActive && car.trafficState === 'dirty_air' && (
+                      <span className="traffic-dirty-tag" title="处于尾流脏空气">脏流</span>
+                    )}
                   </td>
                   <td>
                     <span

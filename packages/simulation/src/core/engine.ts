@@ -17,6 +17,7 @@ import { computeWearIncrement } from '../tyres/tyreModel.js';
 import { advanceCarInPit } from '../pit/pitModel.js';
 import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
 import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
+import { resolveTrackTrafficAndMovement, type TrackCarProposal } from '../traffic/trafficModel.js';
 
 export const FIXED_STEP_MS = 250;
 
@@ -94,6 +95,11 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       activePitCommandId: null,
       pendingPitCompound: null,
       pendingPitSetId: null,
+      trafficState: 'clean_air',
+      blockedByDriverId: null,
+      trafficTimeLostMs: 0,
+      overtakesCompleted: 0,
+      blueFlagActive: false,
     };
   });
 
@@ -151,6 +157,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     rngState: createRngState(seed),
     checkeredTriggered: false,
     leaderCompletedLaps: maxCompleted,
+    evaluatedOvertakeIds: [],
+    evaluatedBlueFlagIds: [],
     provenance: scenario.provenance.dataClass,
   };
 }
@@ -410,10 +418,16 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
     const avgWetness =
       (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
 
+    // Phase 3a: advance pit cars & build free-air speed proposals for on-track cars
+    const trackProposals: TrackCarProposal[] = [];
+
     for (const car of state.cars) {
       if (car.status !== 'running') continue;
 
       if (car.path !== 'track') {
+        car.trafficState = 'clean_air';
+        car.blockedByDriverId = null;
+        car.blueFlagActive = false;
         advanceCarInPit(state, car, dtMs, nextTimeMs, events, diagnostics);
         continue;
       }
@@ -435,11 +449,37 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
       state.rngState = nextRngState;
 
       const ruleMultiplier = getEffectiveSpeedMultiplier(state, car);
-      const speedMps = freeSpeedMps * ruleMultiplier;
-      car.lastSpeedMps = speedMps;
+      const ruleAdjustedSpeedMps = freeSpeedMps * ruleMultiplier;
+      const proposedDeltaDistM = ruleAdjustedSpeedMps * (dtMs / 1000);
+
+      trackProposals.push({
+        car,
+        freeSpeedMps,
+        ruleAdjustedSpeedMps,
+        proposedDeltaDistM,
+        sectorWetness,
+      });
+    }
+
+    // Phase 3b: resolve dirty air, blocking, logistic overtaking, blue-flag lapping & SC compression
+    const resolvedDeltas = resolveTrackTrafficAndMovement(
+      state,
+      trackProposals,
+      dtMs,
+      nextTimeMs,
+      events,
+      diagnostics,
+    );
+
+    // Phase 3c: commit resolved distances, tyre wear, pit entries, sector & lap crossings
+    for (const proposal of trackProposals) {
+      const { car } = proposal;
+      const driver = state.drivers[car.driverId]!;
+      const deltaDist = resolvedDeltas.get(car.driverId) ?? proposal.proposedDeltaDistM;
+      const effectiveSpeedMps = deltaDist / (dtMs / 1000);
+      car.lastSpeedMps = effectiveSpeedMps;
 
       const prevDist = car.lapDistanceM;
-      const deltaDist = speedMps * (dtMs / 1000);
       const lapFraction = deltaDist / state.circuit.lengthM;
 
       car.tyre.ageLaps += lapFraction;
@@ -471,7 +511,7 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
 
         if (cmdRecord?.status === 'committed' && prevDist < entryM && rawNextDist >= entryM) {
           const entryOvershootM = rawNextDist - entryM;
-          const entryOvershootMs = Math.round((entryOvershootM / Math.max(1, speedMps)) * 1000);
+          const entryOvershootMs = Math.round((entryOvershootM / Math.max(1, effectiveSpeedMps)) * 1000);
           car.lapDistanceM = entryM;
           car.totalDistanceM += entryM - prevDist;
           car.path = 'pit_entry';
@@ -504,7 +544,7 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
 
       if (rawNextDist >= state.circuit.lengthM) {
         const overflowM = rawNextDist - state.circuit.lengthM;
-        const overflowMs = Math.round((overflowM / Math.max(1, speedMps)) * 1000);
+        const overflowMs = Math.round((overflowM / Math.max(1, effectiveSpeedMps)) * 1000);
         const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
         const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
 
@@ -547,7 +587,7 @@ export function step(rawState: RaceState, input: StepInput = {}): StepResult {
           const finishedIdx = car.sectorIndex - 1;
           const sectorBoundaryM = state.circuit.sectors[finishedIdx]!.endM;
           const overshootM = rawNextDist - sectorBoundaryM;
-          const overshootMs = Math.round((overshootM / Math.max(1, speedMps)) * 1000);
+          const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
           const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
 
           const nextSectorTimes = [...car.sectorTimesMs] as [

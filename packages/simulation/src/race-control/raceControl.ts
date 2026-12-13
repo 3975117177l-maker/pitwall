@@ -41,6 +41,7 @@ export function applyScheduledRaceControl(
       continue;
     }
 
+    const prevPhase = state.phase;
     if (rcEvt.kind === 'GLOBAL_VSC_ON') {
       state.phase = 'vsc';
       state.globalFlag = 'vsc';
@@ -53,6 +54,22 @@ export function applyScheduledRaceControl(
     } else if (rcEvt.kind === 'GLOBAL_GREEN_RESUME') {
       state.phase = 'running';
       state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
+      if (prevPhase === 'safety_car' || prevPhase === 'red_flag') {
+        state.evaluatedOvertakeIds = [];
+        emitEvent(state, events, {
+          simulationTimeMs: nextTimeMs,
+          priority: EVENT_PRIORITY.RACE_CONTROL,
+          type: 'SC_RESTART',
+          message: `比赛重启恢复绿旗，允许正常超车竞争`,
+          payload: { previousPhase: prevPhase, scheduleId: rcEvt.id },
+        });
+        emitDiagnostic(state, diagnostics, {
+          simulationTimeMs: nextTimeMs,
+          category: 'race_control',
+          reason: 'RESTART_GREEN',
+          summary: `由 ${prevPhase} 重启恢复绿旗`,
+        });
+      }
     }
 
     emitEvent(state, events, {

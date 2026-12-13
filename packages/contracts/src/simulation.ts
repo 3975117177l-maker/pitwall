@@ -17,6 +17,7 @@ export type CarPath = 'track' | 'pit_entry' | 'pit_lane' | 'pit_box' | 'pit_exit
 export type PaceMode = 'save' | 'normal' | 'push';
 export type CarStatus = 'running' | 'finished' | 'retired';
 export type GameDifficulty = 'casual' | 'pro';
+export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yielding';
 
 export type CommandStatus =
   | 'accepted'
@@ -72,6 +73,11 @@ export interface CarState {
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   pendingPitSetId: string | null;
+  trafficState: TrafficState;
+  blockedByDriverId: string | null;
+  trafficTimeLostMs: number;
+  overtakesCompleted: number;
+  blueFlagActive: boolean;
 }
 
 export interface LocalFlagState {
@@ -163,6 +169,9 @@ export type RaceEventType =
   | 'LOCAL_FLAG_CHANGED'
   | 'GLOBAL_PHASE_CHANGED'
   | 'RULE_WARNING'
+  | 'OVERTAKE_COMPLETED'
+  | 'BLUE_FLAG_YIELD'
+  | 'SC_RESTART'
   | 'CHECKERED_FLAG'
   | 'CAR_FINISHED'
   | 'RACE_FINISHED';
@@ -184,7 +193,7 @@ export interface DiagnosticLogEntry {
   id: string;
   simulationTimeMs: number;
   revision: number;
-  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing' | 'rules';
+  category: 'command' | 'pit' | 'race_control' | 'weather' | 'timing' | 'rules' | 'traffic';
   commandId?: string;
   driverId?: string;
   reason: string;
@@ -231,6 +240,8 @@ export interface RaceState {
   rngState: RandomStreamState;
   checkeredTriggered: boolean;
   leaderCompletedLaps: number;
+  evaluatedOvertakeIds: string[];
+  evaluatedBlueFlagIds: string[];
   provenance: DataProvenance;
 }
 
@@ -270,6 +281,10 @@ export interface CarStandingView {
   tyreInventory: TyreSetState[];
   mapPosition: Point2D;
   lapProgressNorm: number;
+  trafficState: TrafficState;
+  blueFlagActive: boolean;
+  overtakesCompleted: number;
+  trafficTimeLostMs: number;
 }
 
 export interface RaceSummaryView {
@@ -286,6 +301,8 @@ export interface RaceSummaryView {
     totalPitLossMs: number;
     finishTimeMs: number | null;
     dryCompoundRuleMet: boolean;
+    overtakesCompleted: number;
+    trafficTimeLostMs: number;
   }>;
   objectivesMet: Array<{
     id: string;

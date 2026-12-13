@@ -99,6 +99,8 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
         totalPitLossMs: item.car.totalPitLossMs,
         finishTimeMs: item.car.finishTimeMs,
         dryCompoundRuleMet,
+        overtakesCompleted: item.car.overtakesCompleted,
+        trafficTimeLostMs: item.car.trafficTimeLostMs,
       };
     });
 
@@ -184,6 +186,10 @@ export function buildPlayerObservation(
       tyreInventory: car.isPlayer ? car.tyreInventory.map((s) => ({ ...s })) : [],
       mapPosition: projectCarToMap(state, car),
       lapProgressNorm: car.lapDistanceM / state.circuit.lengthM,
+      trafficState: car.trafficState,
+      blueFlagActive: car.blueFlagActive,
+      overtakesCompleted: car.overtakesCompleted,
+      trafficTimeLostMs: car.trafficTimeLostMs,
     };
   });
 

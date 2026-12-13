@@ -9,7 +9,9 @@
     "flag_states_basic",
     "race_clock",
     "local_yellow_flags",
-    "virtual_safety_car"
+    "virtual_safety_car",
+    "overtaking_traffic",
+    "blue_flag_lapping"
   ],
   "maxRaceTimeMs": 7200000,
   "mandatoryDryCompounds": 0,
