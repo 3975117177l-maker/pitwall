@@ -1,0 +1,28 @@
+# Local credentials / environment
+.env
+.env.*
+!.env.example
+# JavaScript / TypeScript
+node_modules/
+dist/
+coverage/
+.vite/
+playwright-report/
+test-results/
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# Restricted/raw offline data and local outputs
+tools/data-pipeline/raw/
+tools/data-pipeline/cache/
+tools/data-pipeline/output/
+tools/data-pipeline/tmp/
+tools/data-pipeline/.cache/
+.fastf1-cache/
+# OS
+.DS_Store
