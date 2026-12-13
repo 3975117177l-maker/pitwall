@@ -115,6 +115,7 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
         driverId: item.car.driverId,
         driverCode: profile?.code ?? item.car.driverId,
         driverName: profile?.name ?? item.car.driverId,
+        startPosition: item.car.startPosition,
         position: item.position,
         points: pts,
         pitStops: item.car.pitStops,
@@ -143,12 +144,26 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
     };
   });
 
+  const maxDoneLap = Math.max(...state.cars.map((c) => c.completedLaps), state.leaderCompletedLaps);
+
   return {
     playerPoints,
     winnerDriverId: winnerStanding?.car.driverId ?? '',
     winnerName: winnerProfile?.name ?? winnerStanding?.car.driverId ?? '',
+    finishReason: state.finishReason ?? 'scheduled_laps',
+    completedLeaderLaps: maxDoneLap,
+    scheduledLaps: state.scheduledLaps,
     playerResults,
     objectivesMet,
+    lapHistory: state.lapHistory.map((h) => ({
+      lap: h.lap,
+      positions: { ...h.positions },
+      compounds: { ...h.compounds },
+    })),
+    pitStopRecords: state.pitStopRecords.map((r) => ({ ...r })),
+    referenceComparison: state.postRaceReference
+      ? structuredClone(state.postRaceReference)
+      : undefined,
   };
 }
 
@@ -257,6 +272,7 @@ export function buildPlayerObservation(
     leaderLap: Math.min(state.scheduledLaps, state.leaderCompletedLaps + 1),
     scheduledLaps: state.scheduledLaps,
     mandatoryDryCompounds: state.ruleset.mandatoryDryCompounds,
+    allowFreeTyreChangeUnderRedFlag: Boolean(state.ruleset.allowFreeTyreChangeUnderRedFlag),
     weather: {
       rainIntensity: Math.round(state.weather.rainIntensity * 100) / 100,
       airTempC: state.weather.airTempC,
@@ -310,6 +326,7 @@ export function buildRivalObservation(state: RaceState, driverId: string): Rival
     leaderLap: Math.min(state.scheduledLaps, state.leaderCompletedLaps + 1),
     scheduledLaps: state.scheduledLaps,
     mandatoryDryCompounds: state.ruleset.mandatoryDryCompounds,
+    allowFreeTyreChangeUnderRedFlag: Boolean(state.ruleset.allowFreeTyreChangeUnderRedFlag),
     weather: {
       rainIntensity: Math.round(state.weather.rainIntensity * 100) / 100,
       trackTempC: state.weather.trackTempC,

@@ -12,6 +12,7 @@ import type {
 } from '@pitwall/contracts';
 import { MINI_SECTOR_COUNT } from '@pitwall/contracts';
 import { createRngState } from './rng.js';
+import { computeStandings } from './ranking.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
 import { computeFreeSpeedMps } from '../pace/paceModel.js';
@@ -147,6 +148,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       activePitCommandId: null,
       pendingPitCompound: null,
       pendingPitSetId: null,
+      pitFromCompound: null,
+      lapTimingInvalidated: false,
       trafficState: 'clean_air',
       blockedByDriverId: null,
       trafficTimeLostMs: 0,
@@ -158,6 +161,16 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
   });
 
   const maxCompleted = Math.max(...cars.map((c) => c.completedLaps));
+  const initialTotalElapsedMs = scenario.initialTotalElapsedMs ?? scenario.takeoverTimeMs;
+  const maxTotalElapsedMs = ruleset.maxTotalElapsedMs ?? null;
+
+  const initialStandings = [...cars].sort((a, b) => b.totalDistanceM - a.totalDistanceM);
+  const initialPositions: Record<string, number> = {};
+  const initialCompounds: Record<string, CarState['tyre']['compound']> = {};
+  initialStandings.forEach((c, idx) => {
+    initialPositions[c.driverId] = idx + 1;
+    initialCompounds[c.driverId] = c.tyre.compound;
+  });
 
   return {
     schemaVersion: scenario.schemaVersion,
@@ -178,6 +191,10 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       elapsedMs: scenario.takeoverTimeMs,
       maxRaceTimeMs: ruleset.maxRaceTimeMs,
       remainingMs: Math.max(0, ruleset.maxRaceTimeMs - scenario.takeoverTimeMs),
+      totalElapsedMs: initialTotalElapsedMs,
+      maxTotalElapsedMs,
+      totalRemainingMs:
+        maxTotalElapsedMs !== null ? Math.max(0, maxTotalElapsedMs - initialTotalElapsedMs) : null,
     },
     redFlagPausedClockMs: 0,
     localFlags: [
@@ -212,12 +229,24 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     logSeq: 0,
     rngState: createRngState(seed),
     checkeredTriggered: false,
+    finishReason: null,
     leaderCompletedLaps: maxCompleted,
     evaluatedOvertakeIds: [],
     evaluatedBlueFlagIds: [],
     sessionBestSectorMs: [null, null, null],
     sessionBestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
     sessionBestLapMs: null,
+    lapHistory: [
+      {
+        lap: maxCompleted,
+        positions: initialPositions,
+        compounds: initialCompounds,
+      },
+    ],
+    pitStopRecords: [],
+    postRaceReference: scenario.historicalReference
+      ? structuredClone(scenario.historicalReference)
+      : undefined,
     provenance: scenario.provenance.dataClass,
   };
 }
@@ -276,6 +305,86 @@ function applyCommand(
 
   if (command.type === 'BOX') {
     const set = car.tyreInventory.find((s) => s.compound === command.compound && s.available)!;
+
+    // Red flag free tyre swap executes immediately in place with 0 pit loss (R03)
+    if (state.phase === 'red_flag' && state.ruleset.allowFreeTyreChangeUnderRedFlag) {
+      const fromCompound = car.tyre.compound;
+      set.available = false;
+      car.tyre = {
+        setId: set.setId,
+        compound: set.compound,
+        ageLaps: set.usedLaps,
+        wear: set.wear,
+        temperatureNorm: 0.55,
+      };
+      car.cliffWarnedThisStint = false;
+      const compSpec = state.season.compounds[set.compound];
+      if (compSpec.category === 'dry' && !car.usedDryCompounds.includes(set.compound)) {
+        car.usedDryCompounds.push(set.compound);
+      }
+      if (car.activePitCommandId && state.commandRecords[car.activePitCommandId]) {
+        const superseded = state.commandRecords[car.activePitCommandId]!;
+        if (superseded.status === 'accepted' || superseded.status === 'committed') {
+          superseded.status = 'cancelled';
+          superseded.updatedAtMs = nextTimeMs;
+          superseded.reason = '红旗免费换胎已覆盖原进站指令';
+        }
+      }
+      car.pitStops += 1;
+      car.activePitCommandId = null;
+      car.pendingPitCompound = null;
+      car.pendingPitSetId = null;
+
+      const curStandings = computeStandings(state);
+      const curPos = curStandings.find((s) => s.car.driverId === car.driverId)?.position ?? 1;
+      const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+      state.pitStopRecords.push({
+        driverId: car.driverId,
+        driverCode,
+        lap: state.leaderCompletedLaps + 1,
+        simulationTimeMs: nextTimeMs,
+        fromCompound,
+        toCompound: set.compound,
+        pitLossMs: 0,
+        queueWaitMs: 0,
+        positionBefore: curPos,
+        positionAfter: curPos,
+        wasRedFlagSwap: true,
+      });
+
+      state.commandRecords[command.id] = {
+        commandId: command.id,
+        driverId: command.driverId,
+        type: 'BOX',
+        status: 'completed',
+        issuedAtMs: command.issuedAtMs,
+        updatedAtMs: nextTimeMs,
+        compound: command.compound,
+        reason: `红旗停赛期免费换上 ${command.compound} 胎`,
+      };
+
+      if (!isInternalRival) {
+        emitEvent(state, events, {
+          simulationTimeMs: nextTimeMs,
+          priority: EVENT_PRIORITY.COMMAND,
+          type: 'PIT_EXIT',
+          driverId: car.driverId,
+          commandId: command.id,
+          message: `${driverCode} 红旗期间完成免费换胎（换上 ${command.compound} 胎）`,
+          payload: { compound: command.compound, pitLossMs: 0, wasRedFlagSwap: true },
+        });
+      }
+      emitDiagnostic(state, diagnostics, {
+        simulationTimeMs: nextTimeMs,
+        category: isInternalRival ? 'rival' : 'pit',
+        commandId: command.id,
+        driverId: car.driverId,
+        reason: 'RED_FLAG_TYRE_SWAP',
+        summary: `${driverCode} 红旗换上 ${command.compound}（零通道损失）`,
+      });
+      return;
+    }
+
     car.activePitCommandId = command.id;
     car.pendingPitCompound = command.compound;
     car.pendingPitSetId = set.setId;
@@ -464,6 +573,11 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
   updateEnvironment(state, dtMs, nextTimeMs, events, diagnostics);
 
   const isClockPaused = state.phase === 'red_flag' && state.ruleset.pauseRaceClockUnderRedFlag;
+  state.raceClock.totalElapsedMs += dtMs;
+  state.raceClock.totalRemainingMs =
+    state.raceClock.maxTotalElapsedMs !== null
+      ? Math.max(0, state.raceClock.maxTotalElapsedMs - state.raceClock.totalElapsedMs)
+      : null;
   if (isClockPaused) {
     state.redFlagPausedClockMs += dtMs;
   } else {
@@ -609,10 +723,14 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         if (cmdRecord?.status === 'committed' && prevDist < entryM && rawNextDist >= entryM) {
           const entryOvershootM = rawNextDist - entryM;
           const entryOvershootMs = Math.round((entryOvershootM / Math.max(1, effectiveSpeedMps)) * 1000);
+          const preEntryStandings = computeStandings(state);
+          car.pitEntryPosition =
+            preEntryStandings.find((s) => s.car.driverId === car.driverId)?.position ?? 1;
+          car.pitWaitStartedMs = null;
           car.lapDistanceM = entryM;
           car.totalDistanceM += entryM - prevDist;
           car.path = 'pit_entry';
-          car.pitEntrySimTimeMs = nextTimeMs - entryOvershootMs;
+          car.pitEntrySimTimeMs = state.raceClock.elapsedMs - entryOvershootMs;
           car.pitProgressMs = entryOvershootMs;
           car.pitTargetMs = Math.round(state.circuit.pitLane.baseTransitMs / 2);
           car.pitProgressNorm = Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
@@ -655,14 +773,18 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
         const miniMs = Math.max(250, car.currentMiniSectorElapsedMs - overshootMs);
 
-        const evalMini = evaluateSegmentStatus(
-          miniMs,
-          car.bestMiniSectorMs[mIdx] ?? null,
-          state.sessionBestMiniSectorMs[mIdx] ?? null,
-        );
-        car.bestMiniSectorMs[mIdx] = evalMini.nextPersonal;
-        state.sessionBestMiniSectorMs[mIdx] = evalMini.nextSession;
-        car.miniSectorStatuses[mIdx] = evalMini.status;
+        if (!car.lapTimingInvalidated) {
+          const evalMini = evaluateSegmentStatus(
+            miniMs,
+            car.bestMiniSectorMs[mIdx] ?? null,
+            state.sessionBestMiniSectorMs[mIdx] ?? null,
+          );
+          car.bestMiniSectorMs[mIdx] = evalMini.nextPersonal;
+          state.sessionBestMiniSectorMs[mIdx] = evalMini.nextSession;
+          car.miniSectorStatuses[mIdx] = evalMini.status;
+        } else {
+          car.miniSectorStatuses[mIdx] = 'none';
+        }
         car.currentMiniSectorIndex = nextMini % MINI_SECTOR_COUNT;
         car.currentMiniSectorElapsedMs = overshootMs;
       }
@@ -673,23 +795,32 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
         const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
 
-        const evalS3 = evaluateSegmentStatus(
-          s3Time,
-          car.bestSectorTimesMs[2],
-          state.sessionBestSectorMs[2],
-        );
+        const evalS3 = car.lapTimingInvalidated
+          ? {
+              nextPersonal: car.bestSectorTimesMs[2],
+              nextSession: state.sessionBestSectorMs[2],
+              status: 'none' as SegmentPerfStatus,
+            }
+          : evaluateSegmentStatus(
+              s3Time,
+              car.bestSectorTimesMs[2],
+              state.sessionBestSectorMs[2],
+            );
         car.bestSectorTimesMs[2] = evalS3.nextPersonal;
         state.sessionBestSectorMs[2] = evalS3.nextSession;
         car.sectorStatuses = [car.sectorStatuses[0], car.sectorStatuses[1], evalS3.status];
 
         car.sectorTimesMs = [car.sectorTimesMs[0], car.sectorTimesMs[1], s3Time];
         car.lastLapMs = completedLapTimeMs;
-        if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
-          car.bestLapMs = completedLapTimeMs;
+        if (!car.lapTimingInvalidated) {
+          if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
+            car.bestLapMs = completedLapTimeMs;
+          }
+          if (state.sessionBestLapMs === null || completedLapTimeMs < state.sessionBestLapMs) {
+            state.sessionBestLapMs = completedLapTimeMs;
+          }
         }
-        if (state.sessionBestLapMs === null || completedLapTimeMs < state.sessionBestLapMs) {
-          state.sessionBestLapMs = completedLapTimeMs;
-        }
+        car.lapTimingInvalidated = false;
         car.completedLaps += 1;
         car.isOutLap = false;
         car.lapDistanceM = overflowM;
@@ -732,11 +863,17 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
           const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
           const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
 
-          const evalSec = evaluateSegmentStatus(
-            sectorMs,
-            car.bestSectorTimesMs[finishedIdx] ?? null,
-            state.sessionBestSectorMs[finishedIdx] ?? null,
-          );
+          const evalSec = car.lapTimingInvalidated
+            ? {
+                nextPersonal: car.bestSectorTimesMs[finishedIdx] ?? null,
+                nextSession: state.sessionBestSectorMs[finishedIdx] ?? null,
+                status: 'none' as SegmentPerfStatus,
+              }
+            : evaluateSegmentStatus(
+                sectorMs,
+                car.bestSectorTimesMs[finishedIdx] ?? null,
+                state.sessionBestSectorMs[finishedIdx] ?? null,
+              );
           car.bestSectorTimesMs[finishedIdx] = evalSec.nextPersonal;
           state.sessionBestSectorMs[finishedIdx] = evalSec.nextSession;
           const nextStatuses = [...car.sectorStatuses] as [

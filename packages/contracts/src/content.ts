@@ -142,10 +142,12 @@ export interface RulesetSchema {
   year: number;
   requiredCapabilities: RuleCapability[];
   maxRaceTimeMs: number;
+  maxTotalElapsedMs?: number;
   mandatoryDryCompounds: number;
   pitSpeedLimitKph: number;
   pointsTable: number[];
   allowPitUnderFlags: Record<GlobalFlag, boolean>;
+  allowFreeTyreChangeUnderRedFlag?: boolean;
   speedLimitFactorByPhase: Record<RacePhase, number>;
   localYellowSpeedFactor: number;
   allowOvertakeByPhase: Record<RacePhase, boolean>;
@@ -233,6 +235,7 @@ export interface ScenarioSchema {
   scheduledLaps: number;
   takeoverLap?: number;
   takeoverTimeMs: number;
+  initialTotalElapsedMs?: number;
   playerTeamId: string;
   playerDriverIds: [string, string];
   initialWeather: WeatherSnapshotInput;
@@ -251,10 +254,15 @@ export interface ScenarioSchema {
     version: string;
     note: string;
   };
-  /** Historical reference for post-race comparison only; strictly excluded from runtime observation */
+  /** Historical or benchmark reference for post-race comparison only; strictly excluded from runtime observation */
   historicalReference?: {
+    kind?: 'historical_result' | 'benchmark_strategy';
     note: string;
     winnerDriverId?: string;
+    winnerLabel?: string;
+    playerTeamPoints?: number;
+    driverFinishPositions?: Record<string, number>;
+    keyMoments?: string[];
   };
 }
 

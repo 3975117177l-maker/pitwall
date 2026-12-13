@@ -202,7 +202,7 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(cross.wetToInterThresholdPct).toBe(68);
     expect(cross.interToDryThresholdPct).toBe(24);
 
-    // Remaining laps in Monaco: 22 - 15 = 7 (< 8 default)
+    // Monaco has 63 remaining laps (78-15), so requested 8 laps stays 8; dry sprint has 5 remaining -> clamped to 5
     const analysis = computeTyreStrategyAnalysis(
       obs0,
       monacoBundle.circuit,
@@ -212,12 +212,24 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
       'I',
       8,
     );
-    expect(analysis.horizonLaps).toBe(7);
-    expect(analysis.currentCurve).toHaveLength(8);
-    expect(analysis.candidateCurve).toHaveLength(8);
+    expect(analysis.horizonLaps).toBe(8);
+    expect(analysis.currentCurve).toHaveLength(9);
+    expect(analysis.candidateCurve).toHaveLength(9);
     // Switching from W -> I in 50% wetness: after warmup, candidate becomes faster than starting W (negative deltaVsStartMs!)
     expect(analysis.candidateCurve[2]!.deltaVsStartMs).toBeLessThan(0);
     expect(analysis.compoundTable).toHaveLength(5);
     expect(analysis.compoundTable.some((r) => r.compound === 'I' && r.isOptimalNow)).toBe(true);
+
+    const dryObs = buildPlayerObservation(initialize(dryBundle, 202205), []);
+    const clampedDry = computeTyreStrategyAnalysis(
+      dryObs,
+      dryBundle.circuit,
+      dryBundle.season,
+      dryBundle.drivers,
+      'drv-van',
+      'H',
+      8,
+    );
+    expect(clampedDry.horizonLaps).toBe(5);
   });
 });

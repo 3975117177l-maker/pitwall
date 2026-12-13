@@ -52,7 +52,7 @@ const forbiddenSimPatterns = [
     msg: 'simulation must not contain hardcoded real event or driver names',
   },
   {
-    re: /syn-wet-street-01|syn-dry-highspeed-01|hist-2022-monaco-01/,
+    re: /syn-wet-street-01|syn-dry-highspeed-01|syn-riviera-gp-01|hist-2022-monaco-01/,
     msg: 'simulation must not hardcode scenario IDs',
   },
 ];

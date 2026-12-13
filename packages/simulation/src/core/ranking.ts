@@ -10,20 +10,24 @@ export interface RankedCar {
 
 export function computeStandings(state: RaceState): RankedCar[] {
   const sorted = [...state.cars].sort((a, b) => {
-    if (a.status === 'finished' && b.status === 'finished') {
-      const timeDiff = (a.finishTimeMs ?? Number.MAX_SAFE_INTEGER) - (b.finishTimeMs ?? Number.MAX_SAFE_INTEGER);
-      if (timeDiff !== 0) return timeDiff;
-    } else if (a.status === 'finished') {
-      return -1;
-    } else if (b.status === 'finished') {
-      return 1;
-    }
-
     if (a.status === 'retired' && b.status !== 'retired') return 1;
     if (b.status === 'retired' && a.status !== 'retired') return -1;
 
+    if (a.status === 'finished' && b.status === 'finished') {
+      const lapDiff = b.completedLaps - a.completedLaps;
+      if (lapDiff !== 0) return lapDiff;
+      const timeDiff = (a.finishTimeMs ?? Number.MAX_SAFE_INTEGER) - (b.finishTimeMs ?? Number.MAX_SAFE_INTEGER);
+      if (timeDiff !== 0) return timeDiff;
+    } else if (a.status === 'finished' || b.status === 'finished') {
+      const lapDiff = b.completedLaps - a.completedLaps;
+      if (lapDiff !== 0) return lapDiff;
+    }
+
     const distDiff = b.totalDistanceM - a.totalDistanceM;
     if (Math.abs(distDiff) > 1e-6) return distDiff;
+
+    if (a.status === 'finished' && b.status !== 'finished') return -1;
+    if (b.status === 'finished' && a.status !== 'finished') return 1;
 
     return a.driverId.localeCompare(b.driverId);
   });

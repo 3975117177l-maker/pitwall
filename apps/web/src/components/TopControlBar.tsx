@@ -58,9 +58,18 @@ export function TopControlBar({
             </strong>
           </div>
           <div className="metric-box">
-            <span className="metric-label">赛时</span>
-            <strong className="mono">{formatRaceClock(observation.simulationTimeMs)}</strong>
+            <span className="metric-label">净赛时</span>
+            <strong className="mono">{formatRaceClock(observation.raceClock.elapsedMs)}</strong>
           </div>
+          {observation.raceClock.totalRemainingMs !== null &&
+            observation.raceClock.totalRemainingMs < 1_800_000 && (
+              <div className="metric-box" data-testid="total-clock-countdown">
+                <span className="metric-label">总窗口</span>
+                <strong className="mono text-warn">
+                  {formatRaceClock(observation.raceClock.totalRemainingMs)}
+                </strong>
+              </div>
+            )}
           <div className={`flag-pill flag-${flagInfo.tone}`} data-testid="flag-badge">
             {flagInfo.label}
           </div>

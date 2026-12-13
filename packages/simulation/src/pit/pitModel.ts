@@ -4,6 +4,7 @@ import type {
   RaceEvent,
   RaceState,
 } from '@pitwall/contracts';
+import { computeStandings } from '../core/ranking.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
 
 export function getPitBypassSpanM(state: RaceState): number {
@@ -62,6 +63,9 @@ export function advanceCarInPit(
           payload: { teamId: car.teamId, compound: car.pendingPitCompound },
         });
       } else {
+        if (car.pitWaitStartedMs === null) {
+          car.pitWaitStartedMs = state.raceClock.elapsedMs;
+        }
         if (!teamBox.queueDriverIds.includes(car.driverId)) {
           teamBox.queueDriverIds.push(car.driverId);
           emitEvent(state, events, {
@@ -98,6 +102,7 @@ export function advanceCarInPit(
 
       if (targetSet) {
         targetSet.available = false;
+        const fromCompound = car.tyre.compound;
         car.tyre = {
           setId: targetSet.setId,
           compound: targetSet.compound,
@@ -110,7 +115,14 @@ export function advanceCarInPit(
         if (spec.category === 'dry' && !car.usedDryCompounds.includes(targetSet.compound)) {
           car.usedDryCompounds.push(targetSet.compound);
         }
+        car.pitFromCompound = fromCompound;
       }
+
+      const queueWaitMs =
+        car.pitWaitStartedMs !== null
+          ? Math.max(0, state.raceClock.elapsedMs - serviceMs - car.pitWaitStartedMs)
+          : 0;
+      car.pitWaitStartedMs = queueWaitMs > 0 ? queueWaitMs : null;
 
       car.pitStops += 1;
       if (car.activePitCommandId && state.commandRecords[car.activePitCommandId]) {
@@ -153,8 +165,8 @@ export function advanceCarInPit(
     car.pitProgressMs += dtMs;
     car.pitProgressNorm = 0.55 + Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
     if (car.pitProgressMs >= car.pitTargetMs) {
-      const entryTime = car.pitEntrySimTimeMs ?? nextTimeMs - totalEstimatedPitMs;
-      const actualPitDurationMs = Math.max(0, nextTimeMs - entryTime);
+      const entryTime = car.pitEntrySimTimeMs ?? state.raceClock.elapsedMs - totalEstimatedPitMs;
+      const actualPitDurationMs = Math.max(0, state.raceClock.elapsedMs - entryTime);
       const equivalentTrackSpeed = lengthM / (state.circuit.baseLapTimeMs / 1000);
       const equivalentTrackMs = (bypassSpanM / equivalentTrackSpeed) * 1000;
       const pitLossMs = Math.max(0, Math.round(actualPitDurationMs - equivalentTrackMs));
@@ -171,12 +183,15 @@ export function advanceCarInPit(
       car.lapDistanceM = pitLane.exitM;
       car.totalDistanceM = car.completedLaps * lengthM + pitLane.exitM;
       car.lastLapMs = car.currentLapTimeMs;
-      if (car.bestLapMs === null || car.currentLapTimeMs < car.bestLapMs) {
-        car.bestLapMs = car.currentLapTimeMs;
+      if (!car.lapTimingInvalidated) {
+        if (car.bestLapMs === null || car.currentLapTimeMs < car.bestLapMs) {
+          car.bestLapMs = car.currentLapTimeMs;
+        }
+        if (state.sessionBestLapMs === null || car.currentLapTimeMs < state.sessionBestLapMs) {
+          state.sessionBestLapMs = car.currentLapTimeMs;
+        }
       }
-      if (state.sessionBestLapMs === null || car.currentLapTimeMs < state.sessionBestLapMs) {
-        state.sessionBestLapMs = car.currentLapTimeMs;
-      }
+      car.lapTimingInvalidated = false;
       car.currentLapTimeMs = Math.round((pitLane.exitM / bypassSpanM) * actualPitDurationMs);
       car.sectorIndex = 1;
       car.currentSectorElapsedMs = car.currentLapTimeMs;
@@ -186,13 +201,38 @@ export function advanceCarInPit(
       car.currentMiniSectorIndex = 0;
       car.currentMiniSectorElapsedMs = car.currentLapTimeMs;
 
+      const afterStandings = computeStandings(state);
+      const posAfter =
+        afterStandings.find((s) => s.car.driverId === car.driverId)?.position ??
+        car.pitEntryPosition ??
+        1;
+      const fromComp = car.pitFromCompound ?? car.tyre.compound;
+      const queueWaitMs = car.pitWaitStartedMs ?? 0;
+      car.pitWaitStartedMs = null;
+
+      state.pitStopRecords.push({
+        driverId: car.driverId,
+        driverCode: state.drivers[car.driverId]?.code ?? car.driverId,
+        lap: car.completedLaps,
+        simulationTimeMs: nextTimeMs,
+        fromCompound: fromComp,
+        toCompound: car.tyre.compound,
+        pitLossMs,
+        queueWaitMs,
+        positionBefore: car.pitEntryPosition ?? posAfter,
+        positionAfter: posAfter,
+      });
+      car.pitEntryPosition = null;
+      car.pitFromCompound = null;
+      car.pendingPitSetId = null;
+
       emitEvent(state, events, {
         simulationTimeMs: nextTimeMs,
         priority: EVENT_PRIORITY.PIT,
         type: 'PIT_EXIT',
         driverId: car.driverId,
         message: `${car.driverId} 驶出维修区重返赛道（损失约 ${(pitLossMs / 1000).toFixed(1)}s）`,
-        payload: { pitLossMs, completedLaps: car.completedLaps },
+        payload: { pitLossMs, completedLaps: car.completedLaps, compound: car.tyre.compound },
       });
 
       if (car.completedLaps >= state.scheduledLaps || state.checkeredTriggered) {

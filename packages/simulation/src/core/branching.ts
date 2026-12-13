@@ -211,12 +211,16 @@ export function buildIsolatedBranchStateFromObservation(
     logSeq: 0,
     rngState: createRngState(branchSeed),
     checkeredTriggered: observation.globalFlag === 'checkered',
+    finishReason: null,
     leaderCompletedLaps: Math.max(0, observation.leaderLap - 1),
     evaluatedOvertakeIds: [],
     evaluatedBlueFlagIds: [],
     sessionBestSectorMs: [null, null, null],
     sessionBestMiniSectorMs: Array(9).fill(null),
     sessionBestLapMs: null,
+    lapHistory: [],
+    pitStopRecords: [],
+    postRaceReference: undefined,
     provenance: 'simulated',
   };
 }

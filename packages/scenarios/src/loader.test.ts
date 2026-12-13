@@ -3,6 +3,7 @@ import {
   getHist2022Monaco01Bundle,
   getScenarioBundleById,
   getSynDryHighspeed01Bundle,
+  getSynRivieraGp01Bundle,
   getSynWetStreet01Bundle,
   listScenarios,
   loadScenarioBundle,
@@ -31,6 +32,7 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     expect(catalog.map((c) => c.id)).toEqual([
       'syn-wet-street-01',
       'syn-dry-highspeed-01',
+      'syn-riviera-gp-01',
       'hist-2022-monaco-01',
     ]);
     expect(getScenarioBundleById('hist-2022-monaco-01').scenario.id).toBe('hist-2022-monaco-01');
@@ -70,6 +72,25 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     const loaded = loadScenarioBundle(sample);
     expect(loaded.scenario.provenance.dataClass).toBe('estimated');
     expect(loaded.drivers.drivers[0]!.provenance).toBe('estimated');
+  });
+
+  it('loads and validates Sprint 4 Riviera 20-car public scenario and 78-lap Monaco FIA-aligned prototype', () => {
+    const riviera = getSynRivieraGp01Bundle();
+    expect(riviera.scenario.synthetic).toBe(true);
+    expect(riviera.scenario.provenance.licenseStatus).toBe('synthetic-internal');
+    expect(riviera.scenario.initialCars).toHaveLength(20);
+    expect(riviera.drivers.drivers).toHaveLength(20);
+
+    const monaco = getHist2022Monaco01Bundle();
+    expect(monaco.scenario.scheduledLaps).toBe(78);
+    expect(monaco.ruleset.maxTotalElapsedMs).toBe(10800000);
+    expect(monaco.ruleset.allowFreeTyreChangeUnderRedFlag).toBe(true);
+    const interStarters = monaco.scenario.initialCars
+      .filter((c) => c.currentTyre.compound === 'I')
+      .map((c) => c.driverId);
+    expect(new Set(interStarters)).toEqual(
+      new Set(['drv-ham', 'drv-gas', 'drv-vet', 'drv-msc', 'drv-tsu', 'drv-str', 'drv-lat']),
+    );
   });
 
   it('returns an isolated clone so caller mutations do not affect raw source', () => {

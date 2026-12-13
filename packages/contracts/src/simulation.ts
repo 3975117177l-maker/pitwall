@@ -9,6 +9,7 @@ import type {
   RacePhase,
   RulesetSchema,
   ScenarioObjective,
+  ScenarioSchema,
   SeasonSchema,
   TyreCompound,
   WeatherScheduleEvent,
@@ -64,6 +65,7 @@ export interface CarState {
   pitProgressNorm: number;
   pitEntrySimTimeMs: number | null;
   pitWaitStartedMs: number | null;
+  pitEntryPosition?: number | null;
   currentLapTimeMs: number;
   lastLapMs: number | null;
   bestLapMs: number | null;
@@ -88,6 +90,8 @@ export interface CarState {
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   pendingPitSetId: string | null;
+  pitFromCompound?: TyreCompound | null;
+  lapTimingInvalidated?: boolean;
   trafficState: TrafficState;
   blockedByDriverId: string | null;
   trafficTimeLostMs: number;
@@ -107,6 +111,31 @@ export interface RaceClockState {
   elapsedMs: number;
   maxRaceTimeMs: number;
   remainingMs: number;
+  totalElapsedMs: number;
+  maxTotalElapsedMs: number | null;
+  totalRemainingMs: number | null;
+}
+
+export type FinishReason = 'scheduled_laps' | 'race_clock_limit' | 'total_clock_limit';
+
+export interface LapPositionSnapshot {
+  lap: number;
+  positions: Record<string, number>;
+  compounds: Record<string, TyreCompound>;
+}
+
+export interface PitStopRecord {
+  driverId: string;
+  driverCode: string;
+  lap: number;
+  simulationTimeMs: number;
+  fromCompound: TyreCompound;
+  toCompound: TyreCompound;
+  pitLossMs: number;
+  queueWaitMs: number;
+  positionBefore: number;
+  positionAfter: number;
+  wasRedFlagSwap?: boolean;
 }
 
 export interface WeatherState {
@@ -263,12 +292,17 @@ export interface RaceState {
   logSeq: number;
   rngState: RandomStreamState;
   checkeredTriggered: boolean;
+  finishReason: FinishReason | null;
   leaderCompletedLaps: number;
   evaluatedOvertakeIds: string[];
   evaluatedBlueFlagIds: string[];
   sessionBestSectorMs: [number | null, number | null, number | null];
   sessionBestMiniSectorMs: Array<number | null>;
   sessionBestLapMs: number | null;
+  lapHistory: LapPositionSnapshot[];
+  pitStopRecords: PitStopRecord[];
+  /** Internal reference benchmark/historical result — NEVER exposed until phase === 'finished' */
+  postRaceReference?: ScenarioSchema['historicalReference'];
   provenance: DataProvenance;
 }
 
@@ -327,10 +361,14 @@ export interface RaceSummaryView {
   playerPoints: number;
   winnerDriverId: string;
   winnerName: string;
+  finishReason: FinishReason;
+  completedLeaderLaps: number;
+  scheduledLaps: number;
   playerResults: Array<{
     driverId: string;
     driverCode: string;
     driverName: string;
+    startPosition: number;
     position: number;
     points: number;
     pitStops: number;
@@ -346,6 +384,9 @@ export interface RaceSummaryView {
     met: boolean;
     detail: string;
   }>;
+  lapHistory: LapPositionSnapshot[];
+  pitStopRecords: PitStopRecord[];
+  referenceComparison?: ScenarioSchema['historicalReference'];
 }
 
 /**
@@ -369,6 +410,7 @@ export interface PlayerObservation {
   leaderLap: number;
   scheduledLaps: number;
   mandatoryDryCompounds: number;
+  allowFreeTyreChangeUnderRedFlag: boolean;
   weather: {
     rainIntensity: number;
     airTempC: number;
@@ -417,6 +459,7 @@ export interface RivalObservation {
   leaderLap: number;
   scheduledLaps: number;
   mandatoryDryCompounds: number;
+  allowFreeTyreChangeUnderRedFlag: boolean;
   weather: {
     rainIntensity: number;
     trackTempC: number;

@@ -1,6 +1,79 @@
-import type { DiagnosticLogEntry, RaceEvent, RaceState } from '@pitwall/contracts';
+import type { DiagnosticLogEntry, RaceEvent, RaceState, TyreCompound } from '@pitwall/contracts';
 import { computeStandings } from '../core/ranking.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
+
+function snapshotLapStandings(
+  state: RaceState,
+  standings: ReturnType<typeof computeStandings>,
+  lap: number,
+  overwrite = false,
+): void {
+  const existingIdx = state.lapHistory.findIndex((h) => h.lap === lap);
+  if (existingIdx >= 0 && !overwrite) return;
+  const positions: Record<string, number> = {};
+  const compounds: Record<string, TyreCompound> = {};
+  for (const entry of standings) {
+    positions[entry.car.driverId] = entry.position;
+    compounds[entry.car.driverId] = entry.car.tyre.compound;
+  }
+  const snap = { lap, positions, compounds };
+  if (existingIdx >= 0) {
+    state.lapHistory[existingIdx] = snap;
+  } else {
+    state.lapHistory.push(snap);
+  }
+}
+
+function compressPackForRestart(state: RaceState): void {
+  const standings = computeStandings(state);
+  const running = standings.filter((s) => s.car.status === 'running');
+  if (running.length <= 1) return;
+
+  const leader = running[0]!.car;
+  let prevTotalDist = leader.totalDistanceM;
+  const lenM = state.circuit.lengthM;
+
+  for (let idx = 1; idx < running.length; idx += 1) {
+    const car = running[idx]!.car;
+    if (car.path !== 'track') {
+      prevTotalDist = Math.min(prevTotalDist, car.totalDistanceM);
+      continue;
+    }
+    const rawGapM = leader.totalDistanceM - car.totalDistanceM;
+    // Compress lead-lap cars cleanly behind previous car without ever advancing past pit cars, reversing rank, or silently incrementing completedLaps
+    const targetGapM = idx * 28;
+    const sameLapMaxM = (car.completedLaps + 1) * lenM - 1;
+    const compressedTotal =
+      rawGapM < lenM * 0.85
+        ? Math.min(
+            prevTotalDist - 4,
+            sameLapMaxM,
+            Math.max(car.totalDistanceM, leader.totalDistanceM - targetGapM),
+          )
+        : Math.min(prevTotalDist - 4, car.totalDistanceM);
+
+    const prevTotal = car.totalDistanceM;
+    const safeTotal = Math.min(sameLapMaxM, Math.max(car.totalDistanceM, compressedTotal));
+    car.totalDistanceM = safeTotal;
+    car.completedLaps = Math.floor(safeTotal / lenM);
+    car.lapDistanceM = ((safeTotal % lenM) + lenM) % lenM;
+    for (const sector of state.circuit.sectors) {
+      if (car.lapDistanceM >= sector.startM && car.lapDistanceM < sector.endM) {
+        car.sectorIndex = sector.index;
+        break;
+      }
+    }
+    if (safeTotal > prevTotal + 1) {
+      car.lapTimingInvalidated = true;
+      car.currentLapTimeMs = Math.round((car.lapDistanceM / lenM) * state.circuit.baseLapTimeMs);
+      car.currentSectorElapsedMs = 0;
+      car.currentMiniSectorIndex = Math.min(8, Math.floor((car.lapDistanceM / lenM) * 9));
+      car.currentMiniSectorElapsedMs = 0;
+      car.miniSectorStatuses = Array(9).fill('none');
+    }
+    prevTotalDist = safeTotal;
+  }
+}
 
 export function applyScheduledRaceControl(
   state: RaceState,
@@ -54,13 +127,19 @@ export function applyScheduledRaceControl(
     } else if (rcEvt.kind === 'GLOBAL_GREEN_RESUME') {
       state.phase = 'running';
       state.globalFlag = state.checkeredTriggered ? 'checkered' : 'green';
+      if (prevPhase === 'red_flag') {
+        compressPackForRestart(state);
+      }
       if (prevPhase === 'safety_car' || prevPhase === 'red_flag') {
         state.evaluatedOvertakeIds = [];
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
           priority: EVENT_PRIORITY.RACE_CONTROL,
           type: 'SC_RESTART',
-          message: `比赛重启恢复绿旗，允许正常超车竞争`,
+          message:
+            prevPhase === 'red_flag'
+              ? '红旗结束！安全车引领滚动重启，恢复绿旗竞争'
+              : '安全车回库，比赛恢复绿旗竞争',
           payload: { previousPhase: prevPhase, scheduleId: rcEvt.id },
         });
         emitDiagnostic(state, diagnostics, {
@@ -101,30 +180,60 @@ export function updateRaceControl(
   const standings = computeStandings(state);
   const leader = standings[0]?.car;
 
-  if (leader) {
-    state.leaderCompletedLaps = Math.max(state.leaderCompletedLaps, leader.completedLaps);
+  if (leader && leader.completedLaps > state.leaderCompletedLaps) {
+    state.leaderCompletedLaps = leader.completedLaps;
+    snapshotLapStandings(state, standings, leader.completedLaps);
   }
 
-  // Trigger checkered flag once leader completes scheduledLaps or clock expires
-  if (
-    !state.checkeredTriggered &&
-    (state.leaderCompletedLaps >= state.scheduledLaps || state.raceClock.remainingMs <= 0)
-  ) {
-    state.checkeredTriggered = true;
-    state.globalFlag = 'checkered';
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.FINISH,
-      type: 'CHECKERED_FLAG',
-      message: `方格旗挥动！领跑者已完成 ${state.scheduledLaps} 圈`,
-      payload: { leaderCompletedLaps: state.leaderCompletedLaps },
-    });
-    emitDiagnostic(state, diagnostics, {
-      simulationTimeMs: nextTimeMs,
-      category: 'race_control',
-      reason: 'CHECKERED_FLAG',
-      summary: `触发方格旗（领跑者完成圈数 ${state.leaderCompletedLaps}）`,
-    });
+  // Trigger checkered flag once leader completes scheduledLaps or either clock expires
+  if (!state.checkeredTriggered) {
+    let reason: RaceState['finishReason'] = null;
+    if (state.leaderCompletedLaps >= state.scheduledLaps) {
+      reason = 'scheduled_laps';
+    } else if (state.raceClock.remainingMs <= 0) {
+      reason = 'race_clock_limit';
+    } else if (state.raceClock.totalRemainingMs !== null && state.raceClock.totalRemainingMs <= 0) {
+      reason = 'total_clock_limit';
+    }
+
+    if (reason !== null) {
+      state.checkeredTriggered = true;
+      state.finishReason = reason;
+      state.globalFlag = 'checkered';
+      const flagMsg =
+        reason === 'scheduled_laps'
+          ? `方格旗挥动！领跑者已完成 ${state.scheduledLaps} 圈`
+          : reason === 'total_clock_limit'
+            ? `总赛事窗口时限到期，本圈挥动方格旗收车（第 ${state.leaderCompletedLaps + 1} 圈）`
+            : `净赛时时限到期，本圈挥动方格旗收车（第 ${state.leaderCompletedLaps + 1} 圈）`;
+
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.FINISH,
+        type: 'CHECKERED_FLAG',
+        message: flagMsg,
+        payload: {
+          leaderCompletedLaps: state.leaderCompletedLaps,
+          finishReason: reason,
+        },
+      });
+      emitDiagnostic(state, diagnostics, {
+        simulationTimeMs: nextTimeMs,
+        category: 'race_control',
+        reason: 'CHECKERED_FLAG',
+        summary: `触发方格旗 (${reason}，完成圈数 ${state.leaderCompletedLaps})`,
+      });
+    }
+  }
+
+  // If timed checkered flag is active while red-flagged (cars halted), conclude classification immediately
+  if (state.checkeredTriggered && state.phase === 'red_flag') {
+    for (const car of state.cars) {
+      if (car.status === 'running') {
+        car.status = 'finished';
+        car.finishTimeMs = nextTimeMs;
+      }
+    }
   }
 
   // Check if all cars are finished or retired
@@ -132,6 +241,12 @@ export function updateRaceControl(
   if (allDone && state.phase !== 'finished') {
     state.phase = 'finished';
     state.globalFlag = 'checkered';
+    if (!state.finishReason) {
+      state.finishReason = 'scheduled_laps';
+    }
+    const finalLap = Math.max(state.leaderCompletedLaps, leader?.completedLaps ?? state.leaderCompletedLaps);
+    snapshotLapStandings(state, standings, finalLap, true);
+
     const winner = standings[0]?.car;
     emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
@@ -139,14 +254,14 @@ export function updateRaceControl(
       type: 'RACE_FINISHED',
       driverId: winner?.driverId,
       message: `比赛结束！冠军：${winner?.driverId ?? '未知'}`,
-      payload: { winnerDriverId: winner?.driverId ?? null },
+      payload: { winnerDriverId: winner?.driverId ?? null, finishReason: state.finishReason },
     });
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
       category: 'race_control',
       driverId: winner?.driverId,
       reason: 'RACE_FINISHED',
-      summary: `全员完赛，冠军 ${winner?.driverId ?? '未知'}`,
+      summary: `全员完赛，冠军 ${winner?.driverId ?? '未知'} (${state.finishReason})`,
     });
   }
 }

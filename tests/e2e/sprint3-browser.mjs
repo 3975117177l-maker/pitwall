@@ -296,4 +296,9 @@ try {
 } finally {
   await browser.close();
   serverProc.kill('SIGTERM');
+  execSync('npm run build --workspace=@pitwall/web', {
+    cwd: process.cwd(),
+    env: { ...process.env, VITE_ENABLE_PENDING_SCENARIOS: 'false' },
+    stdio: 'pipe',
+  });
 }

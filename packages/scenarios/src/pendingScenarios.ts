@@ -18,7 +18,7 @@ export const HIST_2022_MONACO_01_RAW: ScenarioBundle | null = {
   season: monacoSeasonJson as SeasonSchema,
   drivers: monacoDriversJson as DriverCatalogSchema,
   ruleset: monacoRulesetJson as RulesetSchema,
-  scenario: monacoScenarioJson as ScenarioSchema,
+  scenario: monacoScenarioJson as unknown as ScenarioSchema,
 };
 
 export const PENDING_RAW_SCENARIOS: Record<string, ScenarioBundle> = {

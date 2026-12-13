@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "circuit-riviera-harbor",
+  "version": "1.0.0",
+  "layoutVersion": "2026-v1",
+  "name": "蔚蓝港湾街道赛（原创 3.520 km）",
+  "provenance": "synthetic",
+  "lengthM": 3520,
+  "baseLapTimeMs": 75200,
+  "sectors": [
+    { "index": 1, "startM": 0, "endM": 1120 },
+    { "index": 2, "startM": 1120, "endM": 2360 },
+    { "index": 3, "startM": 2360, "endM": 3520 }
+  ],
+  "pitLane": {
+    "entryM": 3290,
+    "exitM": 290,
+    "commitPointM": 3140,
+    "laneLengthM": 440,
+    "baseTransitMs": 19400,
+    "baseServiceMs": 2550
+  },
+  "overtakingZones": [
+    { "id": "oz-riv-turn1", "startM": 80, "endM": 430, "difficulty": 0.78 },
+    { "id": "oz-riv-esplanade", "startM": 1880, "endM": 2290, "difficulty": 0.74 }
+  ],
+  "corners": [
+    { "number": 1, "name": "Lightship Corner", "distanceM": 320 },
+    { "number": 3, "name": "Observatory Rise", "distanceM": 780 },
+    { "number": 5, "name": "Old Wharf Hairpin", "distanceM": 1280 },
+    { "number": 8, "name": "Causeway Bend", "distanceM": 1760 },
+    { "number": 10, "name": "Esplanade Chicane", "distanceM": 2210 },
+    { "number": 12, "name": "Marina Sweep", "distanceM": 2580 },
+    { "number": 14, "name": "Yacht Club", "distanceM": 2940 },
+    { "number": 16, "name": "Grandstand Hairpin", "distanceM": 3260 }
+  ],
+  "drainageRatePerMin": 0.095,
+  "baseGrip": 0.87,
+  "trackPoints": [
+    { "x": 164, "y": 296 },
+    { "x": 178, "y": 250 },
+    { "x": 196, "y": 198 },
+    { "x": 218, "y": 148 },
+    { "x": 252, "y": 104 },
+    { "x": 296, "y": 78 },
+    { "x": 344, "y": 72 },
+    { "x": 384, "y": 92 },
+    { "x": 402, "y": 130 },
+    { "x": 390, "y": 168 },
+    { "x": 418, "y": 182 },
+    { "x": 468, "y": 152 },
+    { "x": 524, "y": 134 },
+    { "x": 584, "y": 148 },
+    { "x": 626, "y": 184 },
+    { "x": 630, "y": 228 },
+    { "x": 592, "y": 258 },
+    { "x": 532, "y": 274 },
+    { "x": 468, "y": 286 },
+    { "x": 414, "y": 302 },
+    { "x": 362, "y": 324 },
+    { "x": 306, "y": 334 },
+    { "x": 248, "y": 330 },
+    { "x": 198, "y": 318 }
+  ],
+  "pitPoints": [
+    { "x": 184, "y": 322 },
+    { "x": 142, "y": 312 },
+    { "x": 130, "y": 276 },
+    { "x": 146, "y": 236 },
+    { "x": 178, "y": 222 }
+  ]
+}

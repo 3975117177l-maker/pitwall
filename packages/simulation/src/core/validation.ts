@@ -36,13 +36,16 @@ export function validateCommand(
   }
 
   if (command.type === 'BOX') {
-    if (!state.ruleset.allowPitUnderFlags[state.globalFlag]) {
+    const canPitFlag =
+      Boolean(state.ruleset.allowPitUnderFlags[state.globalFlag]) ||
+      (state.phase === 'red_flag' && Boolean(state.ruleset.allowFreeTyreChangeUnderRedFlag));
+    if (!canPitFlag) {
       return { valid: false, reason: `当前旗帜状态 (${state.globalFlag}) 不允许进站` };
     }
     if (car.path !== 'track') {
       return { valid: false, reason: '赛车已在维修区流程中，无法重复进站' };
     }
-    if (car.activePitCommandId) {
+    if (car.activePitCommandId && state.phase !== 'red_flag') {
       const existing = state.commandRecords[car.activePitCommandId];
       if (existing && (existing.status === 'accepted' || existing.status === 'committed')) {
         return { valid: false, reason: '已有待执行进站指令，如需更改请先在承诺点前取消' };

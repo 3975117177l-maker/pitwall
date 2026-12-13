@@ -66,10 +66,12 @@ function CarCommandCard({
   const availableCount = (comp: TyreCompound) =>
     car.tyreInventory.filter((s) => s.compound === comp && s.available).length;
   const selectedAvailable = availableCount(selectedCompound) > 0;
+  const canRedFlagSwap =
+    observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag;
   const canIssueBox =
     car.status === 'running' &&
     car.path === 'track' &&
-    !car.activePitCommandId &&
+    (!car.activePitCommandId || canRedFlagSwap) &&
     selectedAvailable &&
     observation.phase !== 'finished';
 
@@ -170,7 +172,7 @@ function CarCommandCard({
               onBox(car.driverId, selectedCompound);
             }}
           >
-            进站 BOX ({selectedCompound})
+            {canRedFlagSwap ? `红旗免费换胎 (${selectedCompound})` : `进站 BOX (${selectedCompound})`}
           </button>
           <button
             type="button"

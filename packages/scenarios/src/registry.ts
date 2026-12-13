@@ -19,6 +19,12 @@ import dryRulesetJson from '../../../content/scenarios/syn-dry-highspeed-01/rule
 import dryScenarioJson from '../../../content/scenarios/syn-dry-highspeed-01/scenario.json' with { type: 'json' };
 import drySeasonJson from '../../../content/scenarios/syn-dry-highspeed-01/season.json' with { type: 'json' };
 
+import rivieraCircuitJson from '../../../content/scenarios/syn-riviera-gp-01/circuit.json' with { type: 'json' };
+import rivieraDriversJson from '../../../content/scenarios/syn-riviera-gp-01/drivers.json' with { type: 'json' };
+import rivieraRulesetJson from '../../../content/scenarios/syn-riviera-gp-01/ruleset.json' with { type: 'json' };
+import rivieraScenarioJson from '../../../content/scenarios/syn-riviera-gp-01/scenario.json' with { type: 'json' };
+import rivieraSeasonJson from '../../../content/scenarios/syn-riviera-gp-01/season.json' with { type: 'json' };
+
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
 import { HIST_2022_MONACO_01_RAW, PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
@@ -38,11 +44,20 @@ export const SYN_DRY_HIGHSPEED_01_RAW: ScenarioBundle = {
   scenario: dryScenarioJson as ScenarioSchema,
 };
 
+export const SYN_RIVIERA_GP_01_RAW: ScenarioBundle = {
+  circuit: rivieraCircuitJson as CircuitSchema,
+  season: rivieraSeasonJson as SeasonSchema,
+  drivers: rivieraDriversJson as DriverCatalogSchema,
+  ruleset: rivieraRulesetJson as RulesetSchema,
+  scenario: rivieraScenarioJson as unknown as ScenarioSchema,
+};
+
 export { HIST_2022_MONACO_01_RAW };
 
 const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
   'syn-wet-street-01': SYN_WET_STREET_01_RAW,
   'syn-dry-highspeed-01': SYN_DRY_HIGHSPEED_01_RAW,
+  'syn-riviera-gp-01': SYN_RIVIERA_GP_01_RAW,
   ...PENDING_RAW_SCENARIOS,
 };
 
@@ -77,6 +92,10 @@ export function getSynWetStreet01Bundle(): ScenarioBundle {
 
 export function getSynDryHighspeed01Bundle(): ScenarioBundle {
   return loadScenarioBundle(SYN_DRY_HIGHSPEED_01_RAW);
+}
+
+export function getSynRivieraGp01Bundle(): ScenarioBundle {
+  return loadScenarioBundle(SYN_RIVIERA_GP_01_RAW);
 }
 
 export function getHist2022Monaco01Bundle(): ScenarioBundle {

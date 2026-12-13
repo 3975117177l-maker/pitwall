@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "id": "syn-riviera-gp-01",
+  "version": "1.0.0",
+  "synthetic": true,
+  "title": "蔚蓝港湾大奖赛 · 20 车湿转干与红旗重启挑战",
+  "subtitle": "原创公开替代主关卡（虚构车队/车手/赛道）· 湿转干交叉与红旗滚动发车",
+  "briefing": "雨势刚刚停歇，蔚蓝港湾 3.520 km 街道正从全雨胎加速排干进入半雨胎与光头胎窗口。你执掌领跑的 Apex Racing 双车（#12 Vance / #27 Sato），身后 Volt 车队正伺机早停 Undercut。中盘将出现局部黄旗与红旗停赛窗口（红旗允许免费换胎并重整滚动发车），请在第 14–21 圈窗口把握双车停站时机与复盘收益。",
+  "tags": ["公开替代关卡", "原创20车", "湿转干", "红旗免费换胎", "策略复盘"],
+  "difficultyLabel": "Sprint 4 完整合成挑战",
+  "refs": {
+    "circuit": { "id": "circuit-riviera-harbor", "version": "1.0.0" },
+    "season": { "id": "season-riviera-2026", "version": "1.0.0" },
+    "drivers": { "id": "drivers-riviera-2026", "version": "1.0.0" },
+    "ruleset": { "id": "ruleset-riviera-2026", "version": "1.0.0" }
+  },
+  "scheduledLaps": 21,
+  "takeoverLap": 14,
+  "takeoverTimeMs": 1200000,
+  "initialTotalElapsedMs": 1200000,
+  "playerTeamId": "team-apx",
+  "playerDriverIds": ["drv-van", "drv-sat"],
+  "initialWeather": {
+    "rainIntensity": 0.52,
+    "airTempC": 21.0,
+    "trackTempC": 25.5,
+    "sectorWetness": [0.48, 0.50, 0.46]
+  },
+  "weatherSchedule": [
+    {
+      "atMs": 1350000,
+      "rainIntensity": 0.14,
+      "airTempC": 21.5,
+      "trackTempC": 27.5,
+      "summary": "阵雨迅速减弱，赛道稳步处于半雨胎甜蜜窗口"
+    },
+    {
+      "atMs": 1440000,
+      "rainIntensity": 0.0,
+      "airTempC": 23.0,
+      "trackTempC": 32.0,
+      "summary": "雨停放晴、赛车线急速变干，红旗后开启光头胎冲刺"
+    }
+  ],
+  "raceControlSchedule": [
+    {
+      "id": "rc-riv-yellow-on",
+      "atMs": 1265000,
+      "kind": "LOCAL_YELLOW_ON",
+      "sectorIndex": 2,
+      "reason": "码头发卡弯局部侧滑，S2 区间黄旗减速禁超"
+    },
+    {
+      "id": "rc-riv-yellow-off",
+      "atMs": 1295000,
+      "kind": "LOCAL_YELLOW_OFF",
+      "sectorIndex": 2,
+      "reason": "S2 侧滑车辆移离，局部恢复绿旗"
+    },
+    {
+      "id": "rc-riv-red-on",
+      "atMs": 1480000,
+      "kind": "GLOBAL_RED_ON",
+      "reason": "港口弯护栏碰撞清理触发红旗停赛（支持停赛免费换胎）"
+    },
+    {
+      "id": "rc-riv-red-resume",
+      "atMs": 1500000,
+      "kind": "GLOBAL_GREEN_RESUME",
+      "reason": "赛道清理完毕，全员压缩间距滚动重启冲刺"
+    }
+  ],
+  "initialCars": [
+    { "driverId": "drv-van", "completedLaps": 13, "lapDistanceM": 2310, "currentLapTimeMs": 52100, "lastLapMs": 79400, "sectorTimesMs": [25400, 27600, 26400], "currentTyre": { "setId": "van-w1", "compound": "W", "ageLaps": 13, "wear": 0.32 }, "tyreInventory": [{ "setId": "van-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "van-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "van-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "van-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "van-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-sat", "completedLaps": 13, "lapDistanceM": 2140, "currentLapTimeMs": 48500, "lastLapMs": 79800, "sectorTimesMs": [25600, 27700, 26500], "currentTyre": { "setId": "sat-w1", "compound": "W", "ageLaps": 13, "wear": 0.31 }, "tyreInventory": [{ "setId": "sat-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sat-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-bec", "completedLaps": 13, "lapDistanceM": 1990, "currentLapTimeMs": 45100, "lastLapMs": 79700, "sectorTimesMs": [25500, 27700, 26500], "currentTyre": { "setId": "bec-w1", "compound": "W", "ageLaps": 13, "wear": 0.30 }, "tyreInventory": [{ "setId": "bec-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "bec-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "bec-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-sil", "completedLaps": 13, "lapDistanceM": 1840, "currentLapTimeMs": 41800, "lastLapMs": 80000, "sectorTimesMs": [25700, 27800, 26500], "currentTyre": { "setId": "sil-w1", "compound": "W", "ageLaps": 13, "wear": 0.31 }, "tyreInventory": [{ "setId": "sil-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sil-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "sil-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-lnd", "completedLaps": 13, "lapDistanceM": 1650, "currentLapTimeMs": 37800, "lastLapMs": 80600, "sectorTimesMs": [25900, 28000, 26700], "currentTyre": { "setId": "lnd-i1", "compound": "I", "ageLaps": 3, "wear": 0.09 }, "tyreInventory": [{ "setId": "lnd-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lnd-m1", "compound": "M", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "lnd-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-mor", "completedLaps": 13, "lapDistanceM": 1490, "currentLapTimeMs": 34300, "lastLapMs": 81000, "sectorTimesMs": [26000, 28100, 26900], "currentTyre": { "setId": "mor-w1", "compound": "W", "ageLaps": 13, "wear": 0.33 }, "tyreInventory": [{ "setId": "mor-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "mor-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-alv", "completedLaps": 13, "lapDistanceM": 1340, "currentLapTimeMs": 31000, "lastLapMs": 81400, "sectorTimesMs": [26200, 28200, 27000], "currentTyre": { "setId": "alv-w1", "compound": "W", "ageLaps": 13, "wear": 0.32 }, "tyreInventory": [{ "setId": "alv-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "alv-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-dub", "completedLaps": 13, "lapDistanceM": 1190, "currentLapTimeMs": 27600, "lastLapMs": 81700, "sectorTimesMs": [26300, 28300, 27100], "currentTyre": { "setId": "dub-w1", "compound": "W", "ageLaps": 13, "wear": 0.33 }, "tyreInventory": [{ "setId": "dub-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "dub-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-cos", "completedLaps": 13, "lapDistanceM": 1060, "currentLapTimeMs": 24600, "lastLapMs": 81800, "sectorTimesMs": [26400, 28300, 27100], "currentTyre": { "setId": "cos-w1", "compound": "W", "ageLaps": 13, "wear": 0.32 }, "tyreInventory": [{ "setId": "cos-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "cos-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-kow", "completedLaps": 13, "lapDistanceM": 930, "currentLapTimeMs": 21700, "lastLapMs": 82200, "sectorTimesMs": [26500, 28500, 27200], "currentTyre": { "setId": "kow-w1", "compound": "W", "ageLaps": 13, "wear": 0.34 }, "tyreInventory": [{ "setId": "kow-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "kow-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-pat", "completedLaps": 13, "lapDistanceM": 810, "currentLapTimeMs": 19000, "lastLapMs": 82500, "sectorTimesMs": [26600, 28600, 27300], "currentTyre": { "setId": "pat-w1", "compound": "W", "ageLaps": 13, "wear": 0.34 }, "tyreInventory": [{ "setId": "pat-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "pat-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-ros", "completedLaps": 13, "lapDistanceM": 690, "currentLapTimeMs": 16200, "lastLapMs": 82600, "sectorTimesMs": [26700, 28600, 27300], "currentTyre": { "setId": "ros-i1", "compound": "I", "ageLaps": 4, "wear": 0.11 }, "tyreInventory": [{ "setId": "ros-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "ros-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-brg", "completedLaps": 13, "lapDistanceM": 580, "currentLapTimeMs": 13700, "lastLapMs": 83000, "sectorTimesMs": [26800, 28700, 27500], "currentTyre": { "setId": "brg-w1", "compound": "W", "ageLaps": 13, "wear": 0.35 }, "tyreInventory": [{ "setId": "brg-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "brg-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-tan", "completedLaps": 13, "lapDistanceM": 480, "currentLapTimeMs": 11400, "lastLapMs": 83200, "sectorTimesMs": [26900, 28800, 27500], "currentTyre": { "setId": "tan-i1", "compound": "I", "ageLaps": 3, "wear": 0.10 }, "tyreInventory": [{ "setId": "tan-i2", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "tan-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-nav", "completedLaps": 13, "lapDistanceM": 380, "currentLapTimeMs": 9000, "lastLapMs": 83400, "sectorTimesMs": [27000, 28900, 27500], "currentTyre": { "setId": "nav-w1", "compound": "W", "ageLaps": 13, "wear": 0.34 }, "tyreInventory": [{ "setId": "nav-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "nav-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-oka", "completedLaps": 13, "lapDistanceM": 290, "currentLapTimeMs": 6900, "lastLapMs": 83800, "sectorTimesMs": [27100, 29000, 27700], "currentTyre": { "setId": "oka-i1", "compound": "I", "ageLaps": 4, "wear": 0.12 }, "tyreInventory": [{ "setId": "oka-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-lhm", "completedLaps": 13, "lapDistanceM": 210, "currentLapTimeMs": 5000, "lastLapMs": 84100, "sectorTimesMs": [27200, 29100, 27800], "currentTyre": { "setId": "lhm-i1", "compound": "I", "ageLaps": 4, "wear": 0.12 }, "tyreInventory": [{ "setId": "lhm-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-iva", "completedLaps": 13, "lapDistanceM": 140, "currentLapTimeMs": 3300, "lastLapMs": 84400, "sectorTimesMs": [27300, 29200, 27900], "currentTyre": { "setId": "iva-w1", "compound": "W", "ageLaps": 13, "wear": 0.35 }, "tyreInventory": [{ "setId": "iva-i1", "compound": "I", "usedLaps": 0, "wear": 0, "available": true }, { "setId": "iva-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 0 },
+    { "driverId": "drv-chn", "completedLaps": 13, "lapDistanceM": 80, "currentLapTimeMs": 1900, "lastLapMs": 84700, "sectorTimesMs": [27500, 29300, 27900], "currentTyre": { "setId": "chn-i1", "compound": "I", "ageLaps": 3, "wear": 0.10 }, "tyreInventory": [{ "setId": "chn-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 },
+    { "driverId": "drv-now", "completedLaps": 13, "lapDistanceM": 30, "currentLapTimeMs": 700, "lastLapMs": 85000, "sectorTimesMs": [27600, 29400, 28000], "currentTyre": { "setId": "now-i1", "compound": "I", "ageLaps": 4, "wear": 0.13 }, "tyreInventory": [{ "setId": "now-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": true }], "pitStops": 1 }
+  ],
+  "objectives": [
+    {
+      "id": "obj-win",
+      "label": "夺取蔚蓝港湾冠军",
+      "targetPosition": 1,
+      "description": "Apex Racing 任一车手 P1 夺冠（抵御 Volt 车队早停冲击）"
+    },
+    {
+      "id": "obj-double-podium",
+      "label": "双车稳居前四完赛",
+      "targetPosition": 4,
+      "description": "Vance 与 Sato 均以前四完赛，兼顾车队总积分"
+    }
+  ],
+  "provenance": {
+    "dataClass": "synthetic",
+    "sourceNote": "100% 原创虚构公开替代关卡（蔚蓝港湾 20 车街道赛）：全部车手、车队与赛道布局均为独立设计，可安全公开分发。",
+    "licenseStatus": "synthetic-internal"
+  },
+  "calibration": {
+    "version": "riviera-synth-1.0",
+    "note": "已在同一纯模拟内核验证无指令保守基准 vs 错峰早停 Undercut vs 过早光头胎三种反事实分支。"
+  },
+  "historicalReference": {
+    "kind": "benchmark_strategy",
+    "note": "同种子（#202604）无操作保守对照组实测基准：车手留守过旧全雨胎，红旗前后连续失位。",
+    "winnerDriverId": "drv-mor",
+    "winnerLabel": "J. Moreau (SOL)",
+    "playerTeamPoints": 0,
+    "driverFinishPositions": {
+      "drv-van": 15,
+      "drv-sat": 20
+    },
+    "keyMoments": [
+      "第 14–16 圈：中游已换半雨胎 I 的对手持续追近，W 过热耗时攀升",
+      "第 18 圈：港口弯触发红旗停赛（零损失免费换胎窗口）",
+      "第 19–21 圈：滚动重启后干胎冲刺收官"
+    ]
+  }
+}

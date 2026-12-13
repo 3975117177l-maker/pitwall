@@ -18,6 +18,7 @@
     "pit_rejoin_prediction"
   ],
   "maxRaceTimeMs": 7200000,
+  "maxTotalElapsedMs": 10800000,
   "mandatoryDryCompounds": 0,
   "pitSpeedLimitKph": 60,
   "pointsTable": [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
@@ -29,6 +30,7 @@
     "red": false,
     "checkered": false
   },
+  "allowFreeTyreChangeUnderRedFlag": true,
   "speedLimitFactorByPhase": {
     "running": 1.0,
     "vsc": 0.65,

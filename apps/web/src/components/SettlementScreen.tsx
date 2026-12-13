@@ -1,11 +1,37 @@
 import type { PlayerObservation } from '@pitwall/contracts';
-import { COMPOUND_META, formatGap, formatLapTime, formatRaceClock } from './format.js';
+import { COMPOUND_META, formatDelta, formatGap, formatLapTime, formatRaceClock } from './format.js';
 
 interface SettlementScreenProps {
   observation: PlayerObservation;
   seed: number;
   onRestartSameSeed: () => void;
   onBackToBriefing: () => void;
+}
+
+function formatLimitPrefix(limitMs: number | null): string {
+  if (!limitMs) return '';
+  const mins = Math.round(limitMs / 60_000);
+  if (mins >= 60 && mins % 60 === 0) {
+    return `${mins / 60} 小时`;
+  }
+  return `${mins} 分钟`;
+}
+
+function getFinishReasonLabel(
+  reason: string,
+  maxRaceTimeMs: number,
+  maxTotalElapsedMs: number | null,
+): string {
+  if (reason === 'scheduled_laps') return '完成计划赛程收车';
+  if (reason === 'total_clock_limit') {
+    const p = formatLimitPrefix(maxTotalElapsedMs);
+    return p ? `${p}总窗口到期收车` : '总窗口到期收车';
+  }
+  if (reason === 'race_clock_limit') {
+    const p = formatLimitPrefix(maxRaceTimeMs);
+    return p ? `${p}净赛时到期收车` : '净赛时到期收车';
+  }
+  return reason;
 }
 
 export function SettlementScreen({
@@ -15,23 +41,102 @@ export function SettlementScreen({
   onBackToBriefing,
 }: SettlementScreenProps) {
   const summary = observation.summary;
+  const codeOf = (id: string) =>
+    observation.cars.find((c) => c.driverId === id)?.driverCode ?? id;
+
+  const scenarioBadgeText = observation.synthetic
+    ? '原创合成挑战结算 · 可公开验证'
+    : '历史研发原型结算 · 未含商业遥测（licenseStatus: pending）';
+
+  const lapHistory = summary?.lapHistory ?? [];
+  const totalCars = Math.max(2, observation.cars.length);
+  const svgW = 540;
+  const svgH = 148;
+  const padL = 28;
+  const padR = 16;
+  const padT = 14;
+  const padB = 22;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+
+  const minLap = lapHistory[0]?.lap ?? 1;
+  const maxLap = lapHistory[lapHistory.length - 1]?.lap ?? Math.max(minLap + 1, observation.leaderLap);
+  const lapSpan = Math.max(1, maxLap - minLap);
+
+  const toX = (lap: number) => padL + ((lap - minLap) / lapSpan) * plotW;
+  const toY = (pos: number) => padT + ((pos - 1) / Math.max(1, totalCars - 1)) * plotH;
+
+  const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const rivalContenderIds = observation.cars
+    .filter((c) => !c.isPlayer)
+    .slice(0, 2)
+    .map((c) => c.driverId);
+
+  const seriesMeta = [
+    ...(playerIds[0] ? [{ id: playerIds[0], color: '#E53935', dashed: false, label: codeOf(playerIds[0]) }] : []),
+    ...(playerIds[1] ? [{ id: playerIds[1], color: '#F4CB59', dashed: false, label: codeOf(playerIds[1]) }] : []),
+    ...rivalContenderIds.map((id, idx) => ({
+      id,
+      color: idx === 0 ? '#4E92DF' : '#8E9AAE',
+      dashed: true,
+      label: codeOf(id),
+    })),
+  ];
+
+  const playerPitStops = (summary?.pitStopRecords ?? []).filter((p) =>
+    playerIds.includes(p.driverId),
+  );
+  const ref = summary?.referenceComparison;
 
   return (
     <main className="settlement-shell" data-testid="settlement-screen">
       <section className="settlement-card">
         <div className="badge-row">
-          <span className="pill pill-synthetic">合成验证短局结算 · 非真实历史成绩</span>
+          <span className={`pill ${observation.synthetic ? 'pill-synthetic' : 'pill-warn'}`}>
+            {scenarioBadgeText}
+          </span>
+          {summary && (
+            <span className="pill pill-info" data-testid="finish-reason-badge">
+              {getFinishReasonLabel(
+                summary.finishReason,
+                observation.raceClock.maxRaceTimeMs,
+                observation.raceClock.maxTotalElapsedMs,
+              )}
+              （第 {summary.completedLeaderLaps}/{summary.scheduledLaps} 圈）
+            </span>
+          )}
           <span className="pill pill-muted mono">Seed #{seed}</span>
           <span className="pill pill-muted mono">
-            完赛用时 {formatRaceClock(observation.simulationTimeMs)}
+            净赛时 {formatRaceClock(observation.raceClock.elapsedMs)}
           </span>
+          {observation.raceClock.maxTotalElapsedMs !== null && (
+            <span className="pill pill-muted mono">
+              总窗口 {formatRaceClock(observation.raceClock.totalElapsedMs)}
+            </span>
+          )}
         </div>
 
-        <h1>{observation.scenarioTitle} · 比赛结束</h1>
+        <h1>比赛结束 · {observation.scenarioTitle} 策略复盘报告</h1>
         {summary && (
           <p className="briefing-subtitle">
             分站冠军：<strong>{summary.winnerName}</strong> · 我方车队总积分：{' '}
             <strong className="mono">{summary.playerPoints} 分</strong>
+            {ref?.playerTeamPoints !== undefined && (
+              <>
+                {' '}
+                （参考对照{' '}
+                <strong className="mono">{ref.playerTeamPoints} 分</strong>，差值{' '}
+                <strong
+                  className={`mono ${
+                    summary.playerPoints - ref.playerTeamPoints >= 0 ? 'text-ok' : 'text-warn'
+                  }`}
+                >
+                  {summary.playerPoints - ref.playerTeamPoints >= 0 ? '+' : ''}
+                  {summary.playerPoints - ref.playerTeamPoints} 分
+                </strong>
+                ）
+              </>
+            )}
           </p>
         )}
 
@@ -40,23 +145,29 @@ export function SettlementScreen({
             <div className="briefing-panel">
               <h2>我方双车成绩</h2>
               <div className="player-briefing-cars">
-                {summary.playerResults.map((res) => (
-                  <div key={res.driverId} className="briefing-car-row">
-                    <div>
-                      <strong>
-                        P{res.position} · {res.driverName} ({res.driverCode})
-                      </strong>
-                      <div className="muted-sm mono">
-                        停站 {res.pitStops} 次 · 进站损失 {(res.totalPitLossMs / 1000).toFixed(1)}s · 超车{' '}
-                        {res.overtakesCompleted} 次 · 交通损失{' '}
-                        {(res.trafficTimeLostMs / 1000).toFixed(1)}s
-                        {observation.mandatoryDryCompounds > 0 &&
-                          ` · 干胎规则 ${res.dryCompoundRuleMet ? '✓' : '✗'}`}
+                {summary.playerResults.map((res) => {
+                  const posGain = res.startPosition - res.position;
+                  const gainMeta = formatDelta(posGain);
+                  return (
+                    <div key={res.driverId} className="briefing-car-row">
+                      <div>
+                        <strong>
+                          P{res.position} · {res.driverName} ({res.driverCode}){' '}
+                          <small className={`mono delta-${gainMeta.tone}`}>
+                            [接管P{res.startPosition} → P{res.position} {gainMeta.text}]
+                          </small>
+                        </strong>
+                        <div className="muted-sm mono">
+                          停站 {res.pitStops} 次 · 损失 {(res.totalPitLossMs / 1000).toFixed(1)}s ·
+                          超车 {res.overtakesCompleted} 次 · 交通损失 {(res.trafficTimeLostMs / 1000).toFixed(1)}s
+                          {observation.mandatoryDryCompounds > 0 &&
+                            ` · 干胎规则 ${res.dryCompoundRuleMet ? '✓' : '✗'}`}
+                        </div>
                       </div>
+                      <strong className="mono">+{res.points} pts</strong>
                     </div>
-                    <strong className="mono">+{res.points} pts</strong>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -79,13 +190,215 @@ export function SettlementScreen({
           </div>
         )}
 
+        {summary && (ref || lapHistory.length > 1) && (
+          <div className="settlement-grid">
+            {ref && (
+              <div className="briefing-panel" data-testid="review-reference-card">
+                <h2>
+                  {ref.kind === 'historical_result'
+                    ? '2022 历史成绩对照（仅作客观比较）'
+                    : '保守策略基准对照'}
+                </h2>
+                <p className="muted-sm" style={{ marginTop: 0 }}>
+                  {ref.note}
+                </p>
+                <div className="kv-list">
+                  {ref.winnerLabel && (
+                    <li>
+                      <span className="muted-sm">参考冠军</span>
+                      <strong className="mono">{ref.winnerLabel}</strong>
+                    </li>
+                  )}
+                  {ref.driverFinishPositions &&
+                    summary.playerResults.map((res) => {
+                      const refPos = ref.driverFinishPositions?.[res.driverId];
+                      if (refPos === undefined) return null;
+                      const diff = refPos - res.position;
+                      return (
+                        <li key={res.driverId}>
+                          <span className="muted-sm">{res.driverCode} 名次对比</span>
+                          <span className="mono">
+                            本局 P{res.position} vs 参考 P{refPos}（
+                            <strong className={diff >= 0 ? 'text-ok' : 'text-warn'}>
+                              {diff > 0 ? `+${diff}` : diff}
+                            </strong>
+                            ）
+                          </span>
+                        </li>
+                      );
+                    })}
+                </div>
+                {ref.keyMoments && ref.keyMoments.length > 0 && (
+                  <ul className="review-moments">
+                    {ref.keyMoments.map((m, idx) => (
+                      <li key={idx} className="muted-sm">
+                        {m}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {lapHistory.length > 1 && (
+              <div className="briefing-panel" data-testid="review-lap-chart">
+                <h2>逐圈名次趋势（圆点 = 进站圈）</h2>
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="review-lap-svg"
+                  role="img"
+                  aria-label="接管后逐圈名次变化与进站节点图"
+                >
+                  {[1, Math.round(totalCars / 2), totalCars].map((p) => (
+                    <g key={p}>
+                      <line
+                        x1={padL}
+                        y1={toY(p)}
+                        x2={svgW - padR}
+                        y2={toY(p)}
+                        stroke="#2A3240"
+                        strokeWidth="1"
+                      />
+                      <text x={4} y={toY(p) + 3} fill="#8E9AAE" fontSize="9.5">
+                        P{p}
+                      </text>
+                    </g>
+                  ))}
+                  {seriesMeta.map((s) => {
+                    const pts = lapHistory
+                      .map((h) => {
+                        const pos = h.positions[s.id];
+                        return pos !== undefined ? `${toX(h.lap).toFixed(1)},${toY(pos).toFixed(1)}` : null;
+                      })
+                      .filter(Boolean)
+                      .join(' ');
+                    return (
+                      <g key={s.id}>
+                        <polyline
+                          fill="none"
+                          stroke={s.color}
+                          strokeWidth={s.dashed ? 1.4 : 2.3}
+                          strokeDasharray={s.dashed ? '4 3' : undefined}
+                          points={pts}
+                        />
+                        {!s.dashed &&
+                          playerPitStops
+                            .filter((p) => p.driverId === s.id)
+                            .map((p, idx) => (
+                              <circle
+                                key={`${s.id}-pit-${idx}`}
+                                cx={toX(Math.min(maxLap, Math.max(minLap, p.lap)))}
+                                cy={toY(p.positionAfter)}
+                                r="4"
+                                fill={s.color}
+                                stroke="#0D1016"
+                                strokeWidth="1.2"
+                              />
+                            ))}
+                      </g>
+                    );
+                  })}
+                  <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="9.5">
+                    L{minLap}
+                  </text>
+                  <text x={svgW - padR - 22} y={svgH - 4} fill="#8E9AAE" fontSize="9.5">
+                    L{maxLap}
+                  </text>
+                </svg>
+                <div className="review-legend muted-xs">
+                  {seriesMeta.map((s) => (
+                    <span key={s.id}>
+                      <i
+                        className={`legend-swatch ${s.dashed ? 'is-dashed' : ''}`}
+                        style={{
+                          background: s.dashed ? 'transparent' : s.color,
+                          borderColor: s.color,
+                        }}
+                      />
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="settlement-grid">
+          <div className="briefing-panel" data-testid="review-pit-table">
+            <h2>我方每次进站得失记录</h2>
+            {playerPitStops.length === 0 ? (
+              <p className="muted-sm">本局我方未执行进站或红旗换胎。</p>
+            ) : (
+              <div className="timing-table-wrap">
+                <table className="timing-table mono">
+                  <thead>
+                    <tr>
+                      <th>车手</th>
+                      <th>圈数</th>
+                      <th>换胎</th>
+                      <th>通道损失</th>
+                      <th>名次变化</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {playerPitStops.map((stop, idx) => {
+                      const fromM = COMPOUND_META[stop.fromCompound];
+                      const toM = COMPOUND_META[stop.toCompound];
+                      return (
+                        <tr key={`${stop.driverId}-${idx}`}>
+                          <td>{stop.driverCode}</td>
+                          <td>L{stop.lap}</td>
+                          <td>
+                            {stop.fromCompound} → {stop.toCompound}
+                            {stop.wasRedFlagSwap && ' (红旗)'}
+                          </td>
+                          <td>
+                            {stop.wasRedFlagSwap
+                              ? '0.0s'
+                              : `${(stop.pitLossMs / 1000).toFixed(1)}s${
+                                  stop.queueWaitMs > 0 ? ` (+排队 ${(stop.queueWaitMs / 1000).toFixed(1)}s)` : ''
+                                }`}
+                          </td>
+                          <td>
+                            P{stop.positionBefore} → P{stop.positionAfter}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="briefing-panel">
+            <h2>关键指令回溯</h2>
+            <ul className="radio-list">
+              {observation.playerCommands.slice(0, 10).map((cmd) => (
+                <li key={cmd.commandId} className="radio-item">
+                  <span className="mono radio-time">{formatRaceClock(cmd.updatedAtMs)}</span>
+                  <span className="radio-tag">{codeOf(cmd.driverId)}</span>
+                  <span className="radio-msg">
+                    {cmd.type} ({cmd.status}) — {cmd.reason ?? ''}
+                  </span>
+                </li>
+              ))}
+              {observation.playerCommands.length === 0 && (
+                <li className="radio-item muted-sm">本局未下达玩家策略指令。</li>
+              )}
+            </ul>
+          </div>
+        </div>
+
         <div className="briefing-panel">
-          <h2>最终排名（一致模拟状态输出）</h2>
+          <h2>最终全场排名（{observation.cars.length} 车 · 一致模拟状态输出）</h2>
           <div className="timing-table-wrap">
             <table className="timing-table">
               <thead>
                 <tr>
                   <th>Pos</th>
+                  <th>Δ</th>
                   <th>车手</th>
                   <th>车队</th>
                   <th>最终胎种</th>
@@ -97,9 +410,11 @@ export function SettlementScreen({
               <tbody>
                 {observation.cars.map((car) => {
                   const tyre = COMPOUND_META[car.tyreCompound];
+                  const delta = formatDelta(car.startPosition - car.position);
                   return (
                     <tr key={car.driverId} className={car.isPlayer ? 'is-player' : ''}>
                       <td className="mono">{car.position}</td>
+                      <td className={`mono delta-${delta.tone}`}>{delta.text}</td>
                       <td>
                         <strong>{car.driverCode}</strong> {car.driverName}
                       </td>
@@ -123,23 +438,6 @@ export function SettlementScreen({
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div className="briefing-panel">
-          <h2>关键指令与赛事回顾</h2>
-          <ul className="radio-list">
-            {observation.playerCommands.slice(0, 10).map((cmd) => (
-              <li key={cmd.commandId} className="radio-item">
-                <span className="mono radio-time">{formatRaceClock(cmd.updatedAtMs)}</span>
-                <span className="radio-msg">
-                  [{cmd.driverId}] {cmd.type} ({cmd.status}) — {cmd.reason ?? ''}
-                </span>
-              </li>
-            ))}
-            {observation.playerCommands.length === 0 && (
-              <li className="radio-item muted-sm">本局未下达玩家策略指令。</li>
-            )}
-          </ul>
         </div>
 
         <div className="briefing-actions">
