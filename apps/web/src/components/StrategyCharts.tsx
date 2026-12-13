@@ -105,7 +105,7 @@ export function RaceTraceChart({
               y={padT}
               width={Math.max(3, x2 - x1)}
               height={plotH}
-              fill={span.type === 'red_flag' ? 'rgba(229,57,53,0.16)' : 'rgba(244,203,89,0.12)'}
+              fill={span.type === 'red_flag' ? 'rgba(225,29,46,0.16)' : 'rgba(234,179,8,0.12)'}
             />
           );
         })}
@@ -115,7 +115,7 @@ export function RaceTraceChart({
           y1={yZero}
           x2={svgW - padR}
           y2={yZero}
-          stroke="#5A667B"
+          stroke="#4B5263"
           strokeDasharray="3 2"
           strokeWidth="1"
         />
@@ -124,7 +124,7 @@ export function RaceTraceChart({
           y1={padT}
           x2={toX(Math.min(data.maxLap, Math.max(data.minLap, data.observedUpToLap)))}
           y2={svgH - padB}
-          stroke="#4E92DF"
+          stroke="#38BDF8"
           strokeDasharray="2 2"
           strokeWidth="1"
         />
@@ -132,10 +132,10 @@ export function RaceTraceChart({
         {data.series.map((s, sIdx) => {
           const stroke =
             s.driverId === playerIds[0]
-              ? '#E53935'
+              ? '#F04438'
               : s.driverId === playerIds[1]
-                ? '#F4CB59'
-                : s.teamColor || (sIdx % 2 === 0 ? '#5BB7F0' : '#8E9AAE');
+                ? '#F5B942'
+                : s.teamColor || (sIdx % 2 === 0 ? '#38BDF8' : '#8B92A1');
           const histPts = s.points
             .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
             .join(' ');
@@ -172,7 +172,7 @@ export function RaceTraceChart({
                     cy={toY(p.deltaVsRefSec)}
                     r={compact ? 2.8 : 4}
                     fill={stroke}
-                    stroke="#0D1016"
+                    stroke="#080A0E"
                     strokeWidth="1"
                   />
                 ))}
@@ -192,24 +192,24 @@ export function RaceTraceChart({
           />
         )}
 
-        <text x={3} y={padT + 5} fill="#8E9AAE" fontSize="8">
+        <text x={3} y={padT + 5} fill="#8B92A1" fontSize="8">
           +{maxVal.toFixed(0)}s
         </text>
         <text
           x={3}
           y={Math.max(padT + 13, Math.min(svgH - padB - 2, yZero + 3))}
-          fill="#C2CAD6"
+          fill="#D1D5DB"
           fontSize="8"
         >
           0.0s
         </text>
-        <text x={3} y={svgH - padB} fill="#8E9AAE" fontSize="8">
+        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize="8">
           {minVal.toFixed(0)}s
         </text>
-        <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+        <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
           第{data.minLap}圈
         </text>
-        <text x={svgW - padR - 30} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+        <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
           第{data.maxLap}圈
         </text>
       </svg>
@@ -219,10 +219,10 @@ export function RaceTraceChart({
           {data.series.slice(0, 3).map((s, idx) => {
             const color =
               s.driverId === playerIds[0]
-                ? '#E53935'
+                ? '#F04438'
                 : s.driverId === playerIds[1]
-                  ? '#F4CB59'
-                  : s.teamColor || (idx % 2 === 0 ? '#5BB7F0' : '#8E9AAE');
+                  ? '#F5B942'
+                  : s.teamColor || (idx % 2 === 0 ? '#38BDF8' : '#8B92A1');
             return (
               <span key={s.driverId}>
                 <i className="legend-swatch" style={{ background: color }} />
@@ -321,23 +321,23 @@ export function RacePaceChart({
           role="img"
           aria-label="车手单圈圈速与近5圈中位数变化图，纵轴为单圈秒数，横轴为圈数"
         >
-          <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="#343D4B" strokeWidth="1" />
+          <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="#2B303B" strokeWidth="1" />
           <line
             x1={padL}
             y1={svgH - padB}
             x2={svgW - padR}
             y2={svgH - padB}
-            stroke="#343D4B"
+            stroke="#2B303B"
             strokeWidth="1"
           />
 
           {data.series.map((s) => {
             const lineStroke =
               s.driverId === playerIds[0]
-                ? '#E53935'
+                ? '#F04438'
                 : s.driverId === playerIds[1]
-                  ? '#F4CB59'
-                  : '#5BB7F0';
+                  ? '#F5B942'
+                  : '#38BDF8';
             const medPts = s.points
               .filter((p) => p.rollingMedianSec !== null)
               .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.rollingMedianSec!).toFixed(1)}`)
@@ -371,16 +371,16 @@ export function RacePaceChart({
             );
           })}
 
-          <text x={3} y={padT + 5} fill="#8E9AAE" fontSize="8">
+          <text x={3} y={padT + 5} fill="#8B92A1" fontSize="8">
             {maxSec.toFixed(1)}s
           </text>
-          <text x={3} y={svgH - padB} fill="#8E9AAE" fontSize="8">
+          <text x={3} y={svgH - padB} fill="#8B92A1" fontSize="8">
             {minSec.toFixed(1)}s
           </text>
-          <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
             第{minLap}圈
           </text>
-          <text x={svgW - padR - 30} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+          <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
             第{maxLap}圈
           </text>
         </svg>

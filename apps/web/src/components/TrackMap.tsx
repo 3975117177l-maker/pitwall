@@ -297,11 +297,11 @@ export function TrackMap({
             <path
               d={pitSampler.svgPathData}
               fill="none"
-              stroke="#4E92DF"
+              stroke="#38BDF8"
               strokeWidth={4.4 * viewMetrics.scale}
               strokeDasharray={`${6 * viewMetrics.scale} ${4 * viewMetrics.scale}`}
               strokeLinecap="round"
-              opacity={0.9}
+              opacity={0.88}
             />
           )}
 
@@ -310,7 +310,7 @@ export function TrackMap({
             <path
               d={trackSampler.svgPathData}
               fill="none"
-              stroke="#242C38"
+              stroke="#1C2029"
               strokeWidth={14 * viewMetrics.scale}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -322,7 +322,7 @@ export function TrackMap({
             const flag = observation.localFlags.find((f) => f.sectorIndex === idx + 1);
             const isYellow = Boolean(flag && flag.flag !== 'clear');
             const wet = sectorWetness[idx] ?? 0;
-            const stroke = isYellow ? '#F4CB59' : wet > 0.35 ? '#35669A' : '#5B677B';
+            const stroke = isYellow ? '#EAB308' : wet > 0.35 ? '#2C6B9E' : '#555D6E';
             return (
               <path
                 key={idx}
@@ -339,11 +339,11 @@ export function TrackMap({
           {/* Corner numbers T1..Tn */}
           {projectedCorners.map((c) => (
             <g key={c.number} className="corner-label-group">
-              <circle cx={c.anchor.x} cy={c.anchor.y} r={2.2 * viewMetrics.scale} fill="#98A2B3" />
+              <circle cx={c.anchor.x} cy={c.anchor.y} r={2.2 * viewMetrics.scale} fill="#767E8E" />
               <text
                 x={c.labelPos.x}
                 y={c.labelPos.y}
-                fill="#A4B0C2"
+                fill="#9BA3B4"
                 fontSize={10 * viewMetrics.scale}
                 fontWeight="600"
                 textAnchor="middle"
@@ -361,13 +361,13 @@ export function TrackMap({
               y1={-10.5 * viewMetrics.scale}
               x2={5.5 * viewMetrics.scale}
               y2={10.5 * viewMetrics.scale}
-              stroke="#E4E7EC"
+              stroke="#F3F4F6"
               strokeWidth={2.8 * viewMetrics.scale}
             />
             <text
               x={9 * viewMetrics.scale}
               y={-9 * viewMetrics.scale}
-              fill="#E4E7EC"
+              fill="#F3F4F6"
               fontSize={10.5 * viewMetrics.scale}
               fontWeight="700"
             >
@@ -409,14 +409,14 @@ export function TrackMap({
                   <circle
                     r={r}
                     fill={car.teamColor}
-                    stroke="#0D1016"
+                    stroke="#080A0E"
                     strokeWidth={1.5 * viewMetrics.scale}
                   />
                   {showLabel && (
                     <text
                       x={10 * viewMetrics.scale}
                       y={3.5 * viewMetrics.scale}
-                      fill={car.isPlayer ? '#FFFFFF' : '#CBD5E1'}
+                      fill={car.isPlayer ? '#F3F4F6' : '#CBD5E1'}
                       fontSize={(car.isPlayer ? 11.5 : 9.8) * viewMetrics.scale}
                       fontWeight={car.isPlayer ? '700' : '600'}
                     >

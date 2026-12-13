@@ -309,7 +309,7 @@ export function StrategySuite({
             y={padT}
             width={Math.max(4, svgW - padR - cliffZoneX)}
             height={plotH}
-            fill="rgba(229, 57, 53, 0.16)"
+            fill="rgba(225, 29, 46, 0.14)"
           />
         )}
         <line
@@ -317,7 +317,7 @@ export function StrategySuite({
           y1={yZero}
           x2={svgW - padR}
           y2={yZero}
-          stroke="#4B5668"
+          stroke="#4B5263"
           strokeDasharray="3 2"
           strokeWidth="1"
         />
@@ -326,7 +326,7 @@ export function StrategySuite({
           y1={padT}
           x2={xNow}
           y2={svgH - padB}
-          stroke="#4E92DF"
+          stroke="#38BDF8"
           strokeDasharray="2 2"
           strokeWidth="1"
         />
@@ -336,8 +336,8 @@ export function StrategySuite({
             cx={toX(h.offset)}
             cy={toY(h.deltaMs)}
             r={compact ? 2.4 : 3.2}
-            fill={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#4E92DF'}
-            opacity="0.78"
+            fill={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8'}
+            opacity="0.82"
           />
         ))}
         {candidatePolyline && (
@@ -352,7 +352,7 @@ export function StrategySuite({
         {currentPolyline && (
           <polyline
             fill="none"
-            stroke={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#4E92DF'}
+            stroke={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8'}
             strokeWidth="2.2"
             points={currentPolyline}
           />
@@ -363,32 +363,32 @@ export function StrategySuite({
             cx={x}
             cy={y}
             r={pt.lapOffset === 0 ? 3.2 : 1.9}
-            fill={pt.cliffRisk === 'cliff' || pt.cliffRisk === 'high' ? '#E53935' : '#E4E7EC'}
+            fill={pt.cliffRisk === 'cliff' || pt.cliffRisk === 'high' ? '#EF4444' : '#F3F4F6'}
           />
         ))}
-        <text x={2} y={padT + 5} fill="#8E9AAE" fontSize="8">
+        <text x={2} y={padT + 5} fill="#8B92A1" fontSize="8">
           +{(maxDeltaMs / 1000).toFixed(1)}s
         </text>
         <text
           x={2}
           y={Math.max(padT + 13, Math.min(svgH - padB - 2, yZero + 3))}
-          fill="#C2CAD6"
+          fill="#D1D5DB"
           fontSize="8"
         >
           0.0s
         </text>
-        <text x={2} y={svgH - padB} fill="#8E9AAE" fontSize="8">
+        <text x={2} y={svgH - padB} fill="#8B92A1" fontSize="8">
           {(minDeltaMs / 1000).toFixed(1)}s
         </text>
         {minHistOffset < 0 && (
-          <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
             {minHistOffset}圈
           </text>
         )}
-        <text x={Math.max(padL + 18, xNow - 9)} y={svgH - 4} fill="#82B8F5" fontSize="8">
+        <text x={Math.max(padL + 18, xNow - 9)} y={svgH - 4} fill="#7DD3FC" fontSize="8">
           当前
         </text>
-        <text x={svgW - padR - 30} y={svgH - 4} fill="#8E9AAE" fontSize="8">
+        <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
           +{horizonLaps}圈
         </text>
       </svg>
@@ -570,7 +570,7 @@ export function StrategySuite({
                 <i
                   className="legend-swatch"
                   style={{
-                    background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#4E92DF',
+                    background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8',
                   }}
                 />
                 实线=现用 {tyreAnalysis.currentCompound} (点=实测有效圈 {historicalPoints.length}圈)

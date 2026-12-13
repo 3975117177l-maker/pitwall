@@ -22,33 +22,26 @@
        - 在 [liveTelemetry.ts](packages/simulation/src/core/liveTelemetry.ts) 与 `engine.ts` / `pitModel.ts` / `raceControl.ts` 实现仅记录已发生完赛圈、同配不同套胎分段切分（按 `setId`）、红旗换胎标记与阶段旗况区间（`vsc / sc / red_flag`），接管快照标注 `takeover_snapshot` 不混入清洁配速统计，并在 `RivalObservation` 严格隔离。
     3. **双车独立预测与联合工位冲突分析**：
        - [predictor.ts](packages/strategy-analysis/src/predictor.ts) 与 [predictionWorker.ts](apps/web/src/app/predictionWorker.ts) 升级为单次 Worker 作业同步评估 **A/B 双车各自目标配方预测** 及 **联合工位排队分支（同圈双停 / A先B+1 / B先A+1）**，修复红旗免费换胎期间误判「禁止进站」的问题（直接输出 `0.0s` 免费换胎预测），同时在 [App.tsx](apps/web/src/App.tsx) 修复 `769–900px` 断点抑制预测缺陷与删除虚假兜底预测对象（改为诚实标注 `重算中 · 旧L?`）。
-    4. **工作台布局、地图放大与全站中文术语审查升级（随本交接提交）**：
+    4. **工作台布局、地图放大、全站中文术语审查与「黑曜石碳纤」高级视觉升级（随本交接提交）**：
        - **右栏双车全量同屏策略与拆分分析（[StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)、[StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)）**：右栏无需切换即可同时展示 **A 车与 B 车完整进站预测及各自 3 圈进站窗口（`本圈停 / +1圈 / +2圈`）**，保留联合工位冲突与 3 组错峰方案对比；拆分重组为「双车进站策略预测」「轮胎性能与换胎窗口（双车余命+曲线/五胎对比+交叉点）」「赛况趋势与胎段（车距轨迹/单圈节奏 + 永久常驻胎段历史）」三区，大幅减少标签切换；统一完善全部图表的标题、坐标轴单位（`秒`、`秒/圈`、`圈`）、图例与参考基准（如 `0.0秒 = 现用胎当前圈速`、`0秒 = 领跑者`）。
-       - **关键无线电下沉与摩纳哥赛道放大（[RadioPanel.tsx](apps/web/src/components/RadioPanel.tsx)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[import_mit_circuit_geojson.py](tools/data-pipeline/geometry/import_mit_circuit_geojson.py)、[App.tsx](apps/web/src/App.tsx)、[pitwall.css](apps/web/src/styles/pitwall.css)）**：将「车队无线电」拆分为独立组件移至赛道地图正下方，保留手机端（`<= 768px`）四标签独立架构；`TrackMap` 改为根据赛道与弯道真实包围盒动态计算紧凑 `viewBox` 并自适应缩放标记，摩纳哥赛道经 `+28°` 旋转投影后在地图区域横向占比达 **86%**，赛车标记、弯道编号与维修区虚线清晰易读；桌面三列重新标定至 `1440×900` 全 10 列计时塔不裁剪、零滚动。
-       - **全站中文专业术语统一（[format.ts](apps/web/src/components/format.ts)、[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)、[BriefingScreen.tsx](apps/web/src/components/BriefingScreen.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[radioFeed.ts](apps/web/src/app/radioFeed.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[analysis.ts](packages/strategy-analysis/src/analysis.ts)、[predictor.ts](packages/strategy-analysis/src/predictor.ts)）**：全面清除「断崖16L」「已发生清洁圈」「同源分支预测」「内部日志」「静默归档」「草案」「清空/脏流」等开发术语，统一为自然易懂的中文 F1 策略表达（「约16圈后衰减」「实测有效圈」「策略计算中」「车队无线电」「洁净/尾流/受阻」「进站锁定点」「进站耗时」「省X.Xs / 慢X.Xs」）。
+       - **关键无线电下沉与摩纳哥赛道放大（[RadioPanel.tsx](apps/web/src/components/RadioPanel.tsx)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[import_mit_circuit_geojson.py](tools/data-pipeline/geometry/import_mit_circuit_geojson.py)、[App.tsx](apps/web/src/App.tsx)、[pitwall.css](apps/web/src/styles/pitwall.css)）**：将「车队无线电」拆分为独立组件移至赛道地图正下方，保留手机端（`<= 768px`）四标签独立架构；`TrackMap` 根据赛道与弯道包围盒动态计算紧凑 `viewBox` 并自适应缩放标记，摩纳哥赛道经 `+28°` 旋转投影后横向占比达 **86%**；桌面三列确保 `1440×900` 全 10 列计时塔不裁剪、零滚动。
+       - **全站中文专业术语统一（[format.ts](apps/web/src/components/format.ts)、[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)、[BriefingScreen.tsx](apps/web/src/components/BriefingScreen.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[radioFeed.ts](apps/web/src/app/radioFeed.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[analysis.ts](packages/strategy-analysis/src/analysis.ts)、[predictor.ts](packages/strategy-analysis/src/predictor.ts)）**：清除内部开发与调试术语，统一为自然专业易懂的中文赛车策略表达。
+       - **「黑曜石碳纤 × 钛灰微框」全站高级视觉改造（[pitwall.css](apps/web/src/styles/pitwall.css)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)、[StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[format.ts](apps/web/src/components/format.ts)）**：淘汰廉价蓝灰底色与高饱和塑料亮蓝按钮，采用四层中性黑曜石深黑画布（`#07080a` / `#0e1015` / `#090b0f` / `#161922`）、半透明发丝钛灰边框、顶部微光倒角、赛道点阵雷达槽、冷铂金玻璃选中态与绯红渐变焦点按钮，并同步协调 SVG 图表与轮胎/赛段遥测色板。
 - 遗留与下一阶段（Sprint 5 衔接）：
   1. **商业版权边界维持不变**：2022 摩纳哥仍标记 `licenseStatus: 'pending'` 且未获商用授权，默认公网打包严格剔除（主公开玩法继续以原创 `syn-riviera-gp-01` 承载）。
   2. **Sprint 5 增量规划**：继续围绕 22 项变量补齐 `P01`（停站失误随机分布）、`D01`（分赛段车辆特征权重）、`W02`（赛道橡胶化抓地力演化）、`S01`（多停规划搜索）与 `S02`（双车 `FREE/HOLD/SWAP` 协同指令）。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-13 / Antigravity（协同整合 Codex 调研结论并完成工作台布局、地图与中文语义重整）。
+- 日期/交出方：2026-12-13 / Antigravity（完成全站黑曜石碳纤高级配色与图表协调色升级）。
 - 接收方：用户试玩评审 / 下一阶段（Sprint 5）研发工具。
-- 工作分支/上一代码检查点：main / `bef8d33f2d3fdde36db60c08b86b25052689af53`。
+- 工作分支/上一代码检查点：main / `2102b3702b6048284d9185947be3c572b6d1ef35`。
 - 关键代码定位：
-  - 遥测记录与契约：`packages/contracts/src/{simulation,strategy}.ts`、`packages/simulation/src/core/{liveTelemetry,engine,validation}.ts`
-  - 策略分析与图表模型：`packages/strategy-analysis/src/{predictor,analysis,charts,index}.ts`、`packages/strategy-analysis/src/strategy.test.ts`
-  - 工作台与图表组件：`apps/web/src/{App.tsx,app/predictionWorker.ts,app/gameController.ts,app/radioFeed.ts}`、`apps/web/src/components/{RadioPanel,TrackMap,TimingTower,TopControlBar,DualCarCommands,StrategySuite,StrategyCharts,BriefingScreen,SettlementScreen,format}.tsx`、`apps/web/src/styles/pitwall.css`
-  - 摩纳哥几何投影工具：`tools/data-pipeline/geometry/import_mit_circuit_geojson.py`、`tools/data-pipeline/tests/test_mit_geometry_import.py`、`content/scenarios/hist-2022-monaco-01/circuit.json`
-  - 全套浏览器端到端验证：`tests/e2e/sprint{0,1,2,3,4,4-charts}-browser.mjs`
-- 验证（最终代码修改后清洁全量执行通过）：
+  - 全局深色体系与材质样式：`apps/web/src/styles/pitwall.css`
+  - 赛场语义色板与 SVG 图表组件：`apps/web/src/components/{format,TrackMap,StrategyCharts,StrategySuite,SettlementScreen,TimingTower,RadioPanel}.tsx`
+- 验证（本次配色升级全部改动后清洁执行通过）：
   - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **8 文件 / 51 测试**全通过、`vite build` 通过）。
-  - `python3 -m unittest discover -s tools/data-pipeline/tests`：通过（**Ran 8 tests, OK**，含旋转投影单测）。
-  - 全部 6 套真实 Chrome E2E 回归（最新代码清洁跑通 `sprint0`–`sprint4` + `sprint4-charts`）：
-    - `sprint0`–`sprint2` 全场景流程、规则校验与零溢出通过；
-    - `sprint3-browser.mjs` 20 车计时塔全显、`1440×900` 零滚动、`1x / 10x` 帧耗时 `16.67ms`（60fps、0 次 >=250ms 卡顿）、移动端 4 标签切换通过；
-    - `sprint4-browser.mjs` 公网原创赛事与受控摩纳哥完整长赛收车对比通过；
-    - `sprint4-charts-browser.mjs` 验证双车预测与双进站窗口同屏显示、无线电位于赛道地图下方、计时塔最右列零裁剪、无禁用开发术语泄漏、摩纳哥主赛道占比 `0.86` 宽，且 `1440×900` / `840×900` / `390×844` 均零控制台与页面报错。
+  - 真实 Chrome 浏览器端到端验证：[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs) 与 [sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs) 通过（`1440×900` 零滚动、计时塔 20 行 10 列零裁剪、1x `16.67ms`/10x `19.74ms` 零卡顿、`390×844` 移动端四标签零溢出、摩纳哥与蔚蓝港湾新配色截图肉眼复查通过、`consoleErrorCount=0` / `pageErrorCount=0`）。
   - 公开构建门禁校验：`npm run build --workspace=@pitwall/web` 产物包含 `circuit-riviera-harbor` 且物理排除 `circuit-monaco-2022`；本地开发服务器 `5173` 端口返回 HTTP `200`。
 - 明确下一步：
-  1. 用户试玩并评审新版工作台布局、放大后的摩纳哥赛道地图与全新中文策略表达。
+  1. 用户试玩并评审新版「黑曜石碳纤」视觉质感与操作台体验。
   2. 人工评审确认后按 `ROADMAP.md` 进入 Sprint 5。

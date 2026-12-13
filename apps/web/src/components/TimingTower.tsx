@@ -134,7 +134,7 @@ export function TimingTower({
                               style={{
                                 color:
                                   car.sectorStatuses[idx] === 'none'
-                                    ? '#98A2B3'
+                                    ? '#8B92A1'
                                     : SEGMENT_COLORS[car.sectorStatuses[idx]!],
                               }}
                             >

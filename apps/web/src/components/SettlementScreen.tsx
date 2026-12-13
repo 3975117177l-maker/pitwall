@@ -76,11 +76,11 @@ export function SettlementScreen({
     .map((c) => c.driverId);
 
   const seriesMeta = [
-    ...(playerIds[0] ? [{ id: playerIds[0], color: '#E53935', dashed: false, label: codeOf(playerIds[0]) }] : []),
-    ...(playerIds[1] ? [{ id: playerIds[1], color: '#F4CB59', dashed: false, label: codeOf(playerIds[1]) }] : []),
+    ...(playerIds[0] ? [{ id: playerIds[0], color: '#F04438', dashed: false, label: codeOf(playerIds[0]) }] : []),
+    ...(playerIds[1] ? [{ id: playerIds[1], color: '#F5B942', dashed: false, label: codeOf(playerIds[1]) }] : []),
     ...rivalContenderIds.map((id, idx) => ({
       id,
-      color: idx === 0 ? '#4E92DF' : '#8E9AAE',
+      color: idx === 0 ? '#38BDF8' : '#8B92A1',
       dashed: true,
       label: codeOf(id),
     })),
@@ -259,10 +259,10 @@ export function SettlementScreen({
                         y1={toY(p)}
                         x2={svgW - padR}
                         y2={toY(p)}
-                        stroke="#2A3240"
+                        stroke="#262B36"
                         strokeWidth="1"
                       />
-                      <text x={4} y={toY(p) + 3} fill="#8E9AAE" fontSize="9.5">
+                      <text x={4} y={toY(p) + 3} fill="#8B92A1" fontSize="9.5">
                         P{p}
                       </text>
                     </g>
@@ -294,17 +294,17 @@ export function SettlementScreen({
                                 cy={toY(p.positionAfter)}
                                 r="4"
                                 fill={s.color}
-                                stroke="#0D1016"
+                                stroke="#080A0E"
                                 strokeWidth="1.2"
                               />
                             ))}
                       </g>
                     );
                   })}
-                  <text x={padL} y={svgH - 4} fill="#8E9AAE" fontSize="9.5">
+                  <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="9.5">
                     L{minLap}
                   </text>
-                  <text x={svgW - padR - 22} y={svgH - 4} fill="#8E9AAE" fontSize="9.5">
+                  <text x={svgW - padR - 22} y={svgH - 4} fill="#8B92A1" fontSize="9.5">
                     L{maxLap}
                   </text>
                 </svg>

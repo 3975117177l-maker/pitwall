@@ -9,18 +9,18 @@ export const COMPOUND_META: Record<
   TyreCompound,
   { color: string; textColor: string; shortLabel: string; letterLabel: string }
 > = {
-  S: { color: '#E53935', textColor: '#FFFFFF', shortLabel: 'S 软胎', letterLabel: '软' },
-  M: { color: '#E8BC42', textColor: '#101318', shortLabel: 'M 中性', letterLabel: '中' },
-  H: { color: '#E4E7EC', textColor: '#101318', shortLabel: 'H 硬胎', letterLabel: '硬' },
-  I: { color: '#3DBB78', textColor: '#101318', shortLabel: 'I 半雨', letterLabel: '半雨' },
-  W: { color: '#4E92DF', textColor: '#FFFFFF', shortLabel: 'W 全雨', letterLabel: '全雨' },
+  S: { color: '#EF4444', textColor: '#FFFFFF', shortLabel: 'S 软胎', letterLabel: '软' },
+  M: { color: '#EAB308', textColor: '#090B0F', shortLabel: 'M 中性', letterLabel: '中' },
+  H: { color: '#E5E7EB', textColor: '#090B0F', shortLabel: 'H 硬胎', letterLabel: '硬' },
+  I: { color: '#22C55E', textColor: '#090B0F', shortLabel: 'I 半雨', letterLabel: '半雨' },
+  W: { color: '#38BDF8', textColor: '#090B0F', shortLabel: 'W 全雨', letterLabel: '全雨' },
 };
 
 export const SEGMENT_COLORS: Record<SegmentPerfStatus, string> = {
-  purple: '#C89BFF',
-  green: '#51D995',
-  yellow: '#F4CB59',
-  none: '#343D4B',
+  purple: '#C084FC',
+  green: '#34D399',
+  yellow: '#EAB308',
+  none: '#262B36',
 };
 
 export const CLIFF_RISK_META: Record<TyreCliffRisk, { label: string; tone: string }> = {
