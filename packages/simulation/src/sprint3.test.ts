@@ -5,10 +5,14 @@ import {
   getSynWetStreet01Bundle,
 } from '@pitwall/scenarios';
 import {
+  advanceTyreState,
   advanceUntil,
   buildPlayerObservation,
   computeStandings,
+  computeThermalPenaltyMs,
+  computeTyreWearPenaltyMs,
   FIXED_STEP_MS,
+  getTyreThermalZone,
   initialize,
   step,
 } from './index.js';
@@ -111,6 +115,65 @@ describe('Sprint 3 — Rival AI, Mini-Sectors, Warmup & 20-Car 2022 Monaco Regre
     expect(record?.status).toBe('rejected');
     expect(after.state.cars.find((c) => c.driverId === rival.driverId)?.paceMode).toBe(originalPace);
     expect(after.events.some((e) => e.type === 'COMMAND_REJECTED')).toBe(true);
+  });
+
+  it('unifies thermal warmup, overheating under push, SC cooling, and sharp post-cliff penalty', () => {
+    const softSpec = monacoBundle.season.compounds.S;
+
+    // 1. Out-lap cold warmup brings temperature into optimal zone rapidly
+    const coldOut = advanceTyreState({
+      wear: 0,
+      temperatureNorm: 0.3,
+      spec: softSpec,
+      driverTyreManagement: 0.9,
+      paceMode: 'normal',
+      lapFraction: 1,
+      avgWetness: 0,
+      trackTempC: 28,
+      racePhase: 'running',
+    });
+    expect(coldOut.temperatureNorm).toBeGreaterThan(0.9);
+    expect(computeThermalPenaltyMs(0.3, softSpec)).toBeGreaterThan(
+      computeThermalPenaltyMs(coldOut.temperatureNorm, softSpec),
+    );
+
+    // 2. Prolonged push on hot track heats into 'hot' zone and accelerates wear
+    let hotState = { wear: 0.1, temperatureNorm: 1.0 };
+    for (let i = 0; i < 3; i += 1) {
+      hotState = advanceTyreState({
+        wear: hotState.wear,
+        temperatureNorm: hotState.temperatureNorm,
+        spec: softSpec,
+        driverTyreManagement: 0.85,
+        paceMode: 'push',
+        lapFraction: 1,
+        avgWetness: 0,
+        trackTempC: 36,
+        racePhase: 'running',
+      });
+    }
+    expect(getTyreThermalZone(hotState.temperatureNorm)).toBe('hot');
+    expect(computeThermalPenaltyMs(hotState.temperatureNorm, softSpec)).toBeGreaterThan(0);
+
+    // 3. Safety Car cools tyres down below optimal equilibrium
+    const scCooled = advanceTyreState({
+      wear: hotState.wear,
+      temperatureNorm: hotState.temperatureNorm,
+      spec: softSpec,
+      driverTyreManagement: 0.85,
+      paceMode: 'normal',
+      lapFraction: 2,
+      avgWetness: 0,
+      trackTempC: 25,
+      racePhase: 'safety_car',
+    });
+    expect(scCooled.temperatureNorm).toBeLessThan(0.92);
+    expect(getTyreThermalZone(scCooled.temperatureNorm)).toBe('cold');
+
+    // 4. Crossing cliff threshold +8% produces sharp >400ms incremental jump
+    const atCliffMs = computeTyreWearPenaltyMs(softSpec.cliffWearThreshold, softSpec);
+    const pastCliffMs = computeTyreWearPenaltyMs(softSpec.cliffWearThreshold + 0.08, softSpec);
+    expect(pastCliffMs - atCliffMs).toBeGreaterThan(420);
   });
 
   it('passes regression across all 3 scenarios (wet synthetic, dry synthetic, 2022 Monaco) on same engine', () => {

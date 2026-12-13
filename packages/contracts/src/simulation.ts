@@ -23,6 +23,7 @@ export type GameDifficulty = 'casual' | 'pro';
 export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yielding';
 export type SegmentPerfStatus = 'none' | 'purple' | 'green' | 'yellow';
 export type TyreCliffRisk = 'low' | 'medium' | 'high' | 'cliff';
+export type TyreThermalZone = 'cold' | 'optimal' | 'hot';
 
 export type CommandStatus =
   | 'accepted'

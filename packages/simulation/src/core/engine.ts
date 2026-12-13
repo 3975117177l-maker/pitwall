@@ -15,7 +15,7 @@ import { createRngState } from './rng.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
 import { computeFreeSpeedMps } from '../pace/paceModel.js';
-import { computeWearIncrement } from '../tyres/tyreModel.js';
+import { advanceTyreState, computeTyreCliffRisk } from '../tyres/tyreModel.js';
 import { advanceCarInPit } from '../pit/pitModel.js';
 import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
 import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
@@ -554,14 +554,21 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       const prevDist = car.lapDistanceM;
       const lapFraction = deltaDist / state.circuit.lengthM;
 
-      car.tyre.ageLaps += lapFraction;
-      car.tyre.wear = Math.min(
-        1,
-        car.tyre.wear + computeWearIncrement(car, driver, state.season, lapFraction, avgWetness),
-      );
       const compSpec = state.season.compounds[car.tyre.compound];
-      const warmupGain = lapFraction / Math.max(0.15, compSpec.warmupLaps);
-      car.tyre.temperatureNorm = Math.min(1, car.tyre.temperatureNorm + warmupGain);
+      car.tyre.ageLaps += lapFraction;
+      const nextTyreState = advanceTyreState({
+        wear: car.tyre.wear,
+        temperatureNorm: car.tyre.temperatureNorm,
+        spec: compSpec,
+        driverTyreManagement: driver.tyreManagement,
+        paceMode: car.paceMode,
+        lapFraction,
+        avgWetness,
+        trackTempC: state.weather.trackTempC,
+        racePhase: state.phase,
+      });
+      car.tyre.wear = nextTyreState.wear;
+      car.tyre.temperatureNorm = nextTyreState.temperatureNorm;
 
       if (
         car.isPlayer &&

@@ -8,6 +8,7 @@ import {
   formatInterval,
   formatLapTime,
   formatSectorTime,
+  formatThermalZoneLabel,
   SEGMENT_COLORS,
 } from './format.js';
 
@@ -164,7 +165,7 @@ export function TimingTower({
                         <span className="mono tyre-age">{Math.floor(car.tyreAgeLaps)}L</span>
                         <span
                           className={`mono tyre-wear-pct wear-${cliffMeta.tone}`}
-                          title={`胎温 ${Math.round(car.tyreTemperatureNorm * 100)}% · ${cliffMeta.label}`}
+                          title={`温区：${formatThermalZoneLabel(car.tyreTemperatureNorm).label} · 剩余 ${Math.max(0, 100 - car.tyreWearPct)}% · ${cliffMeta.label}`}
                         >
                           {car.tyreWearPct}%
                         </span>
@@ -187,9 +188,7 @@ export function TimingTower({
                             <span>上圈 {formatLapTime(car.lastLapMs)}</span>
                             <span>最佳 {formatLapTime(car.bestLapMs)}</span>
                             <span>停站 {car.pitStops}</span>
-                            <span>
-                              胎温 {Math.round(car.tyreTemperatureNorm * 100)}% ({cliffMeta.label})
-                            </span>
+                            <span>胎温 {formatThermalZoneLabel(car.tyreTemperatureNorm).label}</span>
                           </div>
                           <div className="expand-sectors">
                             <div className="sector-times-row mono">

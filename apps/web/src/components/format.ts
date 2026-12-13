@@ -1,4 +1,9 @@
-import type { SegmentPerfStatus, TyreCliffRisk, TyreCompound } from '@pitwall/contracts';
+import type {
+  SegmentPerfStatus,
+  TyreCliffRisk,
+  TyreCompound,
+  TyreThermalZone,
+} from '@pitwall/contracts';
 
 export const COMPOUND_META: Record<
   TyreCompound,
@@ -24,6 +29,17 @@ export const CLIFF_RISK_META: Record<TyreCliffRisk, { label: string; tone: strin
   high: { label: '高压', tone: 'warn' },
   cliff: { label: '断崖', tone: 'danger' },
 };
+
+export const THERMAL_ZONE_META: Record<TyreThermalZone, { label: string; tone: string }> = {
+  cold: { label: '偏冷升温', tone: 'info' },
+  optimal: { label: '工作区', tone: 'ok' },
+  hot: { label: '过热偏高', tone: 'danger' },
+};
+
+export function formatThermalZoneLabel(tempNorm: number): { zone: TyreThermalZone; label: string; tone: string } {
+  const zone: TyreThermalZone = tempNorm < 0.92 ? 'cold' : tempNorm <= 1.05 ? 'optimal' : 'hot';
+  return { zone, ...THERMAL_ZONE_META[zone] };
+}
 
 export function formatRaceClock(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));

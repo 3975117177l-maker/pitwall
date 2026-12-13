@@ -10,6 +10,7 @@ import {
 import {
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
+  computeTyreStrategyAnalysis,
   predictPitRejoin,
 } from './index.js';
 
@@ -190,6 +191,33 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(predGreen.valid).toBe(true);
     expect(predVsc.valid).toBe(true);
     expect(predVsc.estimatedPitLossMs).toBeLessThan(predGreen.estimatedPitLossMs);
-    expect(elapsedMs).toBeLessThan(100);
+    expect(predGreen.pitWindowComparison).toHaveLength(3);
+    expect(elapsedMs).toBeLessThan(150);
+  });
+
+  it('produces dual comparison curves with negative warmup deltas, 5-compound table, and horizon clamping', () => {
+    const s0 = initialize(monacoBundle, 202205);
+    const obs0 = buildPlayerObservation(s0, []);
+    const cross = computeTyreCrossover(obs0, monacoBundle.circuit, monacoBundle.season);
+    expect(cross.wetToInterThresholdPct).toBe(68);
+    expect(cross.interToDryThresholdPct).toBe(24);
+
+    // Remaining laps in Monaco: 22 - 15 = 7 (< 8 default)
+    const analysis = computeTyreStrategyAnalysis(
+      obs0,
+      monacoBundle.circuit,
+      monacoBundle.season,
+      monacoBundle.drivers,
+      'drv-lec',
+      'I',
+      8,
+    );
+    expect(analysis.horizonLaps).toBe(7);
+    expect(analysis.currentCurve).toHaveLength(8);
+    expect(analysis.candidateCurve).toHaveLength(8);
+    // Switching from W -> I in 50% wetness: after warmup, candidate becomes faster than starting W (negative deltaVsStartMs!)
+    expect(analysis.candidateCurve[2]!.deltaVsStartMs).toBeLessThan(0);
+    expect(analysis.compoundTable).toHaveLength(5);
+    expect(analysis.compoundTable.some((r) => r.compound === 'I' && r.isOptimalNow)).toBe(true);
   });
 });

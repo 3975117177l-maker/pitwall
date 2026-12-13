@@ -4,10 +4,17 @@ import type {
   PlayerObservation,
   TyreCompound,
   TyreCrossoverSummary,
-  TyreDegCurvePoint,
+  TyreStrategyAnalysis,
 } from '@pitwall/contracts';
 import { useState } from 'react';
-import { CLIFF_RISK_META, COMPOUND_META, formatRaceClock } from './format.js';
+import type { CuratedRadioMessage } from '../app/radioFeed.js';
+import {
+  CLIFF_RISK_META,
+  COMPOUND_META,
+  formatLapTime,
+  formatRaceClock,
+  THERMAL_ZONE_META,
+} from './format.js';
 
 interface StrategySuiteProps {
   observation: PlayerObservation;
@@ -16,7 +23,9 @@ interface StrategySuiteProps {
   selectedCompound: TyreCompound;
   pitPrediction: PitRejoinPrediction;
   crossover: TyreCrossoverSummary;
-  degCurve: TyreDegCurvePoint[];
+  tyreAnalysis: TyreStrategyAnalysis;
+  curatedRadio: CuratedRadioMessage[];
+  internalEventCount: number;
   mode?: 'full' | 'strategy' | 'radio';
 }
 
@@ -27,10 +36,14 @@ export function StrategySuite({
   selectedCompound,
   pitPrediction,
   crossover,
-  degCurve,
+  tyreAnalysis,
+  curatedRadio,
+  internalEventCount,
   mode = 'full',
 }: StrategySuiteProps) {
-  const [radioFilter, setRadioFilter] = useState<'all' | 'race_control' | 'player'>('all');
+  const [radioFilter, setRadioFilter] = useState<'all' | 'race_control' | 'player' | 'rival'>('all');
+  const [tyreViewTab, setTyreViewTab] = useState<'curves' | 'table'>('curves');
+
   const selectedCar =
     observation.cars.find((c) => c.driverId === selectedDriverId) ??
     observation.cars.find((c) => c.isPlayer);
@@ -38,69 +51,78 @@ export function StrategySuite({
   const selectedSpec = selectedCar ? observation.compounds[selectedCar.tyreCompound] : undefined;
   const targetMeta = COMPOUND_META[selectedCompound];
   const cliffMeta = selectedCar ? CLIFF_RISK_META[selectedCar.tyreCliffRisk] : CLIFF_RISK_META.low;
+  const thermalMeta = THERMAL_ZONE_META[tyreAnalysis.thermalZone];
 
-  // Build SVG coordinates for Tyre Deg Curve (0..8 laps ahead)
-  const baseLap = degCurve[0]?.projectedLapTimeMs ?? 80000;
-  const maxDeltaMs = Math.max(
-    1800,
-    ...degCurve.map((pt) => Math.max(0, pt.projectedLapTimeMs - baseLap)),
-  );
+  // Build dual-curve SVG coordinates around common 0.0s baseline (supports signed negative warmup gain!)
+  const { currentCurve, candidateCurve, horizonLaps } = tyreAnalysis;
+  const allDeltas = [
+    ...currentCurve.map((pt) => pt.deltaVsStartMs),
+    ...candidateCurve.map((pt) => pt.deltaVsStartMs),
+    0,
+  ];
+  const minDeltaMs = Math.min(-250, ...allDeltas);
+  const maxDeltaMs = Math.max(1200, ...allDeltas);
+  const spanMs = Math.max(400, maxDeltaMs - minDeltaMs);
+
   const svgW = 296;
-  const svgH = 88;
-  const padX = 18;
-  const padY = 12;
+  const svgH = 74;
+  const padX = 22;
+  const padY = 10;
   const plotW = svgW - padX * 2;
   const plotH = svgH - padY * 2;
 
-  const curveCoords = degCurve.map((pt, idx) => {
-    const x = padX + (idx / Math.max(1, degCurve.length - 1)) * plotW;
-    const delta = Math.max(0, pt.projectedLapTimeMs - baseLap);
-    const y = svgH - padY - (delta / maxDeltaMs) * plotH;
-    return { x, y, pt };
-  });
+  const toX = (lapOffset: number) =>
+    padX + (lapOffset / Math.max(1, horizonLaps)) * plotW;
+  const toY = (deltaMs: number) =>
+    svgH - padY - ((deltaMs - minDeltaMs) / spanMs) * plotH;
 
-  const polylineStr = curveCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const firstCliffIdx = degCurve.findIndex(
+  const currentCoords = currentCurve.map((pt) => ({
+    x: toX(pt.lapOffset),
+    y: toY(pt.deltaVsStartMs),
+    pt,
+  }));
+  const candidateCoords = candidateCurve.map((pt) => ({
+    x: toX(pt.lapOffset),
+    y: toY(pt.deltaVsStartMs),
+    pt,
+  }));
+
+  const currentPolyline = currentCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const candidatePolyline = candidateCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const yZero = toY(0);
+
+  const firstCliffIdx = currentCurve.findIndex(
     (p) => p.cliffRisk === 'high' || p.cliffRisk === 'cliff',
   );
   const cliffZoneX =
-    firstCliffIdx >= 0 ? curveCoords[firstCliffIdx]?.x ?? svgW - padX : null;
+    firstCliffIdx >= 0 ? currentCoords[firstCliffIdx]?.x ?? svgW - padX : null;
 
-  const playerIds = new Set(observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId));
-  const filteredEvents = [...observation.recentEvents]
+  const filteredRadio = [...curatedRadio]
     .reverse()
-    .filter((evt) => {
-      if (radioFilter === 'race_control') {
-        return (
-          evt.type === 'LOCAL_FLAG_CHANGED' ||
-          evt.type === 'GLOBAL_PHASE_CHANGED' ||
-          evt.type === 'WEATHER_CHANGED' ||
-          evt.type === 'SC_RESTART' ||
-          evt.type === 'CHECKERED_FLAG'
-        );
-      }
-      if (radioFilter === 'player') {
-        return evt.driverId ? playerIds.has(evt.driverId) : false;
-      }
-      return true;
-    })
-    .slice(0, 12);
+    .filter((msg) => radioFilter === 'all' || msg.category === radioFilter)
+    .slice(0, 14);
 
   const showStrategy = mode === 'full' || mode === 'strategy';
   const showRadio = mode === 'full' || mode === 'radio';
+
+  const wetCross = crossover.wetToInterThresholdPct;
+  const dryCross = crossover.interToDryThresholdPct;
+  const dryWidthPct = dryCross ?? 0;
+  const interWidthPct =
+    wetCross !== null ? Math.max(0, wetCross - dryWidthPct) : Math.max(0, 100 - dryWidthPct);
 
   return (
     <section className="panel strategy-panel" aria-label="策略分析与赛事电台">
       {showStrategy && (
         <>
-          {/* Card 1: Pit Rejoin Prediction */}
+          {/* Card 1: Pit Rejoin Prediction + Timing Window Comparison */}
           <div className="strat-card" data-testid="pit-rejoin-card">
             <div className="strat-card-head">
               <strong>
                 出站预测 · {selectedCar?.driverCode ?? '--'} → {targetMeta.shortLabel}
               </strong>
               <span className={`pill ${pitPrediction.valid ? 'pill-info' : 'pill-warn'}`}>
-                {pitPrediction.valid ? '模型分支估算' : '预测不可用'}
+                {pitPrediction.valid ? '同源分支预测' : '预测不可用'}
               </span>
             </div>
 
@@ -130,7 +152,7 @@ export function StrategySuite({
                 </strong>
               </div>
               <div className="rejoin-kpi">
-                <span className="muted-xs">换胎圈速差</span>
+                <span className="muted-xs">热稳态 / 出站圈差</span>
                 <strong
                   className={`mono ${
                     pitPrediction.projectedLapPaceDeltaMs <= 0 ? 'text-ok' : 'text-warn'
@@ -138,6 +160,11 @@ export function StrategySuite({
                 >
                   {pitPrediction.projectedLapPaceDeltaMs <= 0 ? '' : '+'}
                   {(pitPrediction.projectedLapPaceDeltaMs / 1000).toFixed(2)}s
+                  <small className="muted-xs">
+                    {' '}
+                    / {pitPrediction.outLapPaceDeltaMs <= 0 ? '' : '+'}
+                    {(pitPrediction.outLapPaceDeltaMs / 1000).toFixed(1)}s
+                  </small>
                 </strong>
               </div>
               <div className="rejoin-kpi">
@@ -152,6 +179,39 @@ export function StrategySuite({
               </div>
             </div>
 
+            <div className="pit-window-strip" data-testid="pit-window-strip">
+              {pitPrediction.pitWindowComparison.map((opt) => {
+                const gainSec =
+                  opt.netGainVsStayOutMs !== null
+                    ? (opt.netGainVsStayOutMs / 1000).toFixed(1)
+                    : null;
+                const gainSign =
+                  opt.netGainVsStayOutMs !== null && opt.netGainVsStayOutMs > 0 ? '+' : '';
+                return (
+                  <div
+                    key={opt.pitInLaps}
+                    className={`pit-win-cell ${opt.isRecommended ? 'is-best' : ''} ${
+                      !opt.valid ? 'is-disabled' : ''
+                    }`}
+                    title={opt.reason ?? `未来 ${opt.horizonLaps} 圈相对留场时间收益`}
+                  >
+                    <span className="pit-win-label">{opt.label}</span>
+                    <strong
+                      className={`mono pit-win-val ${
+                        opt.netGainVsStayOutMs !== null && opt.netGainVsStayOutMs > 0
+                          ? 'text-ok'
+                          : 'muted-xs'
+                      }`}
+                    >
+                      {opt.valid && gainSec !== null
+                        ? `${gainSign}${gainSec}s · P${opt.rejoinPosition ?? '-'}`
+                        : '—'}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+
             <div
               className={`rejoin-note ${
                 !pitPrediction.valid || pitPrediction.doubleStackWarning ? 'is-warning' : ''
@@ -161,95 +221,197 @@ export function StrategySuite({
             </div>
           </div>
 
-          {/* Card 2: Tyre Degradation Curve & Crossover */}
+          {/* Card 2: Dual-Curve Tyre Degradation + 5-Compound Table + Crossover */}
           <div className="strat-card" data-testid="tyre-strategy-chart">
             <div className="strat-card-head">
               <strong>
-                轮胎衰减与交叉点 · {selectedCar?.driverCode} ({selectedCar?.tyreCompound})
+                胎况与策略 · {selectedCar?.driverCode} ({selectedCar?.tyreCompound}) 剩{' '}
+                {tyreAnalysis.remainingLifePct}%
               </strong>
-              <span className={`pill pill-${cliffMeta.tone}`}>
-                胎温 {Math.round((selectedCar?.tyreTemperatureNorm ?? 1) * 100)}% · {cliffMeta.label}
-              </span>
+              <div className="tyre-head-actions">
+                <span className={`pill pill-${thermalMeta.tone}`} title={`当前风险：${cliffMeta.label}`}>
+                  {thermalMeta.label}
+                  {tyreAnalysis.lapsToCliff !== null ? ` · 崖${tyreAnalysis.lapsToCliff}L` : ''}
+                </span>
+                <div className="radio-filter-row" role="tablist" aria-label="轮胎分析视图切换">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tyreViewTab === 'curves'}
+                    data-testid="tyre-tab-curves"
+                    className={`btn-filter ${tyreViewTab === 'curves' ? 'active' : ''}`}
+                    onClick={() => setTyreViewTab('curves')}
+                  >
+                    曲线
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tyreViewTab === 'table'}
+                    data-testid="tyre-tab-table"
+                    className={`btn-filter ${tyreViewTab === 'table' ? 'active' : ''}`}
+                    onClick={() => setTyreViewTab('table')}
+                  >
+                    胎种表
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <svg
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              className="deg-svg"
-              role="img"
-              aria-label="未来 8 圈轮胎衰减单圈损失曲线"
-            >
-              {cliffZoneX !== null && (
-                <rect
-                  x={cliffZoneX}
-                  y={padY}
-                  width={Math.max(4, svgW - padX - cliffZoneX)}
-                  height={plotH}
-                  fill="rgba(229, 57, 53, 0.16)"
-                />
-              )}
-              <line
-                x1={padX}
-                y1={svgH - padY}
-                x2={svgW - padX}
-                y2={svgH - padY}
-                stroke="#343D4B"
-                strokeWidth="1"
-              />
-              <line
-                x1={padX}
-                y1={padY}
-                x2={padX}
-                y2={svgH - padY}
-                stroke="#343D4B"
-                strokeWidth="1"
-              />
-              {polylineStr && (
-                <polyline
-                  fill="none"
-                  stroke={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#4E92DF'}
-                  strokeWidth="2.2"
-                  points={polylineStr}
-                />
-              )}
-              {curveCoords.map(({ x, y, pt }) => (
-                <circle
-                  key={pt.lapOffset}
-                  cx={x}
-                  cy={y}
-                  r={pt.lapOffset === 0 ? 3.5 : 2.2}
-                  fill={
-                    pt.cliffRisk === 'cliff' || pt.cliffRisk === 'high' ? '#E53935' : '#E4E7EC'
-                  }
-                />
-              ))}
-              <text x={padX} y={svgH - 2} fill="#8E9AAE" fontSize="8.5">
-                当前
-              </text>
-              <text x={svgW - padX - 18} y={svgH - 2} fill="#8E9AAE" fontSize="8.5">
-                +8圈
-              </text>
-              <text x={padX + 4} y={padY + 7} fill="#8E9AAE" fontSize="8.5">
-                +{(maxDeltaMs / 1000).toFixed(1)}s/圈
-              </text>
-            </svg>
+            {tyreViewTab === 'curves' ? (
+              <>
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="deg-svg"
+                  role="img"
+                  aria-label="当前胎与候选胎未来圈速衰减与升温对比曲线"
+                >
+                  {cliffZoneX !== null && (
+                    <rect
+                      x={cliffZoneX}
+                      y={padY}
+                      width={Math.max(4, svgW - padX - cliffZoneX)}
+                      height={plotH}
+                      fill="rgba(229, 57, 53, 0.16)"
+                    />
+                  )}
+                  <line
+                    x1={padX}
+                    y1={yZero}
+                    x2={svgW - padX}
+                    y2={yZero}
+                    stroke="#4B5668"
+                    strokeDasharray="3 2"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1={padX}
+                    y1={padY}
+                    x2={padX}
+                    y2={svgH - padY}
+                    stroke="#343D4B"
+                    strokeWidth="1"
+                  />
+                  {candidatePolyline && (
+                    <polyline
+                      fill="none"
+                      stroke={targetMeta.color}
+                      strokeWidth="1.9"
+                      strokeDasharray="4 2.5"
+                      points={candidatePolyline}
+                    />
+                  )}
+                  {currentPolyline && (
+                    <polyline
+                      fill="none"
+                      stroke={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#4E92DF'}
+                      strokeWidth="2.2"
+                      points={currentPolyline}
+                    />
+                  )}
+                  {currentCoords.map(({ x, y, pt }) => (
+                    <circle
+                      key={`cur-${pt.lapOffset}`}
+                      cx={x}
+                      cy={y}
+                      r={pt.lapOffset === 0 ? 3.2 : 2}
+                      fill={
+                        pt.cliffRisk === 'cliff' || pt.cliffRisk === 'high' ? '#E53935' : '#E4E7EC'
+                      }
+                    />
+                  ))}
+                  <text x={2} y={Math.max(padY + 6, Math.min(svgH - 4, yZero + 3))} fill="#8E9AAE" fontSize="8">
+                    0.0
+                  </text>
+                  <text x={padX} y={svgH - 1} fill="#8E9AAE" fontSize="8">
+                    当前
+                  </text>
+                  <text x={svgW - padX - 20} y={svgH - 1} fill="#8E9AAE" fontSize="8">
+                    +{horizonLaps}圈
+                  </text>
+                  <text x={padX + 4} y={padY + 6} fill="#8E9AAE" fontSize="8">
+                    +{(maxDeltaMs / 1000).toFixed(1)}s
+                  </text>
+                </svg>
+
+                <div className="curve-legend muted-xs">
+                  <span>
+                    <i
+                      className="legend-swatch"
+                      style={{
+                        background: selectedSpec
+                          ? COMPOUND_META[selectedSpec.code].color
+                          : '#4E92DF',
+                      }}
+                    />
+                    现用 {tyreAnalysis.currentCompound}
+                  </span>
+                  <span>
+                    <i
+                      className="legend-swatch is-dashed"
+                      style={{ borderColor: targetMeta.color }}
+                    />
+                    候选 {selectedCompound}（含出站升温）
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="compound-table-wrap" data-testid="compound-strategy-table">
+                <table className="compound-table mono">
+                  <thead>
+                    <tr>
+                      <th>胎</th>
+                      <th>存</th>
+                      <th>出站圈</th>
+                      <th>稳态圈</th>
+                      <th>寿命</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tyreAnalysis.compoundTable.map((row) => {
+                      const meta = COMPOUND_META[row.compound];
+                      return (
+                        <tr
+                          key={row.compound}
+                          className={`${row.isOptimalNow ? 'is-optimal-comp' : ''} ${
+                            row.compound === selectedCompound ? 'is-target-comp' : ''
+                          }`}
+                        >
+                          <td>
+                            <span
+                              className="tyre-badge-xs"
+                              style={{ backgroundColor: meta.color, color: meta.textColor }}
+                            >
+                              {row.compound}
+                            </span>
+                          </td>
+                          <td>{row.availableSets}</td>
+                          <td>{formatLapTime(row.outLapTimeMs)}</td>
+                          <td>{formatLapTime(row.steadyLapTimeMs)}</td>
+                          <td>~{row.estimatedUsefulLaps}L</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <div className="crossover-bar-wrap">
               <div className="crossover-labels mono">
-                <span>干胎 &lt;{crossover.interToDryThresholdPct}%</span>
-                <span>半雨 {crossover.interToDryThresholdPct}–{crossover.wetToInterThresholdPct}%</span>
-                <span>全雨 &gt;{crossover.wetToInterThresholdPct}%</span>
+                <span>干胎 {dryCross !== null ? `<${dryCross}%` : '无优'}</span>
+                <span>
+                  半雨 {dryCross !== null ? `${dryCross}` : '0'}–{wetCross !== null ? `${wetCross}%` : '100%'}
+                </span>
+                <span>全雨 {wetCross !== null ? `>${wetCross}%` : '—'}</span>
               </div>
               <div className="crossover-track">
-                <div
-                  className="crossover-zone-dry"
-                  style={{ width: `${crossover.interToDryThresholdPct}%` }}
-                />
-                <div
-                  className="crossover-zone-inter"
-                  style={{
-                    width: `${Math.max(0, crossover.wetToInterThresholdPct - crossover.interToDryThresholdPct)}%`,
-                  }}
-                />
+                {dryWidthPct > 0 && (
+                  <div className="crossover-zone-dry" style={{ width: `${dryWidthPct}%` }} />
+                )}
+                {interWidthPct > 0 && (
+                  <div className="crossover-zone-inter" style={{ width: `${interWidthPct}%` }} />
+                )}
                 <div className="crossover-zone-wet" style={{ flex: 1 }} />
                 <div
                   className="crossover-needle"
@@ -257,9 +419,9 @@ export function StrategySuite({
                   title={`当前湿度 ${crossover.currentWetnessPct}%`}
                 />
               </div>
-              {difficulty === 'casual' && (
-                <div className="muted-xs crossover-explain">{crossover.explanation}</div>
-              )}
+              <div className="muted-xs crossover-explain">
+                {difficulty === 'casual' ? crossover.explanation : tyreAnalysis.modelNote}
+              </div>
             </div>
           </div>
         </>
@@ -268,18 +430,22 @@ export function StrategySuite({
       {showRadio && (
         <div className="strat-card radio-card">
           <div className="strat-card-head">
-            <strong>赛事与车队无线电</strong>
+            <strong>
+              关键电台 <small className="muted-xs">({internalEventCount}内部日志)</small>
+            </strong>
             <div className="radio-filter-row">
               {(
                 [
                   ['all', '全部'],
                   ['race_control', '赛控'],
                   ['player', '我方'],
+                  ['rival', '对手'],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
+                  data-testid={`radio-filter-${key}`}
                   className={`btn-filter ${radioFilter === key ? 'active' : ''}`}
                   onClick={() => setRadioFilter(key)}
                 >
@@ -303,14 +469,18 @@ export function StrategySuite({
           </div>
 
           <ul className="radio-list" data-testid="radio-list">
-            {filteredEvents.map((evt) => (
-              <li key={evt.id} className="radio-item">
-                <span className="mono radio-time">{formatRaceClock(evt.simulationTimeMs)}</span>
-                <span className="radio-msg">{evt.message}</span>
+            {filteredRadio.length === 0 ? (
+              <li className="radio-empty muted-xs">
+                当前无高优策略事件（常规过段计时已静默归档）。
               </li>
-            ))}
-            {filteredEvents.length === 0 && (
-              <li className="radio-item muted-sm">暂无符合筛选条件的无线电回传…</li>
+            ) : (
+              filteredRadio.map((evt) => (
+                <li key={evt.id} className={`radio-item sev-${evt.severity}`}>
+                  <span className="mono radio-time">{formatRaceClock(evt.simulationTimeMs)}</span>
+                  <span className={`radio-tag tag-${evt.category}`}>{evt.tag}</span>
+                  <span className="radio-msg">{evt.message}</span>
+                </li>
+              ))
             )}
           </ul>
         </div>

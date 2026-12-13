@@ -11,14 +11,17 @@ import type {
   TyreCompound,
   TyreCrossoverSummary,
   TyreDegCurvePoint,
+  TyreStrategyAnalysis,
 } from '@pitwall/contracts';
 import { buildPlayerObservation, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import {
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
+  computeTyreStrategyAnalysis,
   predictPitRejoin,
   type StaticScenarioMeta,
 } from '@pitwall/strategy-analysis';
+import { type CuratedRadioMessage, RadioFeedCurator } from './radioFeed.js';
 
 export type PlaybackSpeed = 1 | 2 | 5 | 10;
 
@@ -51,6 +54,8 @@ export interface GameControllerSnapshot {
   seed: number;
   alertBanner: string | null;
   lastActionNotice: string | null;
+  curatedRadio: CuratedRadioMessage[];
+  internalEventCount: number;
 }
 
 export class GameController {
@@ -62,8 +67,8 @@ export class GameController {
   private speed: PlaybackSpeed = 2;
   private recentEvents: RaceEvent[] = [];
   private diagnosticLogs: DiagnosticLogEntry[] = [];
+  private radioCurator = new RadioFeedCurator();
   private commandCounter = 0;
-  private alertBanner: string | null = null;
   private lastActionNotice: string | null = null;
   private prevObservation: PlayerObservation | null = null;
   private lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -71,13 +76,14 @@ export class GameController {
   private pitPredCache = new Map<string, PitRejoinPrediction>();
   private crossoverCache: { revision: number; data: TyreCrossoverSummary } | null = null;
   private degCurveCache = new Map<string, TyreDegCurvePoint[]>();
+  private tyreAnalysisCache = new Map<string, TyreStrategyAnalysis>();
 
   constructor(bundle: ScenarioBundle, seed = 202604, difficulty: GameDifficulty = 'casual') {
     this.bundle = bundle;
     this.seed = seed;
     this.difficulty = difficulty;
     this.state = initialize(bundle, seed);
-    this.alertBanner = '策略指挥台就绪：支持实时进站预测、轮胎曲线与 60fps 赛道追踪。';
+    this.radioCurator.reset('策略指挥台就绪：无线电仅播报高价值决策事件（普通赛段归档至内部日志）。');
   }
 
   getBundleMeta(): StaticScenarioMeta {
@@ -102,12 +108,14 @@ export class GameController {
     this.pitPredCache.clear();
     this.crossoverCache = null;
     this.degCurveCache.clear();
+    this.tyreAnalysisCache.clear();
     this.state = initialize(bundle, seed);
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
-    this.alertBanner =
+    this.radioCurator.reset(
       difficulty === 'casual'
-        ? '休闲模式：已开启策略交叉点与进站预测辅助（同一纯模拟内核）。'
-        : '专业模式：完整独立决策，保留客观模型估算区间。';
+        ? '休闲模式：已开启策略对比、进站窗口收益与智能无线电降噪。'
+        : '专业模式：无线电仅保留高优赛控/我方/主要对手战略事件。',
+    );
     this.lastActionNotice = null;
     return this.getSnapshot();
   }
@@ -252,15 +260,42 @@ export class GameController {
     if (this.degCurveCache.size > 20) {
       this.degCurveCache.clear();
     }
+    const driverMgmt =
+      this.bundle.drivers.drivers.find((d) => d.id === driverId)?.tyreManagement ?? 0.85;
     const curve = computeTyreDegradationCurveForCar(
       observation,
       this.bundle.circuit,
       this.bundle.season,
       driverId,
       8,
+      driverMgmt,
     );
     this.degCurveCache.set(key, curve);
     return curve;
+  }
+
+  getTyreStrategyAnalysis(
+    observation: PlayerObservation,
+    driverId: string,
+    candidateCompound: TyreCompound,
+  ): TyreStrategyAnalysis {
+    const key = `${observation.revision}:${driverId}:${candidateCompound}`;
+    const cached = this.tyreAnalysisCache.get(key);
+    if (cached) return cached;
+    if (this.tyreAnalysisCache.size > 24) {
+      this.tyreAnalysisCache.clear();
+    }
+    const analysis = computeTyreStrategyAnalysis(
+      observation,
+      this.bundle.circuit,
+      this.bundle.season,
+      this.bundle.drivers,
+      driverId,
+      candidateCompound,
+      8,
+    );
+    this.tyreAnalysisCache.set(key, analysis);
+    return analysis;
   }
 
   getSnapshot(): GameControllerSnapshot {
@@ -274,8 +309,10 @@ export class GameController {
       speed: this.speed,
       difficulty: this.difficulty,
       seed: this.seed,
-      alertBanner: this.alertBanner,
+      alertBanner: this.radioCurator.getAlertBanner(),
       lastActionNotice: this.lastActionNotice,
+      curatedRadio: this.radioCurator.getMessages(),
+      internalEventCount: this.radioCurator.getInternalEventCount(),
     };
   }
 
@@ -286,25 +323,7 @@ export class GameController {
   private appendLogs(events: RaceEvent[], diagnostics: DiagnosticLogEntry[]): void {
     if (events.length > 0) {
       this.recentEvents = [...this.recentEvents, ...events].slice(-50);
-      for (const evt of events) {
-        if (
-          evt.type === 'WEATHER_CHANGED' ||
-          evt.type === 'LOCAL_FLAG_CHANGED' ||
-          evt.type === 'GLOBAL_PHASE_CHANGED' ||
-          evt.type === 'SC_RESTART' ||
-          evt.type === 'BLUE_FLAG_YIELD' ||
-          evt.type === 'TYRE_CLIFF_WARNING' ||
-          evt.type === 'PIT_ENTRY' ||
-          (evt.type === 'OVERTAKE_COMPLETED' &&
-            evt.driverId &&
-            this.state.playerDriverIds.includes(evt.driverId)) ||
-          evt.type === 'CHECKERED_FLAG' ||
-          evt.type === 'PIT_QUEUED' ||
-          evt.type === 'COMMAND_REJECTED'
-        ) {
-          this.alertBanner = evt.message;
-        }
-      }
+      this.radioCurator.ingest(events, this.state);
     }
     if (diagnostics.length > 0) {
       this.diagnosticLogs = [...this.diagnosticLogs, ...diagnostics].slice(-120);

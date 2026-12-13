@@ -5,7 +5,7 @@ import type {
   PlayerObservation,
   TyreCompound,
 } from '@pitwall/contracts';
-import { CLIFF_RISK_META, COMPOUND_META } from './format.js';
+import { CLIFF_RISK_META, COMPOUND_META, formatThermalZoneLabel } from './format.js';
 
 interface DualCarCommandsProps {
   observation: PlayerObservation;
@@ -110,7 +110,7 @@ function CarCommandCard({
             {car.tyreCompound}
           </span>
           <span className="mono muted-xs">
-            {car.tyreWearPct}% · 温{Math.round(car.tyreTemperatureNorm * 100)}%
+            磨{car.tyreWearPct}% · {formatThermalZoneLabel(car.tyreTemperatureNorm).label}
           </span>
           {(car.tyreCliffRisk === 'high' || car.tyreCliffRisk === 'cliff') && (
             <span className={`pill pill-${cliffMeta.tone}`}>{cliffMeta.label}</span>

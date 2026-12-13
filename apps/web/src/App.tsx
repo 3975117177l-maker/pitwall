@@ -6,6 +6,7 @@ import type {
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PredictionWorkerResponse } from './app/predictionWorker.js';
 import {
   GameController,
   type GameControllerSnapshot,
@@ -73,17 +74,82 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
   const [pitPredictionState, setPitPredictionState] = useState<PitRejoinPrediction | null>(null);
 
+  const workerRef = useRef<Worker | null>(null);
+  const jobIdRef = useRef(0);
+  const lastAppliedJobRef = useRef(0);
+  const lastReqKeyRef = useRef('');
+  const latestSelectionRef = useRef<{ driverId: string; compound: TyreCompound }>({
+    driverId: bundle.scenario.playerDriverIds[0],
+    compound: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
+  });
+
   const activeCompound: TyreCompound =
     selectedCompounds[selectedDriverId] ??
     (bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I');
+  latestSelectionRef.current = { driverId: selectedDriverId, compound: activeCompound };
+
+  const bundleMeta = useMemo(
+    () => ({
+      circuit: bundle.circuit,
+      season: bundle.season,
+      drivers: bundle.drivers,
+      ruleset: bundle.ruleset,
+    }),
+    [bundle],
+  );
+
+  useEffect(() => {
+    if (typeof Worker === 'undefined') return;
+    const worker = new Worker(new URL('./app/predictionWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+    worker.onmessage = (event: MessageEvent<PredictionWorkerResponse>) => {
+      const { jobId, prediction } = event.data;
+      if (jobId < lastAppliedJobRef.current) return;
+      const curSel = latestSelectionRef.current;
+      if (prediction.driverId !== curSel.driverId || prediction.targetCompound !== curSel.compound) {
+        return;
+      }
+      lastAppliedJobRef.current = jobId;
+      setPitPredictionState(prediction);
+    };
+    workerRef.current = worker;
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (screen !== 'pitwall' || snapshot.observation.phase === 'finished') return;
     if (typeof window !== 'undefined' && window.innerWidth <= 900 && mobileTab !== 'strategy') {
       return;
     }
-    let cancelled = false;
     const obs = snapshot.observation;
+    const bucket = Math.floor(obs.revision / 8);
+    const cmdId = obs.playerCommands[0]?.commandId ?? '';
+    const reqKey = `${bundle.scenario.id}:${snapshot.seed}:${bucket}:${selectedDriverId}:${activeCompound}:${cmdId}`;
+    if (lastReqKeyRef.current === reqKey) return;
+    lastReqKeyRef.current = reqKey;
+
+    jobIdRef.current += 1;
+    const currentJobId = jobIdRef.current;
+
+    if (workerRef.current) {
+      workerRef.current.postMessage({
+        jobId: currentJobId,
+        observation: obs,
+        meta: bundleMeta,
+        request: {
+          driverId: selectedDriverId,
+          targetCompound: activeCompound,
+          includeTeammatePending: true,
+        },
+      });
+      return;
+    }
+
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       if (cancelled || !controllerRef.current) return;
       const pred = controllerRef.current.getPitPrediction(obs, selectedDriverId, activeCompound);
@@ -99,6 +165,7 @@ export function App() {
     screen,
     mobileTab,
     bundle.scenario.id,
+    bundleMeta,
     snapshot.seed,
     snapshot.observation.revision,
     snapshot.observation.phase,
@@ -125,6 +192,7 @@ export function App() {
     const nextBundle = getScenarioBundleById(nextId);
     setSelectedScenarioId(nextId);
     setLoadWarning(null);
+    lastReqKeyRef.current = '';
     setPitPredictionState(null);
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('scenario', nextId);
@@ -137,6 +205,7 @@ export function App() {
 
   const handleStartRace = () => {
     const next = controllerRef.current!.startNew(bundle, 202604, difficulty);
+    lastReqKeyRef.current = '';
     setPitPredictionState(null);
     setSnapshot(next);
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
@@ -145,6 +214,7 @@ export function App() {
   };
 
   const handleRestartSameSeed = () => {
+    lastReqKeyRef.current = '';
     setPitPredictionState(null);
     setSnapshot(controllerRef.current!.restartSameSeed());
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
@@ -229,11 +299,21 @@ export function App() {
           gapBehindMs: null,
           doubleStackWarning: false,
           expectedQueueWaitMs: 0,
+          outLapPaceDeltaMs: 0,
           projectedLapPaceDeltaMs: 0,
+          pitWindowComparison: [
+            { pitInLaps: 0, label: '本圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
+            { pitInLaps: 1, label: '+1圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
+            { pitInLaps: 2, label: '+2圈停', valid: false, rejoinPosition: null, netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false },
+          ],
           note: '正在后台分支推演最新出站窗口...',
         };
   const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
-  const degCurve = controllerRef.current!.getTyreDegCurve(snapshot.observation, selectedDriverId);
+  const tyreAnalysis = controllerRef.current!.getTyreStrategyAnalysis(
+    snapshot.observation,
+    selectedDriverId,
+    activeCompound,
+  );
 
   return (
     <div className="pitwall-shell">
@@ -318,7 +398,9 @@ export function App() {
             selectedCompound={activeCompound}
             pitPrediction={pitPrediction}
             crossover={crossover}
-            degCurve={degCurve}
+            tyreAnalysis={tyreAnalysis}
+            curatedRadio={snapshot.curatedRadio}
+            internalEventCount={snapshot.internalEventCount}
             mode="full"
           />
         </div>

@@ -112,9 +112,20 @@ try {
     `Desktop vertical scroll detected (expected 100vh zero-scroll at 1440x900): ${JSON.stringify(desktopSize)}`,
   );
 
-  // Check async Strategy Suite prediction reactivity
+  // Check async Strategy Suite prediction reactivity + pit window strip + compound table toggle
   await page.locator('[data-testid="pit-rejoin-card"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="pit-window-strip"]').waitFor({ state: 'visible' });
   await page.locator('[data-testid="tyre-strategy-chart"]').waitFor({ state: 'visible' });
+  const winCount = await page.locator('[data-testid="pit-window-strip"] .pit-win-cell').count();
+  assert(winCount === 3, `Expected 3 pit timing comparison cells, got ${winCount}`);
+
+  // Verify 5-compound comparison table switches cleanly
+  await page.locator('[data-testid="tyre-tab-table"]').click();
+  await page.locator('[data-testid="compound-strategy-table"]').waitFor({ state: 'visible' });
+  const compRows = await page.locator('[data-testid="compound-strategy-table"] tbody tr').count();
+  assert(compRows === 5, `Expected 5 compound rows in tyre table, got ${compRows}`);
+  await page.locator('[data-testid="tyre-tab-curves"]').click();
+
   const desktopCmds = page.locator('.desktop-dual-commands');
   await desktopCmds.locator('[data-testid="tyre-drv-lec-I"]').click();
   await page.waitForFunction(
@@ -177,6 +188,11 @@ try {
   );
 
   await page.waitForTimeout(3500);
+  const radioText = await page.locator('[data-testid="radio-list"]').innerText();
+  assert(
+    !/完成 S[123]/.test(radioText) && !/完成第 \d+ 圈/.test(radioText),
+    `Curated radio must exclude high-frequency sector/lap completion chatter, saw: ${radioText}`,
+  );
   const pitwallShot = path.join(OUT_DIR, 'sprint3-desktop-monaco-pitwall.png');
   if (!(await page.locator('[data-testid="settlement-screen"]').isVisible())) {
     await page.screenshot({ path: pitwallShot, fullPage: false });

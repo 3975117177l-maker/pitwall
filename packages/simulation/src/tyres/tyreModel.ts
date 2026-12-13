@@ -3,11 +3,13 @@ import type {
   CircuitSchema,
   DriverProfile,
   PaceMode,
+  RacePhase,
   SeasonSchema,
   TyreCliffRisk,
   TyreCompound,
   TyreCompoundSpec,
   TyreDegCurvePoint,
+  TyreThermalZone,
 } from '@pitwall/contracts';
 
 const PACE_WEAR_MULTIPLIER: Record<PaceMode, number> = {
@@ -16,11 +18,87 @@ const PACE_WEAR_MULTIPLIER: Record<PaceMode, number> = {
   push: 1.25,
 };
 
+const PACE_EQUILIBRIUM_TEMP: Record<PaceMode, number> = {
+  save: 0.94,
+  normal: 1.0,
+  push: 1.13,
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function getTyreThermalZone(temperatureNorm: number): TyreThermalZone {
+  if (temperatureNorm < 0.92) return 'cold';
+  if (temperatureNorm <= 1.05) return 'optimal';
+  return 'hot';
+}
+
 export function computeTyreCliffRisk(wear: number, spec: TyreCompoundSpec): TyreCliffRisk {
   if (wear >= spec.cliffWearThreshold + 0.08) return 'cliff';
   if (wear >= spec.cliffWearThreshold) return 'high';
   if (wear >= spec.cliffWearThreshold * 0.72) return 'medium';
   return 'low';
+}
+
+/**
+ * Shared first-order thermal + wear integrator used identically by both the
+ * authoritative race engine and isolated strategy-analysis projections.
+ * NOTE: Thresholds (0.92-1.05 optimal zone, +35% overheat wear, ~30% cliff ref)
+ * are Pitwall game-reference mechanics rather than empirical telemetry constants.
+ */
+export function advanceTyreState(args: {
+  wear: number;
+  temperatureNorm: number;
+  spec: TyreCompoundSpec;
+  driverTyreManagement: number;
+  paceMode: PaceMode;
+  lapFraction: number;
+  avgWetness: number;
+  trackTempC: number;
+  racePhase: RacePhase;
+}): { wear: number; temperatureNorm: number } {
+  const {
+    wear,
+    temperatureNorm,
+    spec,
+    driverTyreManagement,
+    paceMode,
+    lapFraction,
+    avgWetness,
+    trackTempC,
+    racePhase,
+  } = args;
+
+  let equilibriumTemp = PACE_EQUILIBRIUM_TEMP[paceMode] + (trackTempC - 26) * 0.004;
+  if (racePhase === 'safety_car' || racePhase === 'vsc') {
+    equilibriumTemp = 0.8 + (trackTempC - 26) * 0.002;
+  } else {
+    if (spec.code === 'W' && avgWetness < 0.35) {
+      equilibriumTemp += 0.22;
+    } else if (spec.code === 'I' && avgWetness < 0.14) {
+      equilibriumTemp += 0.16;
+    }
+  }
+
+  const tau = Math.max(0.18, spec.warmupLaps * 0.65);
+  const decay = Math.exp(-Math.max(0, lapFraction) / tau);
+  const nextTemp = clamp(equilibriumTemp + (temperatureNorm - equilibriumTemp) * decay, 0.25, 1.35);
+
+  const overheatFactor = clamp((nextTemp - 1.05) / 0.25, 0, 1);
+  const thermalWearMultiplier = 1 + 0.35 * overheatFactor;
+  const baseLapWear = spec.degPerLapMs / 4800;
+  const driverMgmtFactor = 1.15 - driverTyreManagement * 0.3;
+  const paceFactor = PACE_WEAR_MULTIPLIER[paceMode];
+  const nextWear = Math.min(
+    1,
+    Math.max(0, wear) + baseLapWear * driverMgmtFactor * paceFactor * thermalWearMultiplier * Math.max(0, lapFraction),
+  );
+
+  return {
+    wear: nextWear,
+    temperatureNorm: nextTemp,
+  };
 }
 
 export function computeWearIncrement(
@@ -29,26 +107,27 @@ export function computeWearIncrement(
   season: SeasonSchema,
   lapFraction: number,
   avgWetness: number,
+  trackTempC = 28,
+  racePhase: RacePhase = 'running',
 ): number {
   const spec = season.compounds[car.tyre.compound];
-  const baseLapWear = spec.degPerLapMs / 4800; // ~0.023 to 0.060 wear per lap
-  const driverMgmtFactor = 1.15 - driver.tyreManagement * 0.3;
-  const paceFactor = PACE_WEAR_MULTIPLIER[car.paceMode];
-
-  // Wet tyres overheat and wear faster on a drying track
-  let thermalWearPenalty = 1.0;
-  if (spec.code === 'W' && avgWetness < 0.35) {
-    thermalWearPenalty = 1.35;
-  } else if (spec.code === 'I' && avgWetness < 0.12) {
-    thermalWearPenalty = 1.25;
-  }
-
-  return Math.max(0, baseLapWear * driverMgmtFactor * paceFactor * thermalWearPenalty * lapFraction);
+  const next = advanceTyreState({
+    wear: car.tyre.wear,
+    temperatureNorm: car.tyre.temperatureNorm,
+    spec,
+    driverTyreManagement: driver.tyreManagement,
+    paceMode: car.paceMode,
+    lapFraction,
+    avgWetness,
+    trackTempC,
+    racePhase,
+  });
+  return Math.max(0, next.wear - car.tyre.wear);
 }
 
 /**
- * Quadratic + nonlinear cliff degradation model per GDD:
- * D(x) = a*x + b*x^2 + c*max(0, x - L)^2
+ * Quadratic + distinct post-cliff degradation ramp per Sprint 3 engineering audit:
+ * D(w) = a*w + b*w^2 + (w > L ? 420*(w-L)/0.08 + cliffPenalty*((w-L)/(1-L))^2 : 0)
  */
 export function computeTyreWearPenaltyMs(wear: number, spec: TyreCompoundSpec): number {
   const x = Math.max(0, wear);
@@ -57,14 +136,26 @@ export function computeTyreWearPenaltyMs(wear: number, spec: TyreCompoundSpec): 
   const cliffExcess = Math.max(0, x - spec.cliffWearThreshold);
   const cliffScale = Math.max(0.05, 1 - spec.cliffWearThreshold);
   const cliffDeg =
-    cliffExcess > 0 ? spec.cliffPenaltyMs * Math.pow(cliffExcess / cliffScale, 2) : 0;
+    cliffExcess > 0
+      ? 420 * (cliffExcess / 0.08) + spec.cliffPenaltyMs * Math.pow(cliffExcess / cliffScale, 2)
+      : 0;
   return a * x + b * x * x + cliffDeg;
+}
+
+export function computeThermalPenaltyMs(temperatureNorm: number, spec: TyreCompoundSpec): number {
+  const coldPenalty =
+    temperatureNorm < 0.95
+      ? spec.warmupPenaltyMs * clamp((0.95 - temperatureNorm) / 0.65, 0, 1)
+      : 0;
+  const overheatPenalty =
+    temperatureNorm > 1.05 ? 320 * clamp((temperatureNorm - 1.05) / 0.25, 0, 1) : 0;
+  return coldPenalty + overheatPenalty;
 }
 
 export function computeWetnessMismatchMs(sectorWetness: number, spec: TyreCompoundSpec): number {
   if (sectorWetness < spec.optimalWetnessMin) {
     const gap = spec.optimalWetnessMin - sectorWetness;
-    return spec.mismatchPenaltyMs * Math.min(1.25, gap / 0.30);
+    return spec.mismatchPenaltyMs * Math.min(1.25, gap / 0.3);
   }
   if (sectorWetness > spec.optimalWetnessMax) {
     const gap = sectorWetness - spec.optimalWetnessMax;
@@ -80,9 +171,9 @@ export function computeTyreDeltaMs(
 ): number {
   const spec = season.compounds[car.tyre.compound];
   const degMs = computeTyreWearPenaltyMs(car.tyre.wear, spec);
-  const warmupDelta = spec.warmupPenaltyMs * Math.max(0, 1 - car.tyre.temperatureNorm);
+  const thermalDelta = computeThermalPenaltyMs(car.tyre.temperatureNorm, spec);
   const mismatchDelta = computeWetnessMismatchMs(sectorWetness, spec);
-  return spec.baseLapDeltaMs + degMs + warmupDelta + mismatchDelta;
+  return spec.baseLapDeltaMs + degMs + thermalDelta + mismatchDelta;
 }
 
 export function evaluateCompoundLapTimeMs(args: {
@@ -96,7 +187,7 @@ export function evaluateCompoundLapTimeMs(args: {
 }): number {
   const spec = args.season.compounds[args.compound];
   const degMs = computeTyreWearPenaltyMs(args.wear, spec);
-  const warmupDelta = spec.warmupPenaltyMs * Math.max(0, 1 - args.temperatureNorm);
+  const thermalDelta = computeThermalPenaltyMs(args.temperatureNorm, spec);
   const mismatchDelta = computeWetnessMismatchMs(args.avgWetness, spec);
   const trackWetSlowdownMs = args.avgWetness * 4200;
   const gripDeltaMs = (1 - args.gripLevel) * 1400;
@@ -104,7 +195,7 @@ export function evaluateCompoundLapTimeMs(args: {
     args.circuit.baseLapTimeMs +
       spec.baseLapDeltaMs +
       degMs +
-      warmupDelta +
+      thermalDelta +
       mismatchDelta +
       trackWetSlowdownMs +
       gripDeltaMs,
@@ -119,30 +210,60 @@ export function buildTyreDegradationCurve(args: {
   currentTempNorm: number;
   avgWetness: number;
   gripLevel: number;
+  driverTyreManagement?: number;
+  paceMode?: PaceMode;
+  trackTempC?: number;
+  racePhase?: RacePhase;
+  baselineLapTimeMs?: number;
   lapsAhead?: number;
 }): TyreDegCurvePoint[] {
   const spec = args.season.compounds[args.compound];
   const totalLaps = Math.max(1, args.lapsAhead ?? 8);
-  const baseWearPerLap = spec.degPerLapMs / 4800;
   const points: TyreDegCurvePoint[] = [];
 
+  let wear = clamp(args.currentWear, 0, 1);
+  let temp = clamp(args.currentTempNorm, 0.25, 1.35);
+
+  let baselineMs = args.baselineLapTimeMs;
+
   for (let lap = 0; lap <= totalLaps; lap += 1) {
-    const projectedWear = Math.min(1, args.currentWear + baseWearPerLap * lap);
-    const projectedTemp = Math.min(1, args.currentTempNorm + lap * 0.65);
+    if (lap > 0) {
+      const next = advanceTyreState({
+        wear,
+        temperatureNorm: temp,
+        spec,
+        driverTyreManagement: args.driverTyreManagement ?? 0.85,
+        paceMode: args.paceMode ?? 'normal',
+        lapFraction: 1,
+        avgWetness: args.avgWetness,
+        trackTempC: args.trackTempC ?? 28,
+        racePhase: args.racePhase ?? 'running',
+      });
+      wear = next.wear;
+      temp = next.temperatureNorm;
+    }
+
     const projectedLapTimeMs = evaluateCompoundLapTimeMs({
       circuit: args.circuit,
       season: args.season,
       compound: args.compound,
-      wear: projectedWear,
-      temperatureNorm: projectedTemp,
+      wear,
+      temperatureNorm: temp,
       avgWetness: args.avgWetness,
       gripLevel: args.gripLevel,
     });
+    if (baselineMs === undefined) {
+      baselineMs = projectedLapTimeMs;
+    }
+
     points.push({
       lapOffset: lap,
-      projectedWearPct: Math.round(projectedWear * 100),
+      projectedWearPct: Math.round(wear * 100),
+      remainingLifePct: Math.max(0, Math.round((1 - wear) * 100)),
       projectedLapTimeMs,
-      cliffRisk: computeTyreCliffRisk(projectedWear, spec),
+      deltaVsStartMs: projectedLapTimeMs - baselineMs,
+      cliffRisk: computeTyreCliffRisk(wear, spec),
+      thermalZone: getTyreThermalZone(temp),
     });
   }
   return points;

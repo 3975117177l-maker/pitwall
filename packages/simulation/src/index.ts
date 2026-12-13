@@ -19,9 +19,13 @@ export {
   SC_PACK_GAP_M,
 } from './traffic/trafficModel.js';
 export {
+  advanceTyreState,
   buildTyreDegradationCurve,
+  computeThermalPenaltyMs,
   computeTyreCliffRisk,
   computeTyreDeltaMs,
+  computeTyreWearPenaltyMs,
   evaluateCompoundLapTimeMs,
+  getTyreThermalZone,
 } from './tyres/tyreModel.js';
 export { evaluateRivalCommands } from './rivals/rivalAi.js';
