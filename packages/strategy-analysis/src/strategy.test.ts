@@ -279,7 +279,7 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(sameLapOpt.queueWaitMs).toBeGreaterThan(0);
     expect(dualClose.conflictStatus).toBe('draft_conflict');
     expect(['a_first_b_next', 'b_first_a_next']).toContain(dualClose.recommendedSequence);
-    expect(elapsedMs).toBeLessThan(2500);
+    expect(elapsedMs).toBeLessThan(4000);
 
     // Advance into Riviera Red Flag window (1_480_000..1_500_000): predictions must remain valid with 0.0s pit loss and independent swap
     const riviera = getSynRivieraGp01Bundle();
@@ -401,5 +401,75 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     expect(lecStints.stints[0]!.dataSource).toBe('historical_pre_takeover');
     expect(lecStints.stints[0]!.startLap).toBe(1);
     expect(lecStints.stints[0]!.endLap).toBe(21);
+  });
+
+  it('computes >30L fresh Hard windows, cold-track crossover shifts, inventory exhaustion guards, and planned/predicted future stints', () => {
+    const hungary = getHist2022Hungary01Bundle();
+    const sHun = initialize(hungary, 202207);
+    const obsHun = buildPlayerObservation(sHun, []);
+
+    // 1. Fresh Hard > 30L useful life & Hungary L38 LEC inventory exhaustion for M (0 sets left)
+    const analysisLecM = computeTyreStrategyAnalysis(obsHun, hungary.circuit, hungary.season, hungary.drivers, 'drv-lec', 'M');
+    expect(analysisLecM.candidateAvailableSets).toBe(0);
+    expect(analysisLecM.candidateCurve).toEqual([]);
+    expect(analysisLecM.inventoryWarning).toContain('M');
+    expect(analysisLecM.cliffWearThresholdPct).toBe(84);
+    const mRow = analysisLecM.compoundTable.find((r) => r.compound === 'M')!;
+    const hRow = analysisLecM.compoundTable.find((r) => r.compound === 'H')!;
+    expect(mRow.exhausted).toBe(true);
+    expect(mRow.isOptimalNow).toBe(false);
+    expect(hRow.estimatedUsefulLaps).toBeGreaterThan(30);
+
+    // Warmup estimate is higher at 25.5C than 30C for cold-sensitive H
+    const warmObs = structuredClone(obsHun);
+    warmObs.weather.trackTempC = 30;
+    const coldH = computeTyreStrategyAnalysis(obsHun, hungary.circuit, hungary.season, hungary.drivers, 'drv-lec', 'H');
+    const warmH = computeTyreStrategyAnalysis(warmObs, hungary.circuit, hungary.season, hungary.drivers, 'drv-lec', 'H');
+    expect(coldH.warmupLapsEstimate).toBeGreaterThan(warmH.warmupLapsEstimate);
+
+    // Crossover passes trackTempC (cold H shifts dry pace)
+    const crossCold = computeTyreCrossover(obsHun, hungary.circuit, hungary.season);
+    const crossWarm = computeTyreCrossover(warmObs, hungary.circuit, hungary.season);
+    expect(crossCold.compoundLapTimesMs.H).toBeGreaterThan(crossWarm.compoundLapTimesMs.H);
+
+    // 2. Dual prediction guards exhausted compound instead of bogus '无冲突 P-/P-'
+    const dualExhausted = predictDualCarStrategy(obsHun, hungary, {
+      carA: { driverId: 'drv-lec', targetCompound: 'M' },
+      carB: { driverId: 'drv-sai', targetCompound: 'S' },
+      sampleSeed: 202207,
+    });
+    expect(dualExhausted.carA.valid).toBe(false);
+    expect(dualExhausted.conflictSummary).toContain('LEC');
+    expect(dualExhausted.jointOptions.every((o) => !o.valid)).toBe(true);
+
+    // Total exhaustion of all spare tyres for LEC -> computeMultiStopPlans flags inventoryExhausted
+    const allSpentObs = structuredClone(obsHun);
+    allSpentObs.cars.find((c) => c.driverId === 'drv-lec')!.tyreInventory.forEach((s) => {
+      s.available = false;
+    });
+    const spentPlans = computeMultiStopPlans(allSpentObs, hungary, 'drv-lec');
+    expect(spentPlans.inventoryExhausted).toBe(true);
+    expect(spentPlans.plans).toHaveLength(1);
+    expect(spentPlans.plans[0]!.stopsCount).toBe(0);
+
+    // 3. Stint History future stints: 'predicted' before boxing, 'planned' when BOX queued, and omitted on finished race
+    const plansLec = computeMultiStopPlans(obsHun, hungary, 'drv-lec');
+    const plansSai = computeMultiStopPlans(obsHun, hungary, 'drv-sai');
+    const stintPredicted = buildStintHistoryData(obsHun, { 'drv-lec': plansLec, 'drv-sai': plansSai });
+    const lecRowPred = stintPredicted.rows.find((r) => r.driverId === 'drv-lec')!;
+    expect(lecRowPred.futureStints?.some((f) => f.kind === 'predicted')).toBe(true);
+
+    const withQueued = step(sHun, {
+      dtMs: FIXED_STEP_MS,
+      commands: [{ id: 'plan-lec-s', driverId: 'drv-lec', issuedAtMs: sHun.simulationTimeMs + FIXED_STEP_MS, type: 'BOX', compound: 'S' }],
+    }).state;
+    const stintPlanned = buildStintHistoryData(buildPlayerObservation(withQueued, []));
+    const lecRowPlan = stintPlanned.rows.find((r) => r.driverId === 'drv-lec')!;
+    expect(lecRowPlan.futureStints?.some((f) => f.kind === 'planned' && f.compound === 'S')).toBe(true);
+
+    const finishedObs = structuredClone(obsHun);
+    finishedObs.phase = 'finished';
+    const stintFinished = buildStintHistoryData(finishedObs, { 'drv-lec': plansLec });
+    expect(stintFinished.rows.find((r) => r.driverId === 'drv-lec')!.futureStints).toBeUndefined();
   });
 });

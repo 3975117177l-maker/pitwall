@@ -94,7 +94,10 @@ export function evaluateAndAdvanceIncidents(
       }
       if (active.stage === 'sc') {
         active.stage = 'red_flag';
-        active.nextTransitionAtMs = nextTimeMs + 50_000;
+        const redDurationMs = state.incidentConfig?.redFlagDurationMs ?? 50_000;
+        active.nextTransitionAtMs = nextTimeMs + redDurationMs;
+        state.redFlagCount = (state.redFlagCount ?? 0) + 1;
+        state.lastSevereIncidentLap = state.leaderCompletedLaps + 1;
         transitionRacePhase(
           state,
           'red_flag',
@@ -108,6 +111,14 @@ export function evaluateAndAdvanceIncidents(
       }
       if (active.stage === 'red_flag') {
         state.activeIncident = null;
+        const clockOverheadMs = state.incidentConfig?.redFlagTotalClockOverheadMs ?? 0;
+        if (clockOverheadMs > 0) {
+          state.raceClock.totalElapsedMs += clockOverheadMs;
+          state.raceClock.totalRemainingMs =
+            state.raceClock.maxTotalElapsedMs !== null
+              ? Math.max(0, state.raceClock.maxTotalElapsedMs - state.raceClock.totalElapsedMs)
+              : null;
+        }
         transitionRacePhase(
           state,
           'running',
@@ -146,8 +157,9 @@ export function evaluateAndAdvanceIncidents(
   const empiricalRate =
     0.018 * riskFactor * (1 + avgWetness * 0.7) +
     runningCount * (0.0007 + 0.0005 * riskFactor * (1 + avgWetness * 0.9));
-  const basePerLap = cfg.baseRatePerLap ?? empiricalRate;
-  const lapProb = Math.min(0.45, basePerLap * riskFactor * (1 + avgWetness * 0.75));
+  const basePerLap =
+    cfg.baseRatePerLap !== undefined ? cfg.baseRatePerLap * riskFactor : empiricalRate;
+  const lapProb = Math.min(0.45, basePerLap * (1 + avgWetness * 0.75));
 
   const { value: triggerRoll, nextState: s1 } = nextStreamFloat(
     state.rngState,
@@ -199,15 +211,26 @@ export function evaluateAndAdvanceIncidents(
 
   const sectorIdx = victim.sectorIndex;
   const driverCode = state.drivers[victim.driverId]?.code ?? victim.driverId;
+  const maxRedFlags = cfg.maxRedFlagsPerRace ?? 1;
+  const minLapsBetween = cfg.minLapsBetweenSevere ?? 12;
+  const minRemainingForRf = cfg.minRemainingLapsForRedFlag ?? 6;
+  const redFlagCapOk = (state.redFlagCount ?? 0) < maxRedFlags;
+  const cooldownOk =
+    state.lastSevereIncidentLap === undefined ||
+    currentLap - state.lastSevereIncidentLap >= minLapsBetween;
   const canSevere =
     currentLap >= (cfg.minLapBeforeSevere ?? 18) &&
+    remainingLaps >= minRemainingForRf &&
+    redFlagCapOk &&
+    cooldownOk &&
     state.ruleset.requiredCapabilities.includes('red_flag_restart');
   const severeProb = canSevere ? (cfg.severeRedFlagProb ?? 0.24) * Math.min(1.3, riskFactor) : 0;
   const scEnabled = state.ruleset.requiredCapabilities.includes('safety_car');
-  const scShare = scEnabled ? (cfg.scProb ?? 0.28) : 0;
+  const scShare = scEnabled && cooldownOk ? (cfg.scProb ?? 0.28) : 0;
 
   if (sevRoll < 0.50) {
-    const yellowMs = sampleTriangularMs(durRoll, 6_000, 14_000, 45_000);
+    const [yMin, yMode, yMax] = cfg.yellowDurationMs ?? [6_000, 14_000, 45_000];
+    const yellowMs = sampleTriangularMs(durRoll, yMin, yMode, yMax);
     const target = state.localFlags.find((f) => f.sectorIndex === sectorIdx);
     if (target) {
       target.flag = 'yellow';
@@ -269,6 +292,7 @@ export function evaluateAndAdvanceIncidents(
   if (isHeavyBarrier) {
     const incId = `inc-red-L${currentLap}`;
     const vscStageMs = sampleTriangularMs(durRoll, 55_000, 75_000, 95_000);
+    state.lastSevereIncidentLap = currentLap;
     state.activeIncident = {
       id: incId,
       driverId: victim.driverId,
@@ -290,7 +314,9 @@ export function evaluateAndAdvanceIncidents(
     );
   } else if (isStandaloneSc) {
     const incId = `inc-sc-L${currentLap}`;
-    const scMs = sampleTriangularMs(durRoll, 220_000, 310_000, 390_000);
+    const [scMin, scMode, scMax] = cfg.scDurationMs ?? [220_000, 310_000, 390_000];
+    const scMs = sampleTriangularMs(durRoll, scMin, scMode, scMax);
+    state.lastSevereIncidentLap = currentLap;
     state.activeIncident = {
       id: incId,
       driverId: victim.driverId,
@@ -312,7 +338,8 @@ export function evaluateAndAdvanceIncidents(
     );
   } else {
     const incId = `inc-vsc-L${currentLap}`;
-    const vscMs = sampleTriangularMs(durRoll, 60_000, 105_000, 145_000);
+    const [vscMin, vscMode, vscMax] = cfg.vscDurationMs ?? [60_000, 105_000, 145_000];
+    const vscMs = sampleTriangularMs(durRoll, vscMin, vscMode, vscMax);
     state.activeIncident = {
       id: incId,
       driverId: victim.driverId,

@@ -1274,9 +1274,22 @@ button:disabled {
   );
 }
 
-.stint-bar.is-pending-preview {
-  background: transparent;
-  border: 1px dashed;
+.stint-bar.is-pending-preview,
+.stint-bar.is-planned-future {
+  background: rgba(17, 20, 28, 0.72);
+  border: 1.2px dashed;
+  font-size: 8.5px;
+}
+
+.stint-bar.is-predicted-future {
+  background: rgba(17, 20, 28, 0.45);
+  border: 1px dotted;
+  opacity: 0.85;
+  font-size: 8.5px;
+}
+
+tr.is-exhausted-comp {
+  opacity: 0.56;
 }
 
 .stint-now-cursor {

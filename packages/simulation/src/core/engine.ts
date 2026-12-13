@@ -329,6 +329,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     incidentConfig: scenario.incidentConfig ? { ...scenario.incidentConfig } : undefined,
     activeIncident: null,
     evaluatedIncidentLaps: [],
+    redFlagCount: 0,
+    lastSevereIncidentLap: undefined,
     rivalPendingCommands: [],
     cars,
     pitResources: { boxes: teamBoxes },
@@ -557,20 +559,22 @@ function applyCommand(
       status: 'completed',
       issuedAtMs: command.issuedAtMs,
       updatedAtMs: nextTimeMs,
-      reason: '进站已取消，留场继续比赛',
+      reason: isInternalRival ? '对手在锁定点前重评估并取消进站' : '进站已取消，留场继续比赛',
     };
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.COMMAND,
-      type: 'COMMAND_CANCELLED',
-      driverId: command.driverId,
-      commandId: command.id,
-      message: `${command.driverId} 在进站锁定点前取消进站，继续留场`,
-      payload: { cancelledCommandId: prevCmdId },
-    });
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_CANCELLED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${command.driverId} 在进站锁定点前取消进站，继续留场`,
+        payload: { cancelledCommandId: prevCmdId },
+      });
+    }
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      category: 'command',
+      category: isInternalRival ? 'rival' : 'command',
       commandId: command.id,
       driverId: command.driverId,
       reason: 'PIT_CANCELLED',
@@ -591,18 +595,20 @@ function applyCommand(
       paceMode: command.paceMode,
       reason: `节奏调整为 ${command.paceMode}`,
     };
-    emitEvent(state, events, {
-      simulationTimeMs: nextTimeMs,
-      priority: EVENT_PRIORITY.COMMAND,
-      type: 'COMMAND_ACCEPTED',
-      driverId: command.driverId,
-      commandId: command.id,
-      message: `${command.driverId} 调整节奏模式为 ${command.paceMode.toUpperCase()}`,
-      payload: { type: 'SET_PACE', paceMode: command.paceMode },
-    });
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_ACCEPTED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${command.driverId} 调整节奏模式为 ${command.paceMode.toUpperCase()}`,
+        payload: { type: 'SET_PACE', paceMode: command.paceMode },
+      });
+    }
     emitDiagnostic(state, diagnostics, {
       simulationTimeMs: nextTimeMs,
-      category: 'command',
+      category: isInternalRival ? 'rival' : 'command',
       commandId: command.id,
       driverId: command.driverId,
       reason: 'PACE_UPDATED',

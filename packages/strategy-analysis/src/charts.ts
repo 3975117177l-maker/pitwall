@@ -1,5 +1,6 @@
 import type {
   DualCarStrategyPrediction,
+  MultiStopStrategySummary,
   ObservedLapRecord,
   PlayerObservation,
   RacePaceData,
@@ -9,6 +10,7 @@ import type {
   RaceTraceReferenceMode,
   RaceTraceSeries,
   StintHistoryData,
+  StintHistoryFutureSegment,
 } from '@pitwall/contracts';
 
 function median(values: number[]): number | null {
@@ -239,9 +241,14 @@ export function buildRacePaceData(observation: PlayerObservation): RacePaceData 
   };
 }
 
-export function buildStintHistoryData(observation: PlayerObservation): StintHistoryData {
+export function buildStintHistoryData(
+  observation: PlayerObservation,
+  multiStopPlans?: Record<string, MultiStopStrategySummary>,
+): StintHistoryData {
   const lt = observation.liveTelemetry;
   const featuredIds = selectFeaturedDriverIds(observation, 6);
+  const currentLap = Math.max(1, observation.leaderLap);
+  const scheduledLaps = observation.scheduledLaps;
 
   const rows = featuredIds.map((driverId) => {
     const carView = observation.cars.find((c) => c.driverId === driverId);
@@ -253,7 +260,7 @@ export function buildStintHistoryData(observation: PlayerObservation): StintHist
         compound: s.compound,
         setId: s.setId,
         startLap: s.startLap,
-        endLap: s.isActive ? Math.max(s.endLap, observation.leaderLap) : s.endLap,
+        endLap: s.isActive ? Math.max(s.endLap, currentLap) : s.endLap,
         isActive: s.isActive,
         isRedFlagSwap: s.isRedFlagSwap,
         startedBeforeTakeover: s.startedBeforeTakeover,
@@ -262,12 +269,66 @@ export function buildStintHistoryData(observation: PlayerObservation): StintHist
         avgCleanLapMs: s.avgCleanLapMs,
       }));
 
+    const futureStints: StintHistoryFutureSegment[] = [];
+    if (
+      carView?.isPlayer &&
+      carView.status === 'running' &&
+      observation.phase !== 'finished' &&
+      currentLap < scheduledLaps
+    ) {
+      if (carView.pendingPitCompound) {
+        const nextLap = Math.min(scheduledLaps, currentLap + 1);
+        futureStints.push({
+          startLap: nextLap,
+          endLap: scheduledLaps,
+          compound: carView.pendingPitCompound,
+          kind: 'planned',
+          label: `计划换 ${carView.pendingPitCompound}`,
+        });
+      } else {
+        const summary = multiStopPlans?.[driverId];
+        const topPlan =
+          summary?.plans.find((p) => p.satisfiesDryRule) ?? summary?.plans[0];
+        if (topPlan) {
+          if (topPlan.stopsCount === 0) {
+            futureStints.push({
+              startLap: currentLap + 1,
+              endLap: scheduledLaps,
+              compound: carView.tyreCompound,
+              kind: 'predicted',
+              label: `预测延续 ${carView.tyreCompound}`,
+            });
+          } else if (topPlan.legs.length > 0) {
+            for (let i = 0; i < topPlan.legs.length; i += 1) {
+              const leg = topPlan.legs[i]!;
+              const nextLeg = topPlan.legs[i + 1];
+              const startLap = Math.max(
+                currentLap + 1,
+                Math.min(scheduledLaps, leg.pitLap),
+              );
+              const endLap = nextLeg
+                ? Math.min(scheduledLaps, Math.max(startLap, nextLeg.pitLap - 1))
+                : scheduledLaps;
+              futureStints.push({
+                startLap,
+                endLap,
+                compound: leg.toCompound,
+                kind: 'predicted',
+                label: `预测 L${leg.pitLap}→${leg.toCompound}`,
+              });
+            }
+          }
+        }
+      }
+    }
+
     return {
       driverId,
       driverCode: carView?.driverCode ?? driverId,
       position: carView?.position ?? 20,
       isPlayer: Boolean(carView?.isPlayer),
       stints: driverStints,
+      futureStints: futureStints.length > 0 ? futureStints : undefined,
       pendingPitCompound: carView?.pendingPitCompound ?? null,
     };
   });
@@ -275,8 +336,8 @@ export function buildStintHistoryData(observation: PlayerObservation): StintHist
   return {
     takeoverLap: lt.takeoverLap,
     observedUpToLap: lt.observedUpToLap,
-    currentLap: observation.leaderLap,
-    scheduledLaps: observation.scheduledLaps,
+    currentLap,
+    scheduledLaps,
     rows,
     flagSpans: lt.flagSpans.map((f) => ({ type: f.type, startLap: f.startLap, endLap: f.endLap })),
   };

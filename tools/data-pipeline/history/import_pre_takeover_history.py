@@ -425,6 +425,34 @@ def update_hungary_scenario(repo_root: Path) -> None:
         orig["currentTyre"]["ageLaps"] = active_age
         deg_rate = 0.025 if active_comp == "M" else (0.016 if active_comp == "H" else 0.032)
         orig["currentTyre"]["wear"] = round(min(0.65, active_age * deg_rate), 2)
+        # Preserve authentic FIA L38 compound allocations (LEC/SAI/HAM M->M have 0 M left; VER/RUS/PER S->M have M+H)
+        fia_inventory_overrides = {
+            "drv-lec": [
+                {"setId": "lec-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "lec-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": True},
+            ],
+            "drv-sai": [
+                {"setId": "sai-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "sai-s2", "compound": "S", "usedLaps": 2, "wear": 0.06, "available": True},
+                {"setId": "sai-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": True},
+            ],
+            "drv-ham": [
+                {"setId": "ham-s1", "compound": "S", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "ham-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": True},
+            ],
+            "drv-ver": [
+                {"setId": "ver-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "ver-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "ver-s1", "compound": "S", "usedLaps": 3, "wear": 0.09, "available": True},
+            ],
+            "drv-per": [
+                {"setId": "per-m3", "compound": "M", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "per-h1", "compound": "H", "usedLaps": 0, "wear": 0, "available": True},
+                {"setId": "per-s1", "compound": "S", "usedLaps": 3, "wear": 0.09, "available": True},
+            ],
+        }
+        if drv in fia_inventory_overrides:
+            orig["tyreInventory"] = fia_inventory_overrides[drv]
         updated_initial_cars.append(orig)
 
     scen["initialCars"] = updated_initial_cars

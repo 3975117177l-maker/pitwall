@@ -72,9 +72,17 @@
   "incidentConfig": {
     "enabled": true,
     "minLapBeforeSevere": 24,
-    "baseRatePerLap": 0.052,
-    "severeRedFlagProb": 0.28,
-    "scProb": 0.30
+    "baseRatePerLap": 0.036,
+    "severeRedFlagProb": 0.26,
+    "scProb": 0.30,
+    "maxRedFlagsPerRace": 1,
+    "minLapsBetweenSevere": 12,
+    "minRemainingLapsForRedFlag": 6,
+    "yellowDurationMs": [6000, 14000, 45000],
+    "vscDurationMs": [60000, 105000, 145000],
+    "scDurationMs": [220000, 310000, 390000],
+    "redFlagDurationMs": 50000,
+    "redFlagTotalClockOverheadMs": 600000
   },
   "initialCars": [
     {

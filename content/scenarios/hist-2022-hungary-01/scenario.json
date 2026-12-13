@@ -39,10 +39,17 @@
   "initialRubberLevel": 0.42,
   "incidentConfig": {
     "enabled": true,
-    "baseRatePerLap": 0.028,
+    "baseRatePerLap": 0.024,
     "minLapBeforeSevere": 45,
-    "severeRedFlagProb": 0.12,
-    "scProb": 0.25
+    "severeRedFlagProb": 0.08,
+    "scProb": 0.22,
+    "maxRedFlagsPerRace": 1,
+    "minLapsBetweenSevere": 14,
+    "minRemainingLapsForRedFlag": 6,
+    "yellowDurationMs": [6000, 14000, 45000],
+    "vscDurationMs": [60000, 105000, 145000],
+    "scDurationMs": [220000, 310000, 390000],
+    "redFlagDurationMs": 50000
   },
   "playerTeamId": "team-fer",
   "playerDriverIds": [
@@ -95,13 +102,6 @@
         "wear": 0.4
       },
       "tyreInventory": [
-        {
-          "setId": "lec-m3",
-          "compound": "M",
-          "usedLaps": 2,
-          "wear": 0.06,
-          "available": true
-        },
         {
           "setId": "lec-s1",
           "compound": "S",
@@ -196,15 +196,8 @@
         {
           "setId": "sai-s2",
           "compound": "S",
-          "usedLaps": 0,
-          "wear": 0,
-          "available": true
-        },
-        {
-          "setId": "sai-m3",
-          "compound": "M",
-          "usedLaps": 3,
-          "wear": 0.09,
+          "usedLaps": 2,
+          "wear": 0.06,
           "available": true
         },
         {
@@ -246,10 +239,17 @@
           "available": true
         },
         {
-          "setId": "ver-s1",
-          "compound": "S",
+          "setId": "ver-h1",
+          "compound": "H",
           "usedLaps": 0,
           "wear": 0,
+          "available": true
+        },
+        {
+          "setId": "ver-s1",
+          "compound": "S",
+          "usedLaps": 3,
+          "wear": 0.09,
           "available": true
         }
       ],
@@ -285,8 +285,8 @@
           "available": true
         },
         {
-          "setId": "ham-m3",
-          "compound": "M",
+          "setId": "ham-h1",
+          "compound": "H",
           "usedLaps": 0,
           "wear": 0,
           "available": true
@@ -323,10 +323,17 @@
           "available": true
         },
         {
-          "setId": "per-s1",
-          "compound": "S",
+          "setId": "per-h1",
+          "compound": "H",
           "usedLaps": 0,
           "wear": 0,
+          "available": true
+        },
+        {
+          "setId": "per-s1",
+          "compound": "S",
+          "usedLaps": 3,
+          "wear": 0.09,
           "available": true
         }
       ],

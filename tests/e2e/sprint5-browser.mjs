@@ -109,6 +109,15 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   await cmdArea.locator('[data-testid="order-drv-van-swap"]').click();
   await page.waitForTimeout(250);
 
+  // Verify Danube synthetic L1-L35 pre-takeover stints, L36 boundary & planned/predicted future bars
+  await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });
+  const danStintText = await page.locator('[data-testid="stint-history-chart"]').innerText();
+  assert(danStintText.includes('L36接管'), `Expected L36 takeover marker on Danube: ${danStintText}`);
+  const danPreBars = await page.locator('.stint-bar.is-pretakeover').count();
+  assert(danPreBars >= 6, `Expected >=6 pre-takeover stint bars on Danube, got ${danPreBars}`);
+  const danFutureBars = await page.locator('[data-testid="stint-future-bar"]').count();
+  assert(danFutureBars >= 1, `Expected >=1 future stint bar on Danube, got ${danFutureBars}`);
+
   // Verify Multi-Stop Planning tab
   await page.locator('[data-testid="tyre-tab-plans"]').click();
   await page.locator('[data-testid="multi-stop-plans"]').waitFor({ state: 'visible' });
@@ -200,6 +209,18 @@ try {
     assert(stintSubText.includes('L38接管'), `Expected L38 takeover marker in StintHistoryChart: ${stintSubText}`);
     const hunPreBars = await page.locator('.stint-bar.is-pretakeover').count();
     assert(hunPreBars >= 6, `Expected >=6 pre-takeover stint bars rendered, got ${hunPreBars}`);
+    const hunFutureBars = await page.locator('[data-testid="stint-future-bar"]').count();
+    assert(hunFutureBars >= 1, `Expected >=1 planned/predicted future stint bar on Hungary, got ${hunFutureBars}`);
+
+    // Verify authentic FIA L38 LEC inventory (M exhausted -> disabled with 0, valid default S card)
+    const lecMedDisabled = await page.locator('.desktop-dual-commands [data-testid="tyre-drv-lec-M"]').isDisabled();
+    assert(lecMedDisabled, 'Expected LEC Medium tyre button disabled on L38 Hungary (0 M remaining)');
+    const predCardAText = await page.locator('[data-testid="pred-card-A"]').innerText();
+    assert(predCardAText.includes('LEC → S'), `Expected Hungary LEC default prediction card on S, got: ${predCardAText}`);
+
+    await page.locator('[data-testid="tyre-tab-table"]').click();
+    const tableText = await page.locator('[data-testid="compound-strategy-table"]').innerText();
+    assert(tableText.includes('0 套(耗尽)'), `Expected exhausted M row in compound table: ${tableText}`);
 
     await page.locator('[data-testid="tyre-tab-plans"]').click();
     const hunMultiText = await page.locator('[data-testid="multi-stop-plans"]').innerText();

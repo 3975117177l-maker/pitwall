@@ -554,7 +554,7 @@ export function StrategySuite({
             const slot = idx === 0 ? 'A' : 'B';
             const carAnalysis = tyreAnalyses?.[car.driverId];
             const remainingPct = carAnalysis?.remainingLifePct ?? Math.max(0, 100 - car.tyreWearPct);
-            const estLaps = carAnalysis?.lapsToCliff ?? null;
+            const optLaps = carAnalysis?.optimalWindowLaps ?? carAnalysis?.lapsToCliff ?? null;
             const active = car.driverId === selectedCar?.driverId;
             return (
               <button
@@ -562,14 +562,18 @@ export function StrategySuite({
                 type="button"
                 className={`tyre-health-pill mono ${active ? 'active' : ''}`}
                 onClick={() => onSelectDriver(car.driverId)}
-                title={`点击下方查看 ${car.driverCode} 的详细圈速预测曲线`}
+                title={`点击下方查看 ${car.driverCode} 的详细圈速预测与性能衰减阈值（${carAnalysis?.cliffWearThresholdPct ?? 80}%磨损）`}
               >
                 <span>
                   {slot} {car.driverCode} ({car.tyreCompound})
                 </span>
                 <span>
                   余{remainingPct}%
-                  {estLaps !== null ? ` · 约${estLaps}圈后衰减` : ''}
+                  {optLaps !== null
+                    ? optLaps === 0
+                      ? ' · 已入衰减区'
+                      : ` · 最佳窗余${optLaps}圈`
+                    : ''}
                 </span>
               </button>
             );
@@ -580,12 +584,17 @@ export function StrategySuite({
           <>
             <div className="chart-subhead">
               <span className="muted-xs">
-                <strong>{selectedCar?.driverCode} 圈速变化</strong>（0.0秒=现用胎当前圈速 · 向下更快，秒/圈）
+                <strong>{selectedCar?.driverCode} 圈速变化</strong>（0.0秒=现用胎当前圈速 · 向下更快 · 衰减阈值 {tyreAnalysis.cliffWearThresholdPct}%）
               </span>
               <span className={`muted-xs text-${thermalMeta.tone === 'info' ? 'ok' : thermalMeta.tone}`}>
                 {thermalMeta.label}
               </span>
             </div>
+            {tyreAnalysis.inventoryWarning && (
+              <div className="multi-stop-cold-warn mono" data-testid="tyre-inventory-warning">
+                {tyreAnalysis.inventoryWarning}
+              </div>
+            )}
             {renderTyreSvg(true)}
             <div className="curve-legend muted-xs">
               <span>
@@ -597,10 +606,14 @@ export function StrategySuite({
                 />
                 实线=现用 {tyreAnalysis.currentCompound} (点=实测有效圈 {historicalPoints.length}圈)
               </span>
-              <span>
-                <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
-                虚线=换 {selectedCompound} 胎预测
-              </span>
+              {candidateCurve.length > 0 ? (
+                <span>
+                  <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
+                  虚线=换 {selectedCompound} 胎预测 (剩{tyreAnalysis.candidateAvailableSets}套 · 升温约{tyreAnalysis.warmupLapsEstimate}圈)
+                </span>
+              ) : (
+                <span className="text-warn">目标 {selectedCompound} 胎库存已耗尽（0 套可用）</span>
+              )}
             </div>
           </>
         ) : tyreViewTab === 'table' ? (
@@ -612,18 +625,19 @@ export function StrategySuite({
                   <th>库存</th>
                   <th>出站首圈</th>
                   <th>稳态圈速</th>
-                  <th>预计寿命</th>
+                  <th>最佳窗口</th>
                 </tr>
               </thead>
               <tbody>
                 {tyreAnalysis.compoundTable.map((row) => {
                   const meta = COMPOUND_META[row.compound];
+                  const isExhausted = Boolean(row.exhausted) || row.availableSets === 0;
                   return (
                     <tr
                       key={row.compound}
                       className={`${!isProMode && row.isOptimalNow ? 'is-optimal-comp' : ''} ${
                         row.compound === selectedCompound ? 'is-target-comp' : ''
-                      }`}
+                      } ${isExhausted ? 'is-exhausted-comp' : ''}`}
                     >
                       <td>
                         <span
@@ -633,10 +647,16 @@ export function StrategySuite({
                           {row.compound}
                         </span>
                       </td>
-                      <td>{row.availableSets} 套</td>
-                      <td>{formatLapTime(row.outLapTimeMs)}</td>
-                      <td>{formatLapTime(row.steadyLapTimeMs)}</td>
-                      <td>约{row.estimatedUsefulLaps}圈</td>
+                      <td className={isExhausted ? 'text-warn' : ''}>
+                        {isExhausted ? '0 套(耗尽)' : `${row.availableSets} 套`}
+                      </td>
+                      <td>{isExhausted ? '—' : formatLapTime(row.outLapTimeMs)}</td>
+                      <td>{isExhausted ? '—' : formatLapTime(row.steadyLapTimeMs)}</td>
+                      <td>
+                        {isExhausted
+                          ? '无可用胎'
+                          : `约${row.estimatedUsefulLaps}圈 (${row.cliffWearThresholdPct ?? 80}%)`}
+                      </td>
                     </tr>
                   );
                 })}
@@ -645,7 +665,7 @@ export function StrategySuite({
           </div>
         ) : (
           <div className="multi-stop-panel" data-testid="multi-stop-plans">
-            {observation.weather.trackTempC <= 27 && (
+            {observation.weather.trackTempC <= (observation.compounds.H?.coldTrackThresholdC ?? 27) && (
               <div className="multi-stop-cold-warn mono">
                 赛温 {observation.weather.trackTempC.toFixed(1)}°C 偏低：硬胎 (H) 出站升温较慢，前两圈损失明显
               </div>
@@ -658,8 +678,15 @@ export function StrategySuite({
                   <div key={cid} className="multi-stop-car-col">
                     <div className="multi-stop-car-head mono">
                       <strong>{summary?.driverCode ?? cid}</strong>
-                      <span className="muted-xs">余 {summary?.remainingLaps ?? '--'} 圈</span>
+                      <span className="muted-xs">
+                        余 {summary?.remainingLaps ?? '--'} 圈 · 备胎 {summary?.totalAvailableSets ?? 0} 套
+                      </span>
                     </div>
+                    {summary?.inventoryWarning && (
+                      <div className="text-warn mono" style={{ fontSize: '10px' }}>
+                        {summary.inventoryWarning}
+                      </div>
+                    )}
                     {topPlans.map((plan) => (
                       <div
                         key={plan.planId}
@@ -753,7 +780,7 @@ export function StrategySuite({
         )}
 
         <div className="stint-divider" />
-        <StintHistoryChart observation={observation} compact />
+        <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact />
       </div>
 
       {expandedOpen && (
@@ -796,11 +823,11 @@ export function StrategySuite({
                 {renderTyreSvg(false)}
                 <div className="curve-legend muted-xs">
                   <span>0.0秒 = 现用胎当前圈速（向下更快，向上更慢）</span>
-                  <span>浅红区 = 磨损超70%性能加速衰减</span>
+                  <span>浅红区 = 磨损超{tyreAnalysis.cliffWearThresholdPct}%性能加速衰减</span>
                 </div>
               </div>
               <div className="strat-card">
-                <StintHistoryChart observation={observation} compact={false} />
+                <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact={false} />
               </div>
             </div>
           </div>

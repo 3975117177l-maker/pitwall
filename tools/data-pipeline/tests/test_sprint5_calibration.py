@@ -48,10 +48,16 @@ class Sprint5CalibrationTests(unittest.TestCase):
             hungary_inc["yellowPer100Laps"] + hungary_inc["retirementsPer100Laps"],
         )
 
-        cold_hun = batch["coldHardVsMedium"]["hist-2022-hungary-01"]
+        cold_hun = batch["coldHardComparison"]["hist-2022-hungary-01"]
         self.assertGreater(cold_hun["outLapDeltaMs"], 1100)
         self.assertGreater(cold_hun["fourLapDeltaMs"], 1500)
-        self.assertGreater(cold_hun["distanceGainMedOverHardM"], 200)
+        self.assertGreater(cold_hun["distanceGainRefOverHardM"], 200)
+
+        rf = batch["monacoRedFlagVerification"]
+        self.assertEqual(rf["seedsTested"], 12)
+        self.assertGreaterEqual(rf["seedsWithRedFlag"], 1)
+        self.assertLessEqual(rf["maxRedFlagsInAnySeed"], 1)
+        self.assertEqual(rf["prematureRedFlags"], 0)
 
         anti_hindsight = batch["rivalCounterStrategyHungary"]
         self.assertGreaterEqual(anti_hindsight["dynamicShiftSeeds"], 2)

@@ -50,6 +50,25 @@ class PreTakeoverHistoryTests(unittest.TestCase):
         self.assertEqual(cars_by_id["drv-ham"]["usedDryCompounds"], ["M"])
         self.assertEqual(cars_by_id["drv-ver"]["usedDryCompounds"], ["M", "S"])
         self.assertEqual(cars_by_id["drv-rus"]["usedDryCompounds"], ["M", "S"])
+        # Authentic L38 allocation: Ferrari & HAM already spent both race Mediums -> 0 M available
+        self.assertEqual(sum(1 for s in cars_by_id["drv-lec"]["tyreInventory"] if s["compound"] == "M" and s["available"]), 0)
+        self.assertEqual(sum(1 for s in cars_by_id["drv-sai"]["tyreInventory"] if s["compound"] == "M" and s["available"]), 0)
+        self.assertEqual(sum(1 for s in cars_by_id["drv-ham"]["tyreInventory"] if s["compound"] == "M" and s["available"]), 0)
+        self.assertGreaterEqual(sum(1 for s in cars_by_id["drv-ver"]["tyreInventory"] if s["compound"] == "M" and s["available"]), 1)
+
+    def test_danube_synthetic_pre_takeover_history_complete(self) -> None:
+        scen = json.loads(
+            (self.root / "content" / "scenarios" / "syn-danube-gp-01" / "scenario.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        hist = scen.get("preTakeoverHistory")
+        self.assertIsNotNone(hist)
+        self.assertEqual(hist["provenance"], "synthetic")
+        self.assertEqual(hist["upToLap"], 35)
+        self.assertEqual(len(hist["stints"]), 40)
+        self.assertEqual(len(hist["pitStops"]), 20)
+        self.assertEqual(len(hist["laps"]), 700)
 
 
 if __name__ == "__main__":

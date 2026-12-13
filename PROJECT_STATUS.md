@@ -17,34 +17,39 @@
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
   - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
   - **Sprint 5 完整交付**：
-    - 功能基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254`（22 项策略变量闭环、摩纳哥因果赛控、2022 匈牙利原型与「多瑙河谷」公开关卡、多停规划/车队指令/专业模式）。
-    - **Sprint 5 收尾修复与实证校准（随本交接提交）**：
-      1. **接管前真实历史与模拟边界明确分离**：经 [import_pre_takeover_history.py](tools/data-pipeline/history/import_pre_takeover_history.py) 接入 Jolpica-F1/FIA 2022 摩纳哥 `L1–L15`（300 条单圈、9 次停站、26 个胎段）与 2022 匈牙利 `L1–L37`（740 条单圈、23 次停站、43 个胎段），齐平匈牙利 L37 排名与双干胎合规记录（LEC/SAI/HAM 仅用 `M`、VER/RUS 已用 `M/S`），隔离 HAM 摩纳哥 L15 含进站脏圈（保留于历史回填、`initialCars` 使用 L14 洁净基准）。全链路以 `historical_pre_takeover` 与 `simulated` 隔离（胎耗回归仅拟合实测模拟段、单圈中位线接管后重建），并在 [StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx) 绘制琥珀色 `L16/L38 接管` 分界线与历史斜纹胎段 / `历史|模拟` 进站标签。
-      2. **实证参数校准（区分 `[OBSERVED-DATA]` 与 `[ENGINEERING-ESTIMATE]`）**：
-         - **P01 停站分布与双停复位（[pitModel.ts](packages/simulation/src/pit/pitModel.ts)）**：依据 68 场 DHL 2,239 次换胎实测（2.94 s 中位数、18.09% 轻慢、7.68% 严重偏慢），校准为常规正态 σ=220 ms（89.2%）、三角慢停 +0.9/+1.6/+3.4 s（10.0%）与严重故障 7.0–12.0 s（0.8%），并补充双停技师复位冷却 `+500 ms`（`boxReadyAtMs`）；
-         - **R03/R04 赛控分级与时长（[incidentModel.ts](packages/simulation/src/race-control/incidentModel.ts)）**：拆出独立 `sc` 安全车并拟合 FIA 2022–2024 三角分布（黄旗 6/14/45 s、VSC 60/105/145 s、SC 220/310/390 s、红旗分级链路），显著分化街道赛（摩纳哥 `incidentRiskFactor: 1.55`）与常设赛道密度；
-         - **25°C 低温硬胎升温惩罚（[tyreModel.ts](packages/simulation/src/tyres/tyreModel.ts)）**：以 2022 匈牙利 LEC L39 换 H 损失为锚点，低温硬胎增加 `+0.50` 圈升温与 `+1320 ms` 惩罚，真引擎对照匈牙利/多瑙河谷前 4 圈多损失 `+2534 ms`（-264 m）/ `+4950 ms`（-360 m）。
-      3. **四场景 Python 离线校准与留出验证（[sprint5_calibration.py](tools/data-pipeline/calibration/sprint5_calibration.py)）**：`syn-riviera-gp-01`（MAE `1491.2 ms`）、`syn-danube-gp-01`（MAE `1084.3 ms`）、`hist-2022-monaco-01`（MAE `1237.2 ms`）、`hist-2022-hungary-01`（MAE `1152.2 ms`）均通过奇偶分段留出校验，进站耗时误差均 `< 570 ms`。
-      4. **纯因果对手动态反制（[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)）**：新增 Undercut 防切、Traffic Overcut 避堵、低温 H 胎避让与 Out/In-lap 动态 `SET_PACE`（严格禁止进站前窥探未执行队列），匈牙利多种子测试下玩家绕开 H 胎失误早换 S/M 时 VER 在 **4/4 种子**均动态应变，未出现单靠后见之明稳赢。
+    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59`
+    - **Sprint 5 最终收尾闭环（随本交接提交）**：
+      1. **接管前真实胎段、引擎生灭事件与未来计划/预测分离（[liveTelemetry.ts](packages/simulation/src/core/liveTelemetry.ts)、[charts.ts](packages/strategy-analysis/src/charts.ts)、[StrategyCharts.tsx](apps/web/src/components/StrategyCharts.tsx)）**：
+         - 补齐 2022 摩纳哥（`L1–L15`，300 圈/26 胎段）、2022 匈牙利（`L1–L37`，740 圈/43 胎段）真实历史胎段与「多瑙河谷」`L1–L35` 合成前置胎段（40 胎段/20 停站），接管后单圈/停站/事故/胜负全部由引擎实时生成；
+         - 胎段甘特图跨接管胎段自动切分为「接管前斜纹」与「接管后实色」，未结束赛事为玩家车手追加虚线 `计划`（已排停站）与 `预测`（推荐多停/延停）未来胎段，完赛后仅保留实际已发生胎段；修正匈牙利 L38 FIA 真实剩余库存（LEC/SAI/HAM `M: 0`、`S/H` 可用；VER/RUS/PER `M/H` 可用）并对齐首车默认目标配方选择。
+      2. **轮胎性能窗口与库存耗尽修复（[analysis.ts](packages/strategy-analysis/src/analysis.ts)、[predictor.ts](packages/strategy-analysis/src/predictor.ts)、[StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)）**：
+         - 将寿命阈值扫描延展至 80 圈（新硬胎正常显示 `>30` 圈有效寿命），交叉点计算接入实时 `trackTempC`，明确展示各配方衰减阈值（`cliffWearThresholdPct`）、当前窗口余量与磨耗前配额排序；
+         - 库存归零配方不再参与 `isOptimalNow` 推荐，隐藏虚构候选曲线并提示耗尽警告；双车预测遇任一车手配方库存为 `0` 时提前阻断误报。
+      3. **纯因果对手动态重评估与 Undercut / Overcut 验证（[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)、[engine.ts](packages/simulation/src/core/engine.ts)）**：
+         - 基于公开榜序与 `overtakingZones` 难度实时推算回场交通间隙、脏空气收益与冷胎惩罚，公开竞争上下文（车距/对手动态/回场堵塞）变更时以 4s 短窗口触发重评估，并在未过锁定点前支持静默 `CANCEL_PIT` / 改换配方；单元与批测试验证有利/不利于 Undercut 及 Overcut 正反场景与严格反窥探隔离。
+      4. **场景优先参数化、摩纳哥红旗复验与匈牙利校准（[incidentModel.ts](packages/simulation/src/race-control/incidentModel.ts)、[tyreModel.ts](packages/simulation/src/tyres/tyreModel.ts)、[pitModel.ts](packages/simulation/src/pit/pitModel.ts)、[sprint5_calibration.py](tools/data-pipeline/calibration/sprint5_calibration.py)）**：
+         - 将低温硬胎阈值/偏移、维修区停站分布与双停复位间隔、动态红旗上限/冷却/时长与总窗口附时全部下沉至关卡 `season.json` / `circuit.json` / `scenario.json`；
+         - 12 种子摩纳哥复验 **2/12 种子触发红旗（L68/L38）**、`maxRedFlagsInAnySeed = 1`、`prematureRedFlags = 0`；四场景留出 MAE `1.08–1.49 s`（匈牙利 `1181.5 ms`），多种子 VER `4/4` 动态反制。
 - 遗留与风险：
-  1. **商业版权与隔离数据延续**：2022 摩纳哥、2022 匈牙利（含新增 `preTakeoverHistory` Jolpica/FIA 历史分段）仍标记为 `licenseStatus: pending`，仅限研发预览构建（`VITE_ENABLE_PENDING_SCENARIOS=true`），默认公网产物严禁包含。
-  2. **实证参数与游戏体验平衡**：部分长尾概率与权重系数仍在实测锚点外保留 `[ENGINEERING-ESTIMATE]`（例如为保持玩家决策可控性，模拟慢停尾翼略收窄于现实、硬胎低温偏移在多场低温赛上采用统一连续曲线），后续接入商业或官方遥测时仍可按赛道独立精调。
+  1. **商业版权与隔离数据延续**：2022 摩纳哥、2022 匈牙利（含 `preTakeoverHistory` Jolpica/FIA 历史分段）仍标记为 `licenseStatus: pending`，仅限研发预览构建（`VITE_ENABLE_PENDING_SCENARIOS=true`），默认公网产物严禁包含。
+  2. **工程估算与后续阶段范围**：换胎故障尾翼、低温硬胎连续曲线与事故权重仍在公开事实锚点外保留 `[ENGINEERING-ESTIMATE]`；**ERS、燃油负载、DRS 与赛车碰撞损伤已明确列入 V0.5+ 后续阶段**，本阶段保持域外隔离。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-13 / Antigravity（完成 Sprint 5 收尾修复、接管前真实历史回填、四场景离线校准与反后见之明验证）。
+- 日期/交出方：2026-12-13 / Antigravity（完成 Sprint 5 最终收尾闭环：历史/未来胎段边界、性能窗口与库存耗尽修正、纯因果重评估与正反博弈验证、场景参数化、摩纳哥红旗与匈牙利校准）。
 - 接收方：用户人工试玩与 Sprint 5 阶段门评审。
-- 工作分支/上一代码检查点：main / `9a5f1988c788084dbaa8b1ad67f9c8fd3946e254`。
+- 工作分支/上一代码检查点：main / `49c6eb5f6c843bb319b326923e095a940210bf59`。
 - 关键代码定位：
-  - 模拟与合约：`packages/contracts/src/{content,simulation,strategy}.ts`、`packages/simulation/src/{core/engine.ts,core/liveTelemetry.ts,pit/pitModel.ts,race-control/incidentModel.ts,race-control/raceControl.ts,tyres/tyreModel.ts,rivals/rivalAi.ts,sprint5.test.ts}`
-  - 策略图表与界面：`packages/strategy-analysis/src/{charts.ts,strategy.test.ts}`、`apps/web/src/components/{StrategyCharts,SettlementScreen}.tsx`、`apps/web/src/styles/pitwall.css`
-  - 离线历史与校准：`tools/data-pipeline/history/import_pre_takeover_history.py`、`tools/data-pipeline/calibration/sprint5_calibration.py`、`tools/data-pipeline/tests/{test_pre_takeover_history,test_sprint5_calibration}.py`、`scripts/{export-calibration-rollout,export-sprint5-batch-eval}.mjs`
+  - 合约与场景：`packages/contracts/src/{content,simulation,strategy}.ts`、`content/scenarios/{hist-2022-monaco-01,hist-2022-hungary-01,syn-danube-gp-01}/{scenario,season,circuit}.json`
+  - 模拟引擎：`packages/simulation/src/{core/engine.ts,core/liveTelemetry.ts,core/branching.ts,pit/pitModel.ts,race-control/incidentModel.ts,tyres/tyreModel.ts,rivals/rivalAi.ts,sprint5.test.ts}`
+  - 策略图表与界面：`packages/strategy-analysis/src/{analysis,predictor,charts,strategy.test}.ts`、`apps/web/src/{App.tsx,components/StrategySuite.tsx,components/StrategyCharts.tsx,styles/pitwall.css}`
+  - 离线校准与端到端：`tools/data-pipeline/history/import_pre_takeover_history.py`、`tools/data-pipeline/calibration/sprint5_calibration.py`、`tools/data-pipeline/tests/{test_pre_takeover_history,test_sprint5_calibration}.py`、`scripts/export-sprint5-batch-eval.mjs`、`tests/e2e/sprint5-browser.mjs`
 - 验证（全部改动完成后实测通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **9 文件 / 65 测试**全通过、`vite build` 通过）。
-  - `python3 -m unittest discover -s tools/data-pipeline/tests`：**12/12** 测试通过（四场景奇偶分段留出 MAE `1.08–1.49 s`、600 次停站统计、8 种子摩纳哥 vs 匈牙利事故密度、低温 H 胎对比与匈牙利 `4/4` 种子反制）。
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **9 文件 / 68 测试**全通过、`vite build` 通过）。
+  - `python3 -m unittest discover -s tools/data-pipeline/tests -v`：**13/13** 测试通过（`168.2s`：四场景奇偶分段留出 MAE `1.08–1.49 s`、摩纳哥 12 种子红旗上限复验、匈牙利 L38 真实配额冷胎对比及 `4/4` 种子反制）。
   - 真实 Chrome 浏览器端到端回归（全部 **7 项**测试通过，`consoleErrorCount=0` / `pageErrorCount=0`）：
     - [sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[sprint1-browser.mjs](tests/e2e/sprint1-browser.mjs)、[sprint2-browser.mjs](tests/e2e/sprint2-browser.mjs)、[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint4-browser.mjs](tests/e2e/sprint4-browser.mjs)、[sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)；
-    - 实测验证：`1440×900` 桌面零滚动、`390×844` 移动端零溢出、`20x` 倍速 `16.67ms` 帧时零卡顿、匈牙利 L38（8 个接管前历史斜纹胎段、`L38接管` 虚线及 `25.5°C` 低温提示）与摩纳哥 L16 接管分界线均正常渲染。
+    - 实测与截图核验：`1440×900` 桌面零滚动、`390×844` 移动端零溢出、`20x` 倍速 `16.67ms` 帧时零卡顿、多瑙河谷（`L36接管` + `预测 S / 预测 M`）与匈牙利（LEC `M: 0` 禁用/`0 套(耗尽)`、`1停 → S` 基准、`L38接管` 切分胎段、`预测 S`）界面均准确渲染且无内部术语泄漏。
   - 公开构建门禁校验：`apps/web/dist/assets/*.js` 含 `circuit-riviera-harbor` 与 `circuit-danube-valley`，严格排除 `circuit-monaco-2022`、`circuit-hungary-2022` 与 `Jolpica-F1`/接管前历史文案；本地 `http://localhost:5173/` 返回 HTTP `200`。
 - 明确下一步：
-  1. 停止于 Sprint 5 阶段门等待用户人工试玩及评审（含公开 `syn-danube-gp-01` 与隔离预览态 `hist-2022-hungary-01` / `hist-2022-monaco-01`）。
-  2. 评审通过后按 `ROADMAP.md` 启动下一阶段研发。
+  1. 停止于 Sprint 5 阶段门等待用户人工试玩及评审。
+  2. 评审通过后按 `ROADMAP.md` 进入下一阶段（ERS / 燃油 / DRS / 损伤系统按后续阶段推进）。

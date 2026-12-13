@@ -104,6 +104,7 @@ export interface CarState {
   overtakesCompleted: number;
   blueFlagActive: boolean;
   lastRivalDecisionMs: number;
+  lastRivalContextSig?: string;
   cliffWarnedThisStint: boolean;
 }
 
@@ -383,6 +384,8 @@ export interface RaceState {
     reason: string;
   } | null;
   evaluatedIncidentLaps?: number[];
+  redFlagCount?: number;
+  lastSevereIncidentLap?: number;
   sessionBestSectorMs: [number | null, number | null, number | null];
   sessionBestMiniSectorMs: Array<number | null>;
   sessionBestLapMs: number | null;

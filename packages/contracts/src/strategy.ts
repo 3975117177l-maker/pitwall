@@ -106,10 +106,13 @@ export interface CompoundStrategyRow {
   label: string;
   category: 'dry' | 'wet';
   availableSets: number;
+  exhausted?: boolean;
   outLapTimeMs: number;
   steadyLapTimeMs: number;
   deltaVsCurrentSteadyMs: number;
   estimatedUsefulLaps: number;
+  cliffWearThresholdPct?: number;
+  optimalWindowLaps?: number;
   isOptimalNow: boolean;
 }
 
@@ -123,6 +126,13 @@ export interface TyreStrategyAnalysis {
   horizonLaps: number;
   remainingLifePct: number;
   lapsToCliff: number | null;
+  cliffWearThresholdPct: number;
+  optimalWindowLaps: number | null;
+  warmupLapsEstimate: number;
+  candidateAvailableSets: number;
+  candidateStartWearPct: number;
+  totalAvailableSets: number;
+  inventoryWarning?: string;
   thermalZone: TyreThermalZone;
   historicalPoints: TyreHistoricalPoint[];
   currentCurve: TyreDegCurvePoint[];
@@ -215,12 +225,21 @@ export interface StintHistorySegment {
   avgCleanLapMs: number | null;
 }
 
+export interface StintHistoryFutureSegment {
+  startLap: number;
+  endLap: number;
+  compound: TyreCompound;
+  kind: 'planned' | 'predicted';
+  label: string;
+}
+
 export interface StintHistoryDriverRow {
   driverId: string;
   driverCode: string;
   position: number;
   isPlayer: boolean;
   stints: StintHistorySegment[];
+  futureStints?: StintHistoryFutureSegment[];
   pendingPitCompound: TyreCompound | null;
 }
 
@@ -257,5 +276,9 @@ export interface MultiStopStrategySummary {
   driverCode: string;
   observedLap: number;
   remainingLaps: number;
+  availableSetsByCompound: Partial<Record<TyreCompound, number>>;
+  totalAvailableSets: number;
+  inventoryExhausted: boolean;
+  inventoryWarning?: string;
   plans: MultiStopPlanOption[];
 }

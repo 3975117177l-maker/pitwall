@@ -41,11 +41,29 @@ function readInitialScenarioSelection(): { id: string; warning: string | null } 
   };
 }
 
+function pickDefaultCompoundForCar(
+  bundle: ReturnType<typeof getScenarioBundleById>,
+  driverId: string,
+): TyreCompound {
+  const preference: TyreCompound[] =
+    bundle.ruleset.mandatoryDryCompounds >= 2 ? ['M', 'S', 'H', 'I', 'W'] : ['I', 'M', 'S', 'H', 'W'];
+  const car = bundle.scenario.initialCars.find((c) => c.driverId === driverId);
+  const availSet = new Set(
+    (car?.tyreInventory ?? []).filter((s) => s.available).map((s) => s.compound),
+  );
+  return preference.find((c) => availSet.has(c)) ?? preference[0]!;
+}
+
 function defaultCompoundsForBundle(bundle: ReturnType<typeof getScenarioBundleById>): Record<string, TyreCompound> {
-  const defaultComp: TyreCompound = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
   return {
-    [bundle.scenario.playerDriverIds[0]]: defaultComp,
-    [bundle.scenario.playerDriverIds[1]]: defaultComp,
+    [bundle.scenario.playerDriverIds[0]]: pickDefaultCompoundForCar(
+      bundle,
+      bundle.scenario.playerDriverIds[0],
+    ),
+    [bundle.scenario.playerDriverIds[1]]: pickDefaultCompoundForCar(
+      bundle,
+      bundle.scenario.playerDriverIds[1],
+    ),
   };
 }
 

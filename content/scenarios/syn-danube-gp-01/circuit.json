@@ -24,7 +24,11 @@
     "commitPointM": 3920,
     "laneLengthM": 460,
     "baseTransitMs": 18400,
-    "baseServiceMs": 2600
+    "baseServiceMs": 2600,
+    "doubleStackResetMs": 500,
+    "normalSigmaMs": 220,
+    "slowStopProb": 0.10,
+    "severeStopProb": 0.008
   },
   "overtakingZones": [
     { "id": "oz-dan-straight", "startM": 70, "endM": 480, "difficulty": 0.44 },

@@ -107,7 +107,7 @@ function measureBatchIncidents(bundle, horizonMs) {
   };
 }
 
-function measureColdHardComparison(bundle, driverId) {
+function measureColdHardComparison(bundle, driverId, refCompound = 'M') {
   const measureStint = (compound) => {
     const cleanBundle = structuredClone(bundle);
     cleanBundle.ruleset.requiredCapabilities = cleanBundle.ruleset.requiredCapabilities.filter(
@@ -147,20 +147,57 @@ function measureColdHardComparison(bundle, driverId) {
     };
   };
 
-  const medium = measureStint('M');
+  const reference = measureStint(refCompound);
   const hard = measureStint('H');
   const fourLapDeltaMs =
-    medium.firstFourLapsMs.length >= 4 && hard.firstFourLapsMs.length >= 4
+    reference.firstFourLapsMs.length >= 4 && hard.firstFourLapsMs.length >= 4
       ? hard.firstFourLapsMs.slice(0, 4).reduce((a, b) => a + b, 0) -
-        medium.firstFourLapsMs.slice(0, 4).reduce((a, b) => a + b, 0)
+        reference.firstFourLapsMs.slice(0, 4).reduce((a, b) => a + b, 0)
       : null;
   return {
-    medium,
+    referenceCompound: refCompound,
+    reference,
     hard,
     outLapDeltaMs:
-      medium.outLapMs !== null && hard.outLapMs !== null ? hard.outLapMs - medium.outLapMs : null,
+      reference.outLapMs !== null && hard.outLapMs !== null ? hard.outLapMs - reference.outLapMs : null,
     fourLapDeltaMs,
-    distanceGainMedOverHardM: medium.totalDistanceM - hard.totalDistanceM,
+    distanceGainRefOverHardM: reference.totalDistanceM - hard.totalDistanceM,
+  };
+}
+
+function measureMonacoRedFlagVerification() {
+  const monaco = getHist2022Monaco01Bundle();
+  let seedsWithRedFlag = 0;
+  let maxRedFlagsInAnySeed = 0;
+  let prematureRedFlags = 0;
+  let totalClockFinishes = 0;
+  const rfLaps = [];
+
+  for (let i = 1; i <= 12; i += 1) {
+    const seed = 202200 + i;
+    const s0 = initialize(monaco, seed);
+    const fin = advanceUntil(s0, s0.simulationTimeMs + 9_000_000);
+    const rfSpans = fin.state.liveTelemetry.flagSpans.filter((f) => f.type === 'red_flag');
+    if (rfSpans.length > 0) seedsWithRedFlag += 1;
+    maxRedFlagsInAnySeed = Math.max(maxRedFlagsInAnySeed, rfSpans.length);
+    for (const span of rfSpans) {
+      rfLaps.push(span.startLap);
+      if (span.startLap < (monaco.scenario.incidentConfig?.minLapBeforeSevere ?? 24)) {
+        prematureRedFlags += 1;
+      }
+    }
+    if (fin.state.finishReason === 'total_clock_limit') {
+      totalClockFinishes += 1;
+    }
+  }
+
+  return {
+    seedsTested: 12,
+    seedsWithRedFlag,
+    maxRedFlagsInAnySeed,
+    prematureRedFlags,
+    totalClockFinishes,
+    redFlagLaps: rfLaps,
   };
 }
 
@@ -179,7 +216,7 @@ function measureRivalCounterStrategyResponse() {
       {
         commands: [
           { id: 'anti-lec-s', driverId: 'drv-lec', issuedAtMs: hungary.scenario.takeoverTimeMs + 1_000, type: 'BOX', compound: 'S' },
-          { id: 'anti-sai-m', driverId: 'drv-sai', issuedAtMs: hungary.scenario.takeoverTimeMs + 140_000, type: 'BOX', compound: 'M' },
+          { id: 'anti-sai-s', driverId: 'drv-sai', issuedAtMs: hungary.scenario.takeoverTimeMs + 480_000, type: 'BOX', compound: 'S' },
         ],
       },
     );
@@ -227,10 +264,11 @@ console.log(
         'hist-2022-monaco-01': measureBatchIncidents(monaco, 1_400_000),
         'hist-2022-hungary-01': measureBatchIncidents(hungary, 1_600_000),
       },
-      coldHardVsMedium: {
-        'hist-2022-hungary-01': measureColdHardComparison(hungary, 'drv-lec'),
-        'syn-danube-gp-01': measureColdHardComparison(danube, 'drv-van'),
+      coldHardComparison: {
+        'hist-2022-hungary-01': measureColdHardComparison(hungary, 'drv-lec', 'S'),
+        'syn-danube-gp-01': measureColdHardComparison(danube, 'drv-van', 'M'),
       },
+      monacoRedFlagVerification: measureMonacoRedFlagVerification(),
       rivalCounterStrategyHungary: measureRivalCounterStrategyResponse(),
     },
     null,

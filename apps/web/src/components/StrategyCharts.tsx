@@ -1,5 +1,6 @@
 import type {
   DualCarStrategyPrediction,
+  MultiStopStrategySummary,
   PlayerObservation,
   RacePaceData,
   RaceTraceData,
@@ -462,14 +463,17 @@ export function RacePaceChart({
 
 export function StintHistoryChart({
   observation,
+  multiStopPlans,
   compact = true,
 }: {
   observation: PlayerObservation;
+  multiStopPlans?: Record<string, MultiStopStrategySummary>;
   compact?: boolean;
 }) {
-  const data: StintHistoryData = buildStintHistoryData(observation);
+  const data: StintHistoryData = buildStintHistoryData(observation, multiStopPlans);
   const rowsToShow = compact ? data.rows.slice(0, 4) : data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
+  const takeoverBoundary = data.takeoverLap && data.takeoverLap > 1 ? data.takeoverLap : null;
 
   return (
     <div className="chart-block" data-testid="stint-history-chart">
@@ -478,9 +482,9 @@ export function StintHistoryChart({
           <strong>胎段历史</strong>（第1–{totalLaps}圈 · 当前第{data.currentLap}圈）
         </span>
         <span className="muted-xs">
-          {data.takeoverLap && data.takeoverLap > 1
-            ? `斜纹=接管前历史 · 黄线=L${data.takeoverLap}接管`
-            : '斜纹=接管前用胎 · 虚线框=已排进站'}
+          {takeoverBoundary
+            ? `斜纹=接管前 · 实色=模拟 · 黄线=L${takeoverBoundary}接管 · 虚线=计划/预测`
+            : '实色=模拟已跑 · 虚线=计划/预测'}
         </span>
       </div>
 
@@ -501,50 +505,114 @@ export function StintHistoryChart({
                   }}
                 />
               ))}
-              {row.stints.map((stint) => {
-                const leftPct = ((Math.max(1, stint.startLap) - 1) / totalLaps) * 100;
-                const lapLen = Math.max(1, stint.endLap - Math.max(1, stint.startLap) + 1);
-                const widthPct = Math.min(100 - leftPct, (lapLen / totalLaps) * 100);
+              {row.stints.flatMap((stint) => {
+                const start = Math.max(1, stint.startLap);
+                const end = Math.max(start, stint.endLap);
                 const meta = COMPOUND_META[stint.compound];
-                return (
+                const straddlesTakeover =
+                  takeoverBoundary !== null && start < takeoverBoundary && end >= takeoverBoundary;
+
+                if (straddlesTakeover) {
+                  const preEnd = takeoverBoundary - 1;
+                  const preLen = Math.max(1, preEnd - start + 1);
+                  const preLeft = ((start - 1) / totalLaps) * 100;
+                  const preWidth = Math.min(100 - preLeft, (preLen / totalLaps) * 100);
+
+                  const simStart = takeoverBoundary;
+                  const simLen = Math.max(1, end - simStart + 1);
+                  const simLeft = ((simStart - 1) / totalLaps) * 100;
+                  const simWidth = Math.min(100 - simLeft, (simLen / totalLaps) * 100);
+
+                  return [
+                    <div
+                      key={`${row.driverId}-s${stint.stintIndex}-pre`}
+                      className="stint-bar is-pretakeover"
+                      style={{
+                        left: `${preLeft}%`,
+                        width: `${Math.max(2, preWidth)}%`,
+                        backgroundColor: meta.color,
+                        color: meta.textColor,
+                      }}
+                      title={`${row.driverCode} ${meta.shortLabel} [接管前]: 第${start}–${preEnd}圈（共${preLen}圈）`}
+                    >
+                      <span>
+                        {stint.compound}
+                        {preLen >= 3 ? `·${preLen}` : ''}
+                      </span>
+                    </div>,
+                    <div
+                      key={`${row.driverId}-s${stint.stintIndex}-sim`}
+                      className="stint-bar"
+                      style={{
+                        left: `${simLeft}%`,
+                        width: `${Math.max(2, simWidth)}%`,
+                        backgroundColor: meta.color,
+                        color: meta.textColor,
+                      }}
+                      title={`${row.driverCode} ${meta.shortLabel} [接管后模拟]: 第${simStart}–${end}圈（共${simLen}圈）`}
+                    >
+                      <span>{simLen >= 3 ? `${stint.compound}·${simLen}` : ''}</span>
+                    </div>,
+                  ];
+                }
+
+                const isPre = Boolean(stint.dataSource === 'historical_pre_takeover' && !stint.isActive);
+                const leftPct = ((start - 1) / totalLaps) * 100;
+                const lapLen = Math.max(1, end - start + 1);
+                const widthPct = Math.min(100 - leftPct, (lapLen / totalLaps) * 100);
+                return [
                   <div
                     key={`${row.driverId}-s${stint.stintIndex}`}
-                    className={`stint-bar ${stint.startedBeforeTakeover ? 'is-pretakeover' : ''}`}
+                    className={`stint-bar ${isPre || (stint.startedBeforeTakeover && end < (takeoverBoundary ?? 999)) ? 'is-pretakeover' : ''}`}
                     style={{
                       left: `${leftPct}%`,
                       width: `${Math.max(4, widthPct)}%`,
                       backgroundColor: meta.color,
                       color: meta.textColor,
                     }}
-                    title={`${row.driverCode} ${meta.shortLabel}: 第${stint.startLap}–${stint.endLap}圈（共${lapLen}圈）${stint.isRedFlagSwap ? ' [红旗免费换]' : ''}`}
+                    title={`${row.driverCode} ${meta.shortLabel}: 第${start}–${end}圈（共${lapLen}圈）${stint.isRedFlagSwap ? ' [红旗免费换]' : ''}`}
                   >
                     <span>
                       {stint.compound}
                       {lapLen >= 3 ? `·${lapLen}` : ''}
                       {stint.isRedFlagSwap ? 'RF' : ''}
                     </span>
+                  </div>,
+                ];
+              })}
+              {(row.futureStints ?? []).map((fut, fIdx) => {
+                const start = Math.max(data.currentLap + 1, fut.startLap);
+                const end = Math.max(start, Math.min(totalLaps, fut.endLap));
+                const leftPct = Math.min(96, ((start - 1) / totalLaps) * 100);
+                const lapLen = Math.max(1, end - start + 1);
+                const widthPct = Math.max(4, Math.min(100 - leftPct, (lapLen / totalLaps) * 100));
+                const meta = COMPOUND_META[fut.compound];
+                return (
+                  <div
+                    key={`${row.driverId}-fut-${fIdx}`}
+                    data-testid="stint-future-bar"
+                    className={`stint-bar ${fut.kind === 'planned' ? 'is-planned-future' : 'is-predicted-future'}`}
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${widthPct}%`,
+                      borderColor: meta.color,
+                      color: meta.color,
+                    }}
+                    title={`${row.driverCode} ${fut.label}（第${start}–${end}圈，${fut.kind === 'planned' ? '已排定计划' : '策略预测'}）`}
+                  >
+                    <span>
+                      {fut.kind === 'planned' ? '计划 ' : '预测 '}
+                      {fut.compound}
+                    </span>
                   </div>
                 );
               })}
-              {row.pendingPitCompound && (
-                <div
-                  className="stint-bar is-pending-preview"
-                  style={{
-                    left: `${Math.min(92, (data.currentLap / totalLaps) * 100)}%`,
-                    width: '8%',
-                    borderColor: COMPOUND_META[row.pendingPitCompound].color,
-                    color: COMPOUND_META[row.pendingPitCompound].color,
-                  }}
-                >
-                  <span>→{row.pendingPitCompound}</span>
-                </div>
-              )}
-              {data.takeoverLap !== undefined && data.takeoverLap > 1 && (
+              {takeoverBoundary !== null && (
                 <div
                   className="stint-takeover-cursor"
                   data-testid="takeover-boundary-stints"
-                  style={{ left: `${Math.min(98, ((data.takeoverLap - 1) / totalLaps) * 100)}%` }}
-                  title={`第 ${data.takeoverLap} 圈接管边界（左侧为真实历史，右侧为玩家接管后模拟）`}
+                  style={{ left: `${Math.min(98, ((takeoverBoundary - 1) / totalLaps) * 100)}%` }}
+                  title={`第 ${takeoverBoundary} 圈接管边界（左侧为接管前历史，右侧为玩家接管后模拟）`}
                 />
               )}
               <div

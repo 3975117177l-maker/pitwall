@@ -52,6 +52,10 @@ export interface PitLaneDef {
   laneLengthM: number;
   baseTransitMs: number;
   baseServiceMs: number;
+  doubleStackResetMs?: number;
+  normalSigmaMs?: number;
+  slowStopProb?: number;
+  severeStopProb?: number;
 }
 
 export interface OvertakingZoneDef {
@@ -117,6 +121,10 @@ export interface TyreCompoundSpec {
   cliffPenaltyMs: number;
   warmupLaps: number;
   warmupPenaltyMs: number;
+  coldTrackThresholdC?: number;
+  coldWarmupExtraLaps?: number;
+  coldWarmupExtraPenaltyMs?: number;
+  coldSteadyOffsetMs?: number;
   optimalWetnessMin: number;
   optimalWetnessMax: number;
   mismatchPenaltyMs: number;
@@ -315,6 +323,14 @@ export interface ScenarioSchema {
     minLapBeforeSevere?: number;
     severeRedFlagProb?: number;
     scProb?: number;
+    maxRedFlagsPerRace?: number;
+    minLapsBetweenSevere?: number;
+    minRemainingLapsForRedFlag?: number;
+    redFlagDurationMs?: number;
+    redFlagTotalClockOverheadMs?: number;
+    yellowDurationMs?: [number, number, number];
+    vscDurationMs?: [number, number, number];
+    scDurationMs?: [number, number, number];
   };
   preTakeoverHistory?: PreTakeoverHistorySchema;
   playerTeamId: string;

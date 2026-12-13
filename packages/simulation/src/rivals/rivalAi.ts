@@ -66,6 +66,101 @@ function getRiskAdjustments(risk: StrategyRiskProfile): {
   return { pitThresholdMs: 2400, undercutBiasMs: 200, wearEarlyMargin: 0.05 };
 }
 
+function estimateRejoinTrafficContext(args: {
+  state: RaceState;
+  obs: RivalObservation;
+  ownGapMs: number;
+  effectivePitCostMs: number;
+}): {
+  ownGapAheadMs: number | null;
+  ownGapBehindMs: number | null;
+  rejoinGapAheadMs: number | null;
+  avgOvertakeDifficulty: number;
+  rejoinInTraffic: boolean;
+} {
+  const { state, obs, ownGapMs, effectivePitCostMs } = args;
+  const ownIdx = obs.publicStandings.findIndex((p) => p.driverId === obs.driverId);
+  const carAhead = ownIdx > 0 ? obs.publicStandings[ownIdx - 1] : undefined;
+  const carBehind =
+    ownIdx >= 0 && ownIdx < obs.publicStandings.length - 1
+      ? obs.publicStandings[ownIdx + 1]
+      : undefined;
+
+  const ownGapAheadMs =
+    carAhead && carAhead.gapToLeaderMs !== null
+      ? Math.max(0, ownGapMs - carAhead.gapToLeaderMs)
+      : null;
+  const ownGapBehindMs =
+    carBehind && carBehind.gapToLeaderMs !== null
+      ? Math.max(0, carBehind.gapToLeaderMs - ownGapMs)
+      : null;
+
+  const zones = state.circuit.overtakingZones;
+  const avgOvertakeDifficulty =
+    zones.length > 0
+      ? zones.reduce((acc, z) => acc + z.difficulty, 0) / zones.length
+      : 0.55;
+
+  const projectedOwnGapMs = ownGapMs + effectivePitCostMs;
+  const aheadAtRejoin = obs.publicStandings
+    .filter(
+      (p) =>
+        p.driverId !== obs.driverId &&
+        p.path === 'track' &&
+        p.gapToLeaderMs !== null &&
+        p.gapToLeaderMs <= projectedOwnGapMs,
+    )
+    .sort((a, b) => (b.gapToLeaderMs ?? 0) - (a.gapToLeaderMs ?? 0))[0];
+
+  const rejoinGapAheadMs =
+    aheadAtRejoin && aheadAtRejoin.gapToLeaderMs !== null
+      ? Math.max(0, projectedOwnGapMs - aheadAtRejoin.gapToLeaderMs)
+      : null;
+
+  return {
+    ownGapAheadMs,
+    ownGapBehindMs,
+    rejoinGapAheadMs,
+    avgOvertakeDifficulty,
+    rejoinInTraffic: rejoinGapAheadMs !== null && rejoinGapAheadMs < 1_800,
+  };
+}
+
+function buildPublicContextSignature(args: {
+  state: RaceState;
+  obs: RivalObservation;
+  effectivePitCostMs: number;
+}): string {
+  const { state, obs, effectivePitCostMs } = args;
+  const ownGapMs =
+    obs.publicStandings.find((p) => p.driverId === obs.driverId)?.gapToLeaderMs ?? 0;
+  const traffic = estimateRejoinTrafficContext({ state, obs, ownGapMs, effectivePitCostMs });
+  const gapAheadBucket =
+    traffic.ownGapAheadMs === null ? 'none' : Math.min(8, Math.floor(traffic.ownGapAheadMs / 800));
+  const gapBehindBucket =
+    traffic.ownGapBehindMs === null ? 'none' : Math.min(8, Math.floor(traffic.ownGapBehindMs / 800));
+  const threatSig = obs.publicStandings
+    .filter(
+      (p) =>
+        p.driverId !== obs.driverId &&
+        p.teamId !== obs.publicStandings.find((x) => x.driverId === obs.driverId)?.teamId &&
+        (Math.abs(p.position - obs.ownCar.position) <= 2 ||
+          (p.gapToLeaderMs !== null && Math.abs(p.gapToLeaderMs - ownGapMs) <= 6_000)),
+    )
+    .slice(0, 4)
+    .map((t) => `${t.driverId}:${t.position}:${t.pitStops}:${t.path}:${t.tyreCompound}`)
+    .join(',');
+
+  return [
+    obs.phase,
+    obs.ownCar.position,
+    gapAheadBucket,
+    gapBehindBucket,
+    traffic.rejoinInTraffic ? 't1' : 't0',
+    threatSig,
+  ].join('|');
+}
+
 function evaluateStayVsMultiStop(args: {
   state: RaceState;
   car: CarState;
@@ -82,6 +177,7 @@ function evaluateStayVsMultiStop(args: {
   const driverMgmt = state.drivers[car.driverId]?.tyreManagement ?? 0.85;
   const remainingLaps = Math.max(1, Math.min(28, state.scheduledLaps - obs.ownCar.completedLaps));
   const riskCfg = getRiskAdjustments(risk);
+  const currentSpec = state.season.compounds[obs.ownCar.tyreCompound];
 
   // Detect strictly public direct threats from RivalObservation (never hidden queued commands!)
   const ownGapMs =
@@ -96,14 +192,18 @@ function evaluateStayVsMultiStop(args: {
     return rankDiff <= 2 || gapDiff <= 6_000;
   });
 
-  // 1. Undercut Cover signal: close threat is visibly in pit OR just completed a stop on fresher faster tyres
+  // 1. Undercut Cover signal: close threat is visibly in pit OR recently pitted onto faster tyres
   const visibleThreatBoxing = directThreats.some(
     (t) => t.path !== 'track' || t.pitStops > obs.ownCar.pitStops,
   );
-  // Check if a threat ahead boxed and rejoined in traffic (public standings shows tight pack ahead of threat)
-  const threatInTrafficOffset = directThreats.some((t) => {
+  // Check if a threat ahead boxed and rejoined in traffic OR on cold slow-warming Hard tyres
+  const threatInTrafficOrColdOffset = directThreats.some((t) => {
     if (t.pitStops <= obs.ownCar.pitStops || t.path !== 'track' || t.position <= obs.ownCar.position) {
       return false;
+    }
+    const coldThresh = state.season.compounds[t.tyreCompound]?.coldTrackThresholdC ?? 0;
+    if (coldThresh > 0 && obs.weather.trackTempC <= coldThresh) {
+      return true;
     }
     const carJustAheadOfThreat = obs.publicStandings.find((p) => p.position === t.position - 1);
     if (
@@ -117,10 +217,42 @@ function evaluateStayVsMultiStop(args: {
     return false;
   });
 
-  // Undercut cover boost vs clean-air overcut offset
+  const rawPitLoss = state.circuit.pitLane.baseTransitMs + state.circuit.pitLane.baseServiceMs - 9000;
+  const effectivePitCostMs =
+    obs.phase === 'vsc' || obs.phase === 'safety_car' ? rawPitLoss * 0.58 : rawPitLoss;
+
+  const trafficCtx = estimateRejoinTrafficContext({
+    state,
+    obs,
+    ownGapMs,
+    effectivePitCostMs,
+  });
+
+  // Undercut vs Overcut tactical deltas (strictly causal)
+  const inDirtyAir = trafficCtx.ownGapAheadMs !== null && trafficCtx.ownGapAheadMs < 1_500;
+  const cleanRejoinWindow =
+    trafficCtx.rejoinGapAheadMs === null || trafficCtx.rejoinGapAheadMs > 2_400;
+  const trafficRejoinPenaltyMs =
+    trafficCtx.rejoinGapAheadMs !== null && trafficCtx.rejoinGapAheadMs < 1_800
+      ? Math.round(
+          (1_800 - trafficCtx.rejoinGapAheadMs) * (0.9 + trafficCtx.avgOvertakeDifficulty * 1.4) +
+            1_400 * trafficCtx.avgOvertakeDifficulty,
+        )
+      : 0;
+
+  const undercutCleanWindowBonusMs =
+    inDirtyAir && cleanRejoinWindow && !visibleThreatBoxing && obs.ownCar.tyreWearPct >= 24
+      ? risk === 'aggressive'
+        ? 2_200
+        : risk === 'balanced'
+          ? 1_700
+          : 900
+      : 0;
+
   const coverUrgencyBoostMs =
     visibleThreatBoxing &&
-    !threatInTrafficOffset &&
+    !threatInTrafficOrColdOffset &&
+    !trafficCtx.rejoinInTraffic &&
     obs.ownCar.tyreWearPct >= 26 &&
     obs.ownCar.position <= 8
       ? risk === 'aggressive'
@@ -129,9 +261,12 @@ function evaluateStayVsMultiStop(args: {
           ? 2_500
           : 1_800
       : 0;
+
+  const healthyTyreForOvercut = obs.ownCar.tyreWearPct / 100 < currentSpec.cliffWearThreshold - 0.14;
   const overcutHoldPenaltyMs =
-    threatInTrafficOffset && obs.ownCar.tyreWearPct < 58 && obs.ownCar.position <= 5
-      ? 2_200
+    healthyTyreForOvercut &&
+    (threatInTrafficOrColdOffset || (!inDirtyAir && trafficCtx.rejoinInTraffic && obs.ownCar.position <= 8))
+      ? 2_600
       : 0;
 
   const avail = Array.from(
@@ -159,10 +294,6 @@ function evaluateStayVsMultiStop(args: {
       laps: remainingLaps,
     }) + stayPenaltyMs;
 
-  const rawPitLoss = state.circuit.pitLane.baseTransitMs + state.circuit.pitLane.baseServiceMs - 9000;
-  const effectivePitCostMs =
-    obs.phase === 'vsc' || obs.phase === 'safety_car' ? rawPitLoss * 0.58 : rawPitLoss;
-
   let bestNow: { compound: TyreCompound; gainMs: number; planKind: '1-stop' | '2-stop' } | null = null;
   let bestLater: { gainMs: number } | null = null;
 
@@ -177,12 +308,13 @@ function evaluateStayVsMultiStop(args: {
       spec1.category === 'wet' ||
       usedAfter1 >= obs.mandatoryDryCompounds;
 
-    // Cold-track reactive compound defense: penalize slow cold-Hard if rival ahead/behind runs M/S
+    // Cold-track reactive compound defense: penalize slow cold-warming compound against fast rivals
+    const coldThresh1 = spec1.coldTrackThresholdC ?? (c1 === 'H' ? 27 : 0);
     const coldHardDefensePenaltyMs =
-      obs.weather.trackTempC <= 26.5 &&
-      c1 === 'H' &&
+      coldThresh1 > 0 &&
+      obs.weather.trackTempC <= coldThresh1 &&
       directThreats.some((t) => t.tyreCompound === 'M' || t.tyreCompound === 'S')
-        ? 2_400
+        ? 2_600
         : 0;
 
     // 1-stop pitting right now
@@ -199,8 +331,10 @@ function evaluateStayVsMultiStop(args: {
       }) +
       (ruleOk1 ? 0 : 28_000) +
       coldHardDefensePenaltyMs +
+      trafficRejoinPenaltyMs +
       overcutHoldPenaltyMs -
       riskCfg.undercutBiasMs -
+      undercutCleanWindowBonusMs -
       coverUrgencyBoostMs;
 
     const oneStopGain = stayOutTotalMs - oneStopMs;
@@ -272,8 +406,12 @@ function evaluateStayVsMultiStop(args: {
             driverTyreManagement: driverMgmt,
             laps: leg2,
           }) +
-          (twoStopRuleOk ? 0 : 28_000) -
-          riskCfg.undercutBiasMs * 0.5;
+          (twoStopRuleOk ? 0 : 28_000) +
+          trafficRejoinPenaltyMs +
+          overcutHoldPenaltyMs -
+          riskCfg.undercutBiasMs * 0.5 -
+          undercutCleanWindowBonusMs * 0.5 -
+          coverUrgencyBoostMs * 0.5;
         const twoStopGain = stayOutTotalMs - twoStopMs;
         if (!bestNow || twoStopGain > bestNow.gainMs) {
           bestNow = { compound: c1, gainMs: twoStopGain, planKind: '2-stop' };
@@ -286,7 +424,6 @@ function evaluateStayVsMultiStop(args: {
     return { action: 'stay', targetCompound: obs.ownCar.tyreCompound, gainMs: 0, planKind: '0-stop' };
   }
 
-  const currentSpec = state.season.compounds[obs.ownCar.tyreCompound];
   const wearUrgent = obs.ownCar.tyreWearPct / 100 >= currentSpec.cliffWearThreshold - riskCfg.wearEarlyMargin;
   const vscOpportunistic =
     (obs.phase === 'vsc' || obs.phase === 'safety_car') && bestNow.gainMs > 400;
@@ -294,7 +431,8 @@ function evaluateStayVsMultiStop(args: {
     bestLater !== null &&
     bestLater.gainMs > bestNow.gainMs + 1400 &&
     !wearUrgent &&
-    coverUrgencyBoostMs === 0;
+    coverUrgencyBoostMs === 0 &&
+    undercutCleanWindowBonusMs === 0;
 
   if (
     !waitingMuchBetter &&
@@ -307,11 +445,22 @@ function evaluateStayVsMultiStop(args: {
       targetCompound: bestNow.compound,
       gainMs: bestNow.gainMs,
       planKind: bestNow.planKind,
-      reactiveReason: coverUrgencyBoostMs > 0 ? 'undercut_cover' : undefined,
+      reactiveReason:
+        coverUrgencyBoostMs > 0
+          ? 'undercut_cover'
+          : undercutCleanWindowBonusMs > 0
+            ? 'undercut_attack'
+            : undefined,
     };
   }
 
-  return { action: 'stay', targetCompound: obs.ownCar.tyreCompound, gainMs: 0, planKind: '0-stop' };
+  return {
+    action: 'stay',
+    targetCompound: obs.ownCar.tyreCompound,
+    gainMs: 0,
+    planKind: '0-stop',
+    reactiveReason: overcutHoldPenaltyMs > 0 ? 'overcut_extend' : undefined,
+  };
 }
 
 function decideRivalPaceMode(
@@ -377,21 +526,27 @@ export function evaluateRivalCommands(
   for (let idx = 0; idx < state.cars.length; idx += 1) {
     const car = state.cars[idx]!;
     if (car.isPlayer || car.status !== 'running' || car.path !== 'track') continue;
-    if (car.activePitCommandId) continue;
-
-    const staggerMs = (idx % 5) * 750;
-    if (!canRedFlagFreeSwap && nextTimeMs - car.lastRivalDecisionMs < decisionCooldownMs + staggerMs) {
-      continue;
-    }
 
     const remainingLaps = Math.max(0, state.scheduledLaps - car.completedLaps);
     if (remainingLaps <= 1) continue;
     if (!canRedFlagFreeSwap && car.lapDistanceM >= state.circuit.pitLane.commitPointM) continue;
 
+    const activeRec = car.activePitCommandId
+      ? state.commandRecords[car.activePitCommandId]
+      : undefined;
+    if (car.activePitCommandId && (!activeRec || activeRec.status !== 'accepted')) {
+      continue;
+    }
+
+    if (!canRedFlagFreeSwap && nextTimeMs - car.lastRivalDecisionMs < 4_000) {
+      continue;
+    }
+
     const obs = buildRivalObservation(state, car.driverId);
 
     // Opportunistic red-flag free swap onto best available compound for current wetness
     if (canRedFlagFreeSwap) {
+      if (car.activePitCommandId) continue;
       car.lastRivalDecisionMs = nextTimeMs;
       const avail = Array.from(
         new Set(obs.ownCar.tyreInventory.filter((s) => s.available).map((s) => s.compound)),
@@ -439,12 +594,30 @@ export function evaluateRivalCommands(
       continue;
     }
 
+    const rawPitLoss = state.circuit.pitLane.baseTransitMs + state.circuit.pitLane.baseServiceMs - 9000;
+    const effectivePitCostMs =
+      obs.phase === 'vsc' || obs.phase === 'safety_car' ? rawPitLoss * 0.58 : rawPitLoss;
+    const contextSig = buildPublicContextSignature({ state, obs, effectivePitCostMs });
+    const contextChanged = Boolean(car.lastRivalContextSig && car.lastRivalContextSig !== contextSig);
+    const staggerMs = (idx % 5) * 750;
+    if (!contextChanged && nextTimeMs - car.lastRivalDecisionMs < decisionCooldownMs + staggerMs) {
+      if (!car.lastRivalContextSig) {
+        car.lastRivalContextSig = contextSig;
+      }
+      continue;
+    }
+
     const teamBox = state.pitResources.boxes[car.teamId];
-    if (teamBox?.occupiedByDriverId && teamBox.occupiedByDriverId !== car.driverId) {
+    if (
+      !car.activePitCommandId &&
+      teamBox?.occupiedByDriverId &&
+      teamBox.occupiedByDriverId !== car.driverId
+    ) {
       continue;
     }
 
     car.lastRivalDecisionMs = nextTimeMs;
+    car.lastRivalContextSig = contextSig;
     const teamRisk = teamMap.get(car.teamId)?.strategyRisk ?? 'balanced';
     const decision = evaluateStayVsMultiStop({ state, car, obs, risk: teamRisk });
 
@@ -458,6 +631,59 @@ export function evaluateRivalCommands(
         paceMode: desiredPace,
         source: 'rival',
       });
+    }
+
+    if (car.activePitCommandId) {
+      if (decision.action === 'stay') {
+        const cancelId = `rival-cancel-${car.driverId}-${nextTimeMs}`;
+        commands.push({
+          id: cancelId,
+          driverId: car.driverId,
+          issuedAtMs: nextTimeMs,
+          type: 'CANCEL_PIT',
+          source: 'rival',
+        });
+        emitDiagnostic(state, diagnostics, {
+          simulationTimeMs: nextTimeMs,
+          category: 'rival',
+          commandId: cancelId,
+          driverId: car.driverId,
+          reason: 'RIVAL_CANCEL_DECISION',
+          summary: `对手 ${car.driverId} (${teamRisk}) 根据实时交通/车距在锁定点前取消进站 (${decision.reactiveReason ?? 'overcut'})`,
+        });
+      } else if (
+        decision.action === 'box_now' &&
+        decision.targetCompound !== car.pendingPitCompound
+      ) {
+        const cancelId = `rival-cancel-${car.driverId}-${nextTimeMs}`;
+        const cmdId = `rival-box-${car.driverId}-${nextTimeMs}`;
+        commands.push(
+          {
+            id: cancelId,
+            driverId: car.driverId,
+            issuedAtMs: nextTimeMs,
+            type: 'CANCEL_PIT',
+            source: 'rival',
+          },
+          {
+            id: cmdId,
+            driverId: car.driverId,
+            issuedAtMs: nextTimeMs,
+            type: 'BOX',
+            compound: decision.targetCompound,
+            source: 'rival',
+          },
+        );
+        emitDiagnostic(state, diagnostics, {
+          simulationTimeMs: nextTimeMs,
+          category: 'rival',
+          commandId: cmdId,
+          driverId: car.driverId,
+          reason: 'RIVAL_SWITCH_COMPOUND',
+          summary: `对手 ${car.driverId} 在锁定点前改换进站目标配方为 ${decision.targetCompound}`,
+        });
+      }
+      continue;
     }
 
     if (decision.action === 'box_now') {

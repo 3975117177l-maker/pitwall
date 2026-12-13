@@ -57,7 +57,7 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
         ],
       },
     ).state;
-    const greenRec = greenPit.pitStopRecords.find((r) => r.driverId === 'drv-van')!;
+    const greenRec = greenPit.pitStopRecords.find((r) => r.driverId === 'drv-van' && r.source === 'simulated')!;
 
     const vscBundle = structuredClone(cleanGreen);
     vscBundle.scenario.raceControlSchedule = [
@@ -78,7 +78,7 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
         ],
       },
     ).state;
-    const vscRec = vscPit.pitStopRecords.find((r) => r.driverId === 'drv-van')!;
+    const vscRec = vscPit.pitStopRecords.find((r) => r.driverId === 'drv-van' && r.source === 'simulated')!;
     expect(vscRec.pitLossMs).toBeLessThan(greenRec.pitLossMs - 3_500);
   });
 
@@ -261,7 +261,7 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
     const runShortCompare = (
       bundle: typeof hungaryBundle,
       driverId: string,
-      compound: 'H' | 'M',
+      compound: 'S' | 'H' | 'M',
     ) => {
       const s0 = initialize(bundle, 202207);
       const boxCmd: RaceCommand = {
@@ -276,10 +276,13 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
       return car.totalDistanceM;
     };
 
-    // On 25.5°C cold Hungary, boxing LEC onto Medium outperforms cold Hard over the medium-short stint after pit stop
-    const distMed = runShortCompare(hungaryBundle, 'drv-lec', 'M');
-    const distHard = runShortCompare(hungaryBundle, 'drv-lec', 'H');
-    expect(distMed).toBeGreaterThan(distHard);
+    // On 25.5°C cold Hungary, LEC (0 M remaining -> S vs H) and cold Danube VAN (M vs H) outperform cold Hard over the stint
+    expect(runShortCompare(hungaryBundle, 'drv-lec', 'S')).toBeGreaterThan(
+      runShortCompare(hungaryBundle, 'drv-lec', 'H'),
+    );
+    expect(runShortCompare(danubeBundle, 'drv-van', 'M')).toBeGreaterThan(
+      runShortCompare(danubeBundle, 'drv-van', 'H'),
+    );
 
     // Also verify buildPlayerObservation exposes W02 track rubberLevel cleanly
     const obsDan = buildPlayerObservation(initialize(danubeBundle, 202605), []);
@@ -421,5 +424,158 @@ describe('Sprint 5 — 22-Var Completion, Team Orders, Incidents & Multi-Event G
         baseVerStop?.toCompound !== respVerStop?.toCompound ||
         rivalDiagnostics.length > 0,
     ).toBe(true);
+  });
+
+  it('distinguishes undercut-favorable, undercut-unfavorable, overcut-favorable, overcut-unfavorable, and pre-commit rival re-evaluation', () => {
+    // A. Undercut-favorable (dirty air behind slower rival + clean rejoin window) vs Undercut-unfavorable (traffic rejoin)
+    const favBundle = structuredClone(danubeBundle);
+    favBundle.scenario.incidentConfig = { enabled: false };
+    const sFav0 = initialize(favBundle, 202605);
+    const lenM = sFav0.circuit.lengthM;
+    const vanFav = sFav0.cars.find((c) => c.driverId === 'drv-van')!;
+    const silFav = sFav0.cars.find((c) => c.driverId === 'drv-sil')!;
+    silFav.completedLaps = 40;
+    silFav.lapDistanceM = 3400;
+    silFav.totalDistanceM = 40 * lenM + 3400;
+    silFav.tyre = { setId: 'sil-m2', compound: 'M', ageLaps: 26, wear: 0.74, temperatureNorm: 1.0 };
+    vanFav.completedLaps = 40;
+    vanFav.lapDistanceM = 3355;
+    vanFav.totalDistanceM = 40 * lenM + 3355;
+    vanFav.tyre = { setId: 'van-m2', compound: 'M', ageLaps: 25, wear: 0.72, temperatureNorm: 1.0 };
+    // Push rest of field safely behind so VAN rejoins into clean air
+    sFav0.cars.forEach((c, idx) => {
+      if (c.driverId !== 'drv-van' && c.driverId !== 'drv-sil') {
+        c.completedLaps = 39;
+        c.lapDistanceM = Math.max(100, 1200 - idx * 45);
+        c.totalDistanceM = 39 * lenM + c.lapDistanceM;
+      }
+    });
+    const vanUndercutRes = advanceUntil(sFav0, sFav0.simulationTimeMs + 420_000, {
+      commands: [
+        { id: 'uc-fav', driverId: 'drv-van', issuedAtMs: sFav0.simulationTimeMs + FIXED_STEP_MS, type: 'BOX', compound: 'S' },
+      ],
+    }).state;
+    const vanStayRes = advanceUntil(sFav0, sFav0.simulationTimeMs + 420_000).state;
+    const vanUcCar = vanUndercutRes.cars.find((c) => c.driverId === 'drv-van')!;
+    const silUcCar = vanUndercutRes.cars.find((c) => c.driverId === 'drv-sil')!;
+    const vanStayCar = vanStayRes.cars.find((c) => c.driverId === 'drv-van')!;
+    expect(vanUcCar.totalDistanceM).toBeGreaterThan(silUcCar.totalDistanceM);
+    expect(vanUcCar.totalDistanceM).toBeGreaterThan(vanStayCar.totalDistanceM - 80);
+
+    // Unfavorable undercut: dense slower traffic right in rejoin pocket (~15s behind leader, Monaco hard-to-pass style)
+    const unfavState = structuredClone(sFav0);
+    unfavState.circuit.overtakingZones = [{ id: 'oz-tight', startM: 100, endM: 300, difficulty: 0.92 }];
+    let packCursor = 0;
+    for (const c of unfavState.cars) {
+      if (c.driverId !== 'drv-van' && c.driverId !== 'drv-sil') {
+        c.completedLaps = 40;
+        const offsetM = 1750 + packCursor * 55;
+        c.lapDistanceM = ((vanFav.lapDistanceM - offsetM) % lenM + lenM) % lenM;
+        c.totalDistanceM = 40 * lenM + (vanFav.lapDistanceM - offsetM);
+        c.tyre = { setId: `${c.driverId}-slow`, compound: 'H', ageLaps: 20, wear: 0.55, temperatureNorm: 0.95 };
+        packCursor += 1;
+      }
+    }
+    const vanUnfavBox = advanceUntil(unfavState, unfavState.simulationTimeMs + 200_000, {
+      commands: [
+        { id: 'uc-unfav', driverId: 'drv-van', issuedAtMs: unfavState.simulationTimeMs + FIXED_STEP_MS, type: 'BOX', compound: 'H' },
+      ],
+    }).state;
+    const vanUnfavStay = advanceUntil(unfavState, unfavState.simulationTimeMs + 200_000).state;
+    expect(
+      vanUnfavStay.cars.find((c) => c.driverId === 'drv-van')!.totalDistanceM,
+    ).toBeGreaterThan(
+      vanUnfavBox.cars.find((c) => c.driverId === 'drv-van')!.totalDistanceM,
+    );
+
+    // B. Pre-commit rival CANCEL_PIT re-evaluation & SET_PACE contextSig cooldown bypass
+    const sReactive = initialize(favBundle, 202605);
+    const rCar = sReactive.cars.find((c) => c.driverId === 'drv-sil')!;
+    const pCar = sReactive.cars.find((c) => c.driverId === 'drv-van')!;
+    const rLen = sReactive.circuit.lengthM;
+    pCar.completedLaps = 40;
+    pCar.lapDistanceM = 600;
+    pCar.totalDistanceM = 40 * rLen + 600;
+    rCar.completedLaps = 40;
+    rCar.lapDistanceM = 480;
+    rCar.totalDistanceM = 40 * rLen + 480;
+    rCar.tyre = { setId: 'sil-m2', compound: 'M', ageLaps: 14, wear: 0.34, temperatureNorm: 1.0 };
+    // Put rival pre-commit BOX in accepted state; then trigger player pit landing in traffic / player slowing pace -> context shifts!
+    rCar.activePitCommandId = 'rival-pre-box';
+    rCar.pendingPitCompound = 'S';
+    rCar.pendingPitSetId = rCar.tyreInventory.find((s) => s.compound === 'S')?.setId ?? null;
+    sReactive.commandRecords['rival-pre-box'] = {
+      commandId: 'rival-pre-box',
+      driverId: 'drv-sil',
+      type: 'BOX',
+      status: 'accepted',
+      issuedAtMs: sReactive.simulationTimeMs - 1_000,
+      updatedAtMs: sReactive.simulationTimeMs - 1_000,
+      compound: 'S',
+    };
+    rCar.lastRivalDecisionMs = sReactive.simulationTimeMs - 4_500;
+    rCar.lastRivalContextSig = 'stale-signature-before-gap-shift';
+    // Push traffic into SIL's rejoin gap so staying out / overcut becomes superior -> rival cancels pre-commit BOX silently
+    let gapCursor = 0;
+    for (const c of sReactive.cars) {
+      if (c.driverId !== 'drv-van' && c.driverId !== 'drv-sil') {
+        const backM = 1620 + gapCursor * 95;
+        c.totalDistanceM = rCar.totalDistanceM - backM;
+        c.completedLaps = Math.floor(c.totalDistanceM / rLen);
+        c.lapDistanceM = c.totalDistanceM % rLen;
+        gapCursor += 1;
+      }
+    }
+    const reEvalRes = advanceUntil(sReactive, sReactive.simulationTimeMs + 3_000, {
+      commands: [
+        { id: 'pace-shift-van', driverId: 'drv-van', issuedAtMs: sReactive.simulationTimeMs + FIXED_STEP_MS, type: 'SET_PACE', paceMode: 'save' },
+      ],
+    });
+    const silAfterReeval = reEvalRes.state.cars.find((c) => c.driverId === 'drv-sil')!;
+    expect(silAfterReeval.activePitCommandId).toBeNull();
+    expect(reEvalRes.diagnostics.some((d) => d.driverId === 'drv-sil' && d.reason === 'RIVAL_CANCEL_DECISION')).toBe(true);
+    expect(reEvalRes.events.some((e) => e.driverId === 'drv-sil' && e.type === 'COMMAND_CANCELLED')).toBe(false);
+
+    // Overcut-unfavorable: worn past cliff triggers immediate BOX
+    const cliffState = structuredClone(sFav0);
+    const silCliff = cliffState.cars.find((c) => c.driverId === 'drv-sil')!;
+    silCliff.tyre.wear = 0.88;
+    silCliff.lapDistanceM = 400;
+    silCliff.totalDistanceM = 40 * lenM + 400;
+    silCliff.lastRivalDecisionMs = cliffState.simulationTimeMs - 15_000;
+    const cliffRes = advanceUntil(cliffState, cliffState.simulationTimeMs + 5_000);
+    expect(cliffRes.diagnostics.some((d) => d.driverId === 'drv-sil' && d.reason === 'RIVAL_BOX_DECISION')).toBe(true);
+  });
+
+  it('enforces Monaco dynamic Red Flag caps, minLapBeforeSevere, remaining-lap guard, and totalClock overhead', () => {
+    const rfTest = structuredClone(monacoBundle);
+    rfTest.scenario.incidentConfig = {
+      enabled: true,
+      baseRatePerLap: 1.0,
+      minLapBeforeSevere: 24,
+      severeRedFlagProb: 1.0,
+      scProb: 0,
+      maxRedFlagsPerRace: 1,
+      minLapsBetweenSevere: 12,
+      minRemainingLapsForRedFlag: 6,
+      redFlagDurationMs: 50_000,
+      redFlagTotalClockOverheadMs: 600_000,
+      yellowDurationMs: [6_000, 14_000, 45_000],
+      vscDurationMs: [55_000, 75_000, 95_000],
+      scDurationMs: [120_000, 135_000, 150_000],
+    };
+    const res = advanceUntil(initialize(rfTest, 202205), rfTest.scenario.takeoverTimeMs + 4_500_000);
+    expect(res.state.redFlagCount ?? 0).toBeLessThanOrEqual(1);
+    const rfSpans = res.state.liveTelemetry.flagSpans.filter((f) => f.type === 'red_flag');
+    expect(rfSpans.length).toBeLessThanOrEqual(1);
+    for (const span of rfSpans) {
+      expect(span.startLap).toBeGreaterThanOrEqual(24);
+      expect(span.startLap).toBeLessThanOrEqual(rfTest.scenario.scheduledLaps - 6);
+    }
+    if ((res.state.redFlagCount ?? 0) === 1) {
+      expect(res.state.raceClock.totalElapsedMs - res.state.raceClock.elapsedMs).toBeGreaterThanOrEqual(
+        rfTest.scenario.initialTotalElapsedMs! - rfTest.scenario.takeoverTimeMs + 600_000,
+      );
+    }
   });
 });

@@ -16,6 +16,7 @@ import {
   advanceTyreState,
   buildTyreDegradationCurve,
   evaluateCompoundLapTimeMs,
+  getEffectiveWarmupLaps,
   getTyreThermalZone,
 } from '@pitwall/simulation';
 
@@ -34,6 +35,7 @@ export function computeTyreCrossover(
   let bestComp: TyreCompound = 'M';
   let bestLapMs = Number.MAX_SAFE_INTEGER;
 
+  const trackTempC = observation.weather.trackTempC;
   for (const comp of ALL_COMPOUNDS) {
     const lapMs = evaluateCompoundLapTimeMs({
       circuit,
@@ -43,6 +45,7 @@ export function computeTyreCrossover(
       temperatureNorm: 0.98,
       avgWetness,
       gripLevel,
+      trackTempC,
     });
     compoundLapTimesMs[comp] = lapMs;
     if (lapMs < bestLapMs) {
@@ -66,6 +69,7 @@ export function computeTyreCrossover(
       temperatureNorm: 0.98,
       avgWetness: w,
       gripLevel: g,
+      trackTempC,
     });
     const iLap = evaluateCompoundLapTimeMs({
       circuit,
@@ -75,6 +79,7 @@ export function computeTyreCrossover(
       temperatureNorm: 0.98,
       avgWetness: w,
       gripLevel: g,
+      trackTempC,
     });
     const bestDryLap = Math.min(
       ...DRY_COMPOUNDS.map((dryComp) =>
@@ -86,6 +91,7 @@ export function computeTyreCrossover(
           temperatureNorm: 0.98,
           avgWetness: w,
           gripLevel: g,
+          trackTempC,
         }),
       ),
     );
@@ -136,12 +142,14 @@ function estimateLapsToWearThreshold(args: {
   avgWetness: number;
   trackTempC: number;
   racePhase: PlayerObservation['phase'];
+  maxLapsScan?: number;
 }): number | null {
   if (args.startWear >= args.targetWear) return 0;
   let wear = args.startWear;
   let temp = args.startTemp;
   const spec = args.season.compounds[args.compound];
-  for (let lap = 1; lap <= 30; lap += 1) {
+  const maxScan = Math.max(30, args.maxLapsScan ?? 80);
+  for (let lap = 1; lap <= maxScan; lap += 1) {
     const next = advanceTyreState({
       wear,
       temperatureNorm: temp,
@@ -244,28 +252,36 @@ export function computeTyreStrategyAnalysis(
       compound: r.compound,
     }));
 
-  const candidateSet = car.tyreInventory.find(
-    (s) => s.compound === candidateCompound && s.available,
-  );
+  const candidateSets = car.tyreInventory
+    .filter((s) => s.compound === candidateCompound && s.available)
+    .sort((a, b) => a.wear - b.wear);
+  const candidateSet = candidateSets[0];
+  const candidateAvailableSets = candidateSets.length;
   const candidateStartWear = candidateSet?.wear ?? 0;
+  const totalAvailableSets = car.tyreInventory.filter((s) => s.available).length;
+  const candidateSpec = season.compounds[candidateCompound];
 
-  const candidateCurve = buildTyreDegradationCurve({
-    circuit,
-    season,
-    compound: candidateCompound,
-    currentWear: candidateStartWear,
-    currentTempNorm: 0.3, // authentic pit exit tyre temp in pitModel.ts
-    avgWetness: observation.track.avgWetness,
-    gripLevel: observation.track.gripLevel,
-    driverTyreManagement: driverMgmt,
-    paceMode: car.paceMode,
-    trackTempC: observation.weather.trackTempC,
-    racePhase: observation.phase,
-    baselineLapTimeMs: baselineLapMs,
-    lapsAhead: horizonLaps,
-  });
+  const candidateCurve =
+    candidateAvailableSets > 0
+      ? buildTyreDegradationCurve({
+          circuit,
+          season,
+          compound: candidateCompound,
+          currentWear: candidateStartWear,
+          currentTempNorm: 0.3, // authentic pit exit tyre temp in pitModel.ts
+          avgWetness: observation.track.avgWetness,
+          gripLevel: observation.track.gripLevel,
+          driverTyreManagement: driverMgmt,
+          paceMode: car.paceMode,
+          trackTempC: observation.weather.trackTempC,
+          racePhase: observation.phase,
+          baselineLapTimeMs: baselineLapMs,
+          lapsAhead: horizonLaps,
+        })
+      : [];
 
   const currentSpec = season.compounds[car.tyreCompound];
+  const cliffWearThresholdPct = Math.round(currentSpec.cliffWearThreshold * 100);
   const lapsToCliff = estimateLapsToWearThreshold({
     startWear: car.tyreWearPct / 100,
     startTemp: car.tyreTemperatureNorm,
@@ -278,7 +294,12 @@ export function computeTyreStrategyAnalysis(
     avgWetness: observation.track.avgWetness,
     trackTempC: observation.weather.trackTempC,
     racePhase: observation.phase,
+    maxLapsScan: 80,
   });
+  const optimalWindowLaps =
+    car.tyreWearPct / 100 >= currentSpec.cliffWearThreshold ? 0 : lapsToCliff;
+  const warmupLapsEstimate =
+    Math.round(getEffectiveWarmupLaps(candidateSpec, observation.weather.trackTempC) * 100) / 100;
 
   const currentSteadyMs = evaluateCompoundLapTimeMs({
     circuit,
@@ -293,7 +314,9 @@ export function computeTyreStrategyAnalysis(
 
   const rawRows: CompoundStrategyRow[] = ALL_COMPOUNDS.map((comp) => {
     const spec = season.compounds[comp];
-    const sets = car.tyreInventory.filter((s) => s.compound === comp && s.available);
+    const sets = car.tyreInventory
+      .filter((s) => s.compound === comp && s.available)
+      .sort((a, b) => a.wear - b.wear);
     const nextWear = sets[0]?.wear ?? 0;
     const outLapTimeMs = evaluateCompoundLapTimeMs({
       circuit,
@@ -328,26 +351,40 @@ export function computeTyreStrategyAnalysis(
         avgWetness: observation.track.avgWetness,
         trackTempC: observation.weather.trackTempC,
         racePhase: observation.phase,
-      }) ?? 30;
+        maxLapsScan: 80,
+      }) ?? 80;
 
     return {
       compound: comp,
       label: spec.label,
       category: spec.category,
       availableSets: sets.length,
+      exhausted: sets.length === 0,
       outLapTimeMs,
       steadyLapTimeMs,
       deltaVsCurrentSteadyMs: steadyLapTimeMs - currentSteadyMs,
       estimatedUsefulLaps: usefulLaps,
+      cliffWearThresholdPct: Math.round(spec.cliffWearThreshold * 100),
+      optimalWindowLaps: usefulLaps,
       isOptimalNow: false,
     };
   });
 
-  const minSteady = Math.min(...rawRows.map((r) => r.steadyLapTimeMs));
-  for (const row of rawRows) {
-    if (row.steadyLapTimeMs === minSteady) {
-      row.isOptimalNow = true;
+  const availableRows = rawRows.filter((r) => r.availableSets > 0);
+  if (availableRows.length > 0) {
+    const minSteady = Math.min(...availableRows.map((r) => r.steadyLapTimeMs));
+    for (const row of availableRows) {
+      if (row.steadyLapTimeMs === minSteady) {
+        row.isOptimalNow = true;
+      }
     }
+  }
+
+  let inventoryWarning: string | undefined;
+  if (totalAvailableSets === 0) {
+    inventoryWarning = `${car.driverCode} 所有备用轮胎库存已耗尽，仅可坚持使用当前轮胎完赛。`;
+  } else if (candidateAvailableSets === 0) {
+    inventoryWarning = `${car.driverCode} 目标 ${candidateSpec.label} (${candidateCompound}) 库存已耗尽（0 套可用）。`;
   }
 
   return {
@@ -360,12 +397,19 @@ export function computeTyreStrategyAnalysis(
     horizonLaps,
     remainingLifePct: Math.max(0, 100 - car.tyreWearPct),
     lapsToCliff,
+    cliffWearThresholdPct,
+    optimalWindowLaps,
+    warmupLapsEstimate,
+    candidateAvailableSets,
+    candidateStartWearPct: Math.round(candidateStartWear * 100),
+    totalAvailableSets,
+    inventoryWarning,
     thermalZone: getTyreThermalZone(car.tyreTemperatureNorm),
     historicalPoints,
     currentCurve,
     candidateCurve,
     compoundTable: rawRows,
-    modelNote: `基于当前赛道湿度（${Math.round(observation.track.avgWetness * 100)}%）与胎温实时推演，随赛况变化动态更新。`,
+    modelNote: `基于当前赛温（${observation.weather.trackTempC.toFixed(1)}°C）、湿度（${Math.round(observation.track.avgWetness * 100)}%）及实有库存推演，性能衰减阈值 ${cliffWearThresholdPct}% 磨损。`,
   };
 }
 
@@ -445,13 +489,26 @@ export function computeMultiStopPlans(
     ),
   );
 
-  const countByComp = new Map<TyreCompound, number>();
-  for (const s of car.tyreInventory) {
-    if (s.available) {
-      countByComp.set(s.compound, (countByComp.get(s.compound) ?? 0) + 1);
+  const setsByComp = new Map<TyreCompound, Array<{ wear: number; usedLaps: number }>>();
+  const availableSetsByCompound: Partial<Record<TyreCompound, number>> = {};
+  for (const c of ALL_COMPOUNDS) {
+    const sets = car.tyreInventory
+      .filter((s) => s.compound === c && s.available)
+      .sort((a, b) => a.wear - b.wear)
+      .map((s) => ({ wear: s.wear, usedLaps: s.usedLaps }));
+    if (sets.length > 0) {
+      setsByComp.set(c, sets);
+      availableSetsByCompound[c] = sets.length;
+    } else {
+      availableSetsByCompound[c] = 0;
     }
   }
-  const availableCompounds = ALL_COMPOUNDS.filter((c) => (countByComp.get(c) ?? 0) > 0);
+  const totalAvailableSets = car.tyreInventory.filter((s) => s.available).length;
+  const inventoryExhausted = totalAvailableSets === 0;
+  const inventoryWarning = inventoryExhausted
+    ? `${car.driverCode} 所有备用轮胎库存已耗尽，仅余「一跑到底」可行方案。`
+    : undefined;
+  const availableCompounds = ALL_COMPOUNDS.filter((c) => (availableSetsByCompound[c] ?? 0) > 0);
   const candidates: Array<MultiStopPlanOption & { rawTotalMs: number }> = [];
 
   const checkDrySatisfied = (compoundsUsedInFuture: TyreCompound[]) => {
@@ -494,14 +551,20 @@ export function computeMultiStopPlans(
     rawTotalMs: stayTotalMs + (stayRuleOk ? 0 : 45_000),
   });
 
-  // 1-stop candidate split windows
-  if (remainingLaps >= 2) {
+  // 1-stop candidate split windows (covers immediate, +3L, early-mid 35%, and late-overcut 50%)
+  if (remainingLaps >= 2 && availableCompounds.length > 0) {
     const pitOffsets = Array.from(
-      new Set([0, Math.min(3, remainingLaps - 1), Math.max(1, Math.floor(remainingLaps * 0.35))]),
+      new Set([
+        0,
+        Math.min(3, remainingLaps - 1),
+        Math.max(1, Math.floor(remainingLaps * 0.35)),
+        Math.max(1, Math.floor(remainingLaps * 0.5)),
+      ]),
     ).filter((d) => d < remainingLaps);
 
     const bestOneByComp: Map<TyreCompound, MultiStopPlanOption & { rawTotalMs: number }> = new Map();
     for (const c1 of availableCompounds) {
+      const nextSetWear = setsByComp.get(c1)?.[0]?.wear ?? 0;
       for (const offset of pitOffsets) {
         const preLaps = offset;
         const postLaps = Math.max(1, remainingLaps - offset);
@@ -525,7 +588,7 @@ export function computeMultiStopPlans(
             circuit,
             season,
             compound: c1,
-            startWear: 0,
+            startWear: nextSetWear,
             startTemp: 0.35,
             laps: postLaps,
             driverMgmt,
@@ -557,14 +620,18 @@ export function computeMultiStopPlans(
   }
 
   // 2-stop multi-stint plans when remaining laps >= 10
-  if (remainingLaps >= 10) {
+  if (remainingLaps >= 10 && totalAvailableSets >= 2) {
     const leg1 = Math.max(3, Math.floor(remainingLaps * 0.48));
     const leg2 = Math.max(3, remainingLaps - leg1);
     const seenPairs = new Set<string>();
 
     for (const c1 of availableCompounds) {
       for (const c2 of availableCompounds) {
-        if (c1 === c2 && (countByComp.get(c1) ?? 0) < 2) continue;
+        const sets1 = setsByComp.get(c1) ?? [];
+        const sets2 = setsByComp.get(c2) ?? [];
+        if (c1 === c2 && sets1.length < 2) continue;
+        const wear1 = sets1[0]?.wear ?? 0;
+        const wear2 = (c1 === c2 ? sets1[1]?.wear : sets2[0]?.wear) ?? 0;
         const pairKey = `${c1}-${c2}`;
         if (seenPairs.has(pairKey)) continue;
         seenPairs.add(pairKey);
@@ -575,7 +642,7 @@ export function computeMultiStopPlans(
             circuit,
             season,
             compound: c1,
-            startWear: 0,
+            startWear: wear1,
             startTemp: 0.35,
             laps: leg1,
             driverMgmt,
@@ -587,7 +654,7 @@ export function computeMultiStopPlans(
             circuit,
             season,
             compound: c2,
-            startWear: 0,
+            startWear: wear2,
             startTemp: 0.35,
             laps: leg2,
             driverMgmt,
@@ -627,6 +694,10 @@ export function computeMultiStopPlans(
     driverCode: car.driverCode,
     observedLap: observation.leaderLap,
     remainingLaps,
+    availableSetsByCompound,
+    totalAvailableSets,
+    inventoryExhausted,
+    inventoryWarning,
     plans: topPlans.map((p, idx) => ({
       planId: p.planId,
       label: p.label,

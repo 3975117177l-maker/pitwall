@@ -36,7 +36,11 @@
     "commitPointM": 2980,
     "laneLengthM": 430,
     "baseTransitMs": 19200,
-    "baseServiceMs": 2550
+    "baseServiceMs": 2550,
+    "doubleStackResetMs": 500,
+    "normalSigmaMs": 220,
+    "slowStopProb": 0.10,
+    "severeStopProb": 0.008
   },
   "overtakingZones": [
     {

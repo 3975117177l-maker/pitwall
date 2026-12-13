@@ -25,18 +25,19 @@ export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
   isSlowStop: boolean;
   issueType: 'normal' | 'slow' | 'wheel_gun';
 } {
-  const baseMs = state.circuit.pitLane.baseServiceMs;
+  const pitLane = state.circuit.pitLane;
+  const baseMs = pitLane.baseServiceMs;
+  const severeProb = pitLane.severeStopProb ?? 0.008;
+  const slowProb = pitLane.slowStopProb ?? 0.10;
+  const normalSigma = pitLane.normalSigmaMs ?? 220;
   const key = `pit:${car.driverId}:stop${car.pitStops + 1}`;
   const { value: r1, nextState: s1 } = nextStreamFloat(state.rngState, `${key}:roll`);
   const { value: r2, nextState: s2 } = nextStreamFloat(s1, `${key}:mag`);
   const { value: r3, nextState: s3 } = nextStreamFloat(s2, `${key}:aux`);
   state.rngState = s3;
 
-  // P01 DHL-calibrated 2022-2024 execution distribution:
-  // - 89.2% nominal: clipped normal around baseServiceMs (sigma=220ms, +/-550ms)
-  // - 10.0% moderate slow stop: triangular 3.5s / 4.2s / 6.0s (+900 / +1600 / +3400ms on 2.6s ref)
-  // - 0.8% severe wheel-gun / release issue: 95% at 8-16s, 5% tail 16-55s
-  if (r1 < 0.008) {
+  // P01 DHL-calibrated 2022-2024 execution distribution (overridable per circuit):
+  if (r1 < severeProb) {
     const severeTargetMs =
       r3 < 0.95 ? 8000 + r2 * 8000 : 16000 + Math.pow(r2, 2) * 39000;
     const baseOffset = Math.max(0, baseMs - 2600);
@@ -46,7 +47,7 @@ export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
       issueType: 'wheel_gun',
     };
   }
-  if (r1 < 0.108) {
+  if (r1 < severeProb + slowProb) {
     const deltaMs = sampleTriangular(r2, 900, 1600, 3400);
     return {
       serviceMs: Math.round(baseMs + deltaMs),
@@ -57,7 +58,7 @@ export function drawStochasticPitServiceMs(state: RaceState, car: CarState): {
   const u1 = Math.max(1e-6, Math.min(1 - 1e-6, r2));
   const u2 = Math.max(1e-6, Math.min(1 - 1e-6, r3));
   const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-  const normalOffsetMs = Math.max(-550, Math.min(550, Math.round(z * 220)));
+  const normalOffsetMs = Math.max(-550, Math.min(550, Math.round(z * normalSigma)));
   return {
     serviceMs: Math.max(1850, baseMs + normalOffsetMs),
     isSlowStop: false,
@@ -228,7 +229,7 @@ export function advanceCarInPit(
 
       if (teamBox.occupiedByDriverId === car.driverId) {
         teamBox.occupiedByDriverId = null;
-        teamBox.boxReadyAtMs = nextTimeMs + 500;
+        teamBox.boxReadyAtMs = nextTimeMs + (pitLane.doubleStackResetMs ?? 500);
       }
 
       emitEvent(state, events, {

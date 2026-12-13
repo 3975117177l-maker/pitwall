@@ -207,6 +207,8 @@ export function buildIsolatedBranchStateFromObservation(
     incidentConfig: undefined,
     activeIncident: null,
     evaluatedIncidentLaps: [],
+    redFlagCount: 0,
+    lastSevereIncidentLap: undefined,
     rivalPendingCommands: [],
     cars,
     pitResources: { boxes: teamBoxes },

@@ -26,6 +26,7 @@ export {
   computeTyreDeltaMs,
   computeTyreWearPenaltyMs,
   evaluateCompoundLapTimeMs,
+  getEffectiveWarmupLaps,
   getTyreThermalZone,
 } from './tyres/tyreModel.js';
 export { evaluateRivalCommands } from './rivals/rivalAi.js';

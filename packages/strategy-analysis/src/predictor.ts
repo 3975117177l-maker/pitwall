@@ -464,6 +464,13 @@ export function predictPitRejoin(
   if (observation.phase === 'red_flag' && meta.ruleset.allowFreeTyreChangeUnderRedFlag) {
     if (!nextAvailableSet) {
       const label = meta.season.compounds[request.targetCompound]?.label ?? request.targetCompound;
+      const altAvail = Array.from(
+        new Set(carView.tyreInventory.filter((s) => s.available).map((s) => s.compound)),
+      );
+      const reasonMsg =
+        altAvail.length > 0
+          ? `目标胎种 ${label} (${request.targetCompound}) 库存已耗尽；可选 ${altAvail.join(' / ')}`
+          : '所有备用轮胎库存已全部耗尽';
       return makeInvalidPrediction(
         observation,
         meta,
@@ -471,7 +478,7 @@ export function predictPitRejoin(
         carView.position,
         outLapPaceDeltaMs,
         projectedLapPaceDeltaMs,
-        `目标胎种 ${label} (${request.targetCompound}) 库存已耗尽`,
+        reasonMsg,
       );
     }
 
@@ -584,6 +591,13 @@ export function predictPitRejoin(
     }
     if (!nextAvailableSet) {
       const label = meta.season.compounds[request.targetCompound]?.label ?? request.targetCompound;
+      const altAvail = Array.from(
+        new Set(carView.tyreInventory.filter((s) => s.available).map((s) => s.compound)),
+      );
+      const reasonMsg =
+        altAvail.length > 0
+          ? `目标胎种 ${label} (${request.targetCompound}) 库存已耗尽；可选 ${altAvail.join(' / ')}`
+          : '所有备用轮胎库存已全部耗尽';
       return makeInvalidPrediction(
         observation,
         meta,
@@ -591,7 +605,7 @@ export function predictPitRejoin(
         carView.position,
         outLapPaceDeltaMs,
         projectedLapPaceDeltaMs,
-        `目标胎种 ${label} (${request.targetCompound}) 库存已耗尽`,
+        reasonMsg,
       );
     }
   }
@@ -1060,6 +1074,80 @@ export function predictDualCarStrategy(
           carBRejoinPos: predB.estimatedRejoinPosition,
           combinedTimeDeltaVsSameLapMs: 0,
           note: `重启顺位保持 ${codeA} P${predA.estimatedRejoinPosition} / ${codeB} P${predB.estimatedRejoinPosition}`,
+        },
+      ],
+    };
+  }
+
+  const canBoxA =
+    Boolean(
+      viewA?.tyreInventory.some((s) => s.compound === args.carA.targetCompound && s.available),
+    ) || Boolean(viewA?.pendingPitCompound === args.carA.targetCompound);
+  const canBoxB =
+    Boolean(
+      viewB?.tyreInventory.some((s) => s.compound === args.carB.targetCompound && s.available),
+    ) || Boolean(viewB?.pendingPitCompound === args.carB.targetCompound);
+
+  if (!predA.valid || !predB.valid || !canBoxA || !canBoxB) {
+    const missingParts: string[] = [];
+    if (!canBoxA || !predA.valid) {
+      missingParts.push(
+        `${codeA} (${args.carA.targetCompound}): ${predA.invalidReason ?? '目标配方不可用'}`,
+      );
+    }
+    if (!canBoxB || !predB.valid) {
+      missingParts.push(
+        `${codeB} (${args.carB.targetCompound}): ${predB.invalidReason ?? '目标配方不可用'}`,
+      );
+    }
+    const basePosA = viewA?.position ?? null;
+    const basePosB = viewB?.position ?? null;
+    return {
+      observationRevision: observation.revision,
+      observedLap: observation.leaderLap,
+      scenarioId: observation.scenarioId,
+      seed: baseSeed,
+      carA: predA,
+      carB: predB,
+      conflictStatus: 'none',
+      conflictSummary: `当前无法联合双停（${missingParts.join('；')}），请先调整为可用轮胎配方。`,
+      recommendedSequence: 'independent',
+      jointOptions: [
+        {
+          planId: 'same_lap',
+          label: '同圈双停',
+          valid: false,
+          firstPitterCode: null,
+          queuedDriverCode: null,
+          queueWaitMs: 0,
+          carARejoinPos: predA.valid ? predA.estimatedRejoinPosition : basePosA,
+          carBRejoinPos: predB.valid ? predB.estimatedRejoinPosition : basePosB,
+          combinedTimeDeltaVsSameLapMs: null,
+          note: '目标配方库存不足或当前禁止双停',
+        },
+        {
+          planId: 'a_first_b_next',
+          label: `${codeA}先停·${codeB}+1圈`,
+          valid: false,
+          firstPitterCode: null,
+          queuedDriverCode: null,
+          queueWaitMs: 0,
+          carARejoinPos: predA.valid ? predA.estimatedRejoinPosition : basePosA,
+          carBRejoinPos: predB.valid ? predB.estimatedRejoinPosition : basePosB,
+          combinedTimeDeltaVsSameLapMs: null,
+          note: '目标配方库存不足或当前禁止双停',
+        },
+        {
+          planId: 'b_first_a_next',
+          label: `${codeB}先停·${codeA}+1圈`,
+          valid: false,
+          firstPitterCode: null,
+          queuedDriverCode: null,
+          queueWaitMs: 0,
+          carARejoinPos: predA.valid ? predA.estimatedRejoinPosition : basePosA,
+          carBRejoinPos: predB.valid ? predB.estimatedRejoinPosition : basePosB,
+          combinedTimeDeltaVsSameLapMs: null,
+          note: '目标配方库存不足或当前禁止双停',
         },
       ],
     };
