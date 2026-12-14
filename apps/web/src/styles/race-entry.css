@@ -1,7 +1,9 @@
 .race-entry {
   min-height: 100vh;
   min-height: 100svh;
-  background: var(--ambient);
+  background:
+    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
+    var(--ambient);
   color: var(--text);
   padding: 0 clamp(18px, 4.45vw, 70px) 40px;
 }
@@ -18,6 +20,7 @@
   justify-content: space-between;
   gap: 14px;
   border-bottom: 1px solid var(--border);
+  background: var(--brand-edge) left bottom / 78% 2px no-repeat;
 }
 
 .race-entry-brand {
@@ -26,6 +29,7 @@
   gap: 12px;
   font: italic 900 34px/1 var(--font-display);
   letter-spacing: .03em;
+  color: var(--brand);
 }
 
 .race-entry-mark {
@@ -33,7 +37,7 @@
   height: 17px;
   background: var(--action-primary);
   transform: skewX(-23deg);
-  clip-path: polygon(0 0, 100% 0, 100% 23%, 40% 23%, 40% 42%, 85% 42%, 85% 65%, 40% 65%, 40% 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 79% 71%, 33% 71%, 33% 100%, 0 100%, 0 43%, 67% 43%, 67% 28%, 0 28%);
 }
 
 .race-entry-nav {
@@ -67,6 +71,12 @@
 .race-entry-quiet:hover:not(:disabled) {
   border-color: transparent;
   background: var(--control-hover);
+  color: var(--text);
+}
+
+.race-entry-nav button {
+  background: var(--control-track);
+  border-color: var(--border);
   color: var(--text);
 }
 
@@ -123,16 +133,33 @@
   isolation: isolate;
 }
 
+.race-lobby-intro::before,
 .race-lobby-intro::after {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 12% 0 0 auto;
-  width: min(40%, 400px);
-  background: var(--instrument-marks);
-  mask-image: linear-gradient(105deg, transparent, #000 85%, transparent);
-  opacity: .16;
+  right: 0;
+  inset-block: 0;
   pointer-events: none;
+}
+
+.race-lobby-intro::before {
+  width: 68%;
+  background:
+    linear-gradient(118deg, transparent 67%, var(--brand) 67% 68%, transparent 68% 69%, var(--brand) 69% 74%, transparent 74%),
+    var(--finish-grid) right center / 32px 32px,
+    linear-gradient(118deg, transparent 35%, var(--violet) 35% 55%, transparent 55%);
+  mask-image: linear-gradient(105deg, transparent, black 65%, transparent);
+}
+
+.race-lobby-intro::after {
+  width: 63%;
+  background: url('./grid-runner.svg') right center / contain no-repeat;
+  filter: drop-shadow(0 8px 12px #09033980);
+}
+
+.race-lobby-intro h1 span {
+  color: var(--brand);
 }
 
 .race-lobby-intro h1 {
@@ -141,7 +168,9 @@
   font-weight: 850;
   line-height: 1.08;
   letter-spacing: -.055em;
-  text-shadow: 0 4px 40px #0b0e13c0;
+  width: fit-content;
+  transform: skewX(-9deg);
+  text-shadow: 0 4px 26px #080434a6;
 }
 
 .race-lobby-intro p {
@@ -165,7 +194,9 @@
   justify-content: flex-end;
   overflow: hidden;
   text-align: left;
-  background: var(--panel);
+  background:
+    linear-gradient(119deg, transparent 76%, #5034ff44 76% 78%, transparent 78% 79%, #5034ff44 79% 85%, transparent 85%),
+    linear-gradient(105deg, #0b1036, #242085);
   border: 0;
   border-radius: var(--radius-panel);
   padding: 0;
@@ -176,7 +207,9 @@
 
 .race-lobby-card:hover:not(:disabled),
 .race-lobby-card:focus-visible {
-  box-shadow: 0 14px 40px #01050bb0;
+  background-color: var(--panel-well);
+  box-shadow: 0 0 0 2px var(--brand), 0 0 34px #634cffb3;
+  transform: translateY(-3px);
 }
 
 .race-lobby-card::after {
@@ -202,10 +235,11 @@
   width: 100%;
   aspect-ratio: 1.46;
   max-height: calc(100% - 50px);
+  mask-image: linear-gradient(black 62%, transparent);
 }
 
 .race-lobby-card .race-entry-visual::after {
-  background: linear-gradient(0deg, var(--panel), #10151dc9 16%, #10151d4d 40%, transparent 68%), linear-gradient(155deg, #05081087, transparent 44%);
+  background: linear-gradient(0deg, #0b1036 0%, #0b1036eb 10%, #0b103648 33%, transparent 60%);
 }
 
 .race-entry-visual img {
@@ -214,6 +248,7 @@
   height: 100%;
   object-fit: cover;
   object-position: center 48%;
+  filter: saturate(1.38) contrast(1.08);
   transition: transform var(--race-scene) var(--race-ease);
 }
 
@@ -221,9 +256,6 @@
   content: '';
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(0deg, #121318 1%, #101116ec 12%, #10111666 40%, transparent 68%),
-    linear-gradient(155deg, #0d0e14bf, transparent 41%);
 }
 
 @media (hover: hover) {
@@ -244,10 +276,12 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--text);
+  color: var(--action-ink);
+  font-weight: 800;
   line-height: 1;
-  background: linear-gradient(140deg, #111722d6, #171d2678);
-  padding: 5px 9px 5px 7px;
+  background: var(--action-primary);
+  padding: 5px 24px 5px 10px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   border-radius: var(--radius-control);
   box-shadow: var(--specular);
   backdrop-filter: blur(7px);
@@ -256,14 +290,39 @@
 .race-card-session b {
   font-size: 32px;
   font-style: italic;
-  color: var(--brand-light);
-  text-shadow: 0 2px 12px #000;
+  color: inherit;
 }
 
 .race-card-copy {
   display: grid;
   gap: 5px;
   padding: 0 24px 18px;
+  position: relative;
+}
+
+/* Keep the small category over ink on short cards, including the save-slot layout. */
+.race-card-copy::before {
+  content: '';
+  position: absolute;
+  inset: -44px 0 0;
+  z-index: -1;
+  background: linear-gradient(transparent, #090f39dc 32%, #090f3966);
+  mask-image: linear-gradient(90deg, black, transparent 88%);
+}
+
+.race-card-category::before,
+.race-briefing-headline .race-entry-label::before,
+.race-command-section h2::before,
+.race-mode-select legend::before,
+.race-dialog-header h2::before,
+.briefing-panel h2::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: .8em;
+  margin-right: 8px;
+  transform: skewX(-23deg);
+  background: linear-gradient(90deg, var(--brand) 45%, transparent 45% 60%, var(--brand) 60% 82%, transparent 82%);
 }
 
 .race-card-copy strong {
@@ -284,10 +343,10 @@
   align-items: center;
   min-height: 50px;
   padding: 0 24px;
-  color: var(--brand);
+  color: white;
   border-top: 1px solid var(--border);
-  background: linear-gradient(100deg, var(--brand-tint), transparent 50%), var(--panel-well);
-  font-size: 14px;
+  background: linear-gradient(116deg, #4124e6, var(--violet) 65%, #694fff 65% 72%, var(--violet) 72% 73%, #694fff 73% 75%, var(--violet) 75%);
+  font-size: 16px;
   font-weight: 750;
   transition: background-color var(--race-press) var(--race-ease), color var(--race-press) var(--race-ease);
 }
@@ -300,7 +359,8 @@
   width: 27px;
   height: 27px;
   border-radius: var(--radius-control);
-  background: var(--brand-tint);
+  background: var(--brand);
+  color: var(--action-ink);
 }
 
 .race-lobby-card:hover .race-card-action,
@@ -312,7 +372,8 @@
 .race-lobby-card:hover .race-card-action span,
 .race-lobby-card:focus-visible .race-card-action span {
   transform: translate(2px, -2px);
-  background: #21160814;
+  background: var(--action-ink);
+  color: var(--brand);
 }
 
 .race-save-bar {
@@ -413,7 +474,7 @@
 }
 
 .race-briefing-hero .race-entry-visual::after {
-  background: linear-gradient(0deg, var(--panel) 0%, #10151dbf 19%, transparent 58%);
+  background: linear-gradient(0deg, #121944 0%, #070834de 19%, transparent 62%);
 }
 
 .race-briefing-headline {
@@ -495,7 +556,7 @@
   justify-content: space-between;
   gap: clamp(14px, 1.6vw, 23px);
   padding: clamp(17px, 2.1vw, 30px);
-  background: var(--brand-edge) 22px 0 / 145px 1px no-repeat, var(--material-metal);
+  background: var(--brand-edge) top / 100% 4px no-repeat, var(--material-metal);
 }
 
 .race-command-section h2,
@@ -529,7 +590,7 @@
   align-self: center;
   flex: 0 0 auto;
   transform: rotate(45deg);
-  border: 1px solid var(--brand);
+  background: var(--brand);
 }
 
 .race-rule {
@@ -602,9 +663,13 @@
 
 .race-mode-options label:has(:checked),
 .race-mode-options label:hover {
-  background: var(--brand-tint);
-  border-color: transparent;
-  box-shadow: inset 0 -2px #ffd77864;
+  background: var(--violet-wash);
+  border-color: var(--violet-light);
+}
+
+.race-mode-options label:has(:checked) {
+  box-shadow: inset 0 -2px var(--brand);
+  border-color: var(--brand);
 }
 
 .race-mode-options label > span {
@@ -649,6 +714,15 @@
 
   .race-lobby-intro {
     padding: 25px 0 20px;
+  }
+
+  .race-lobby-intro::after {
+    display: none;
+  }
+
+  .race-lobby-intro::before {
+    width: 39%;
+    opacity: .5;
   }
 
   .race-lobby-intro h1 {
@@ -764,18 +838,52 @@
 }
 
 .race-entry-primary:active:not(:disabled),
-.race-lobby-card:active,
+.race-lobby-card:active:not(:disabled),
 .race-dialog button:active:not(:disabled),
 .top-bar button:active:not(:disabled) {
   transform: translateY(1px);
 }
 
 .race-settlement {
-  background: var(--ambient);
+  background:
+    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
+    var(--ambient);
 }
 
 .race-settlement .settlement-card {
-  background: var(--brand-edge) 24px 0 / 140px 1px no-repeat, var(--material-panel);
+  background:
+    var(--brand-edge) top / 100% 4px no-repeat,
+    var(--header-flare) top / 100% 180px no-repeat,
+    var(--material-panel);
+}
+
+.race-settlement h1 span,
+.race-settlement .briefing-subtitle > strong:first-child {
+  color: var(--brand);
+}
+
+.race-settlement .badge-row {
+  background: var(--finish-grid) right / 20px 20px repeat-x;
+}
+
+.race-settlement .badge-row .pill {
+  background-color: var(--panel-well);
+}
+
+.briefing-car-row + .briefing-car-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.finish-position {
+  display: inline-block;
+  color: var(--brand);
+  font: italic 850 26px/1.1 var(--font-display);
+}
+
+.briefing-car-row > strong {
+  color: var(--brand-light);
 }
 
 .race-settlement h1 {
@@ -825,7 +933,9 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background: var(--ambient);
+  background:
+    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
+    var(--ambient);
   color: var(--text);
   transition: opacity var(--race-overlay) var(--race-ease), visibility var(--race-overlay);
 }
@@ -840,10 +950,29 @@
   width: min(100%, 440px);
   padding: clamp(20px, 4vw, 34px);
   border: 0;
-  background: var(--brand-edge) 24px 0 / 140px 1px no-repeat, var(--material-metal);
+  background: var(--brand-edge) top / 100% 4px no-repeat, var(--material-glass);
   box-shadow: var(--shadow-float);
   animation: race-launch-in var(--race-overlay) var(--race-ease) both;
   border-radius: var(--radius-float);
+}
+
+.race-launch-lights {
+  display: flex;
+  gap: 5px;
+  float: right;
+  transform: skewX(-23deg);
+}
+
+.race-launch-lights i {
+  width: 25px;
+  height: 11px;
+  background: var(--brand);
+  box-shadow: 0 0 12px #ceff1955;
+}
+
+.race-launch-lights i[data-pending='true'] {
+  background: var(--panel-well);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 @keyframes race-launch-in {
@@ -900,10 +1029,12 @@
     --race-press: 0ms;
   }
 
+  .race-lobby-card:hover:not(:disabled),
+  .race-lobby-card:focus-visible,
   .race-lobby-card:hover img,
   .race-lobby-card:focus-visible img,
   .race-entry-primary:active:not(:disabled),
-  .race-lobby-card:active,
+  .race-lobby-card:active:not(:disabled),
   .race-dialog button:active:not(:disabled),
   .top-bar button:active:not(:disabled),
   .pit-action-cluster button:active:not(:disabled),

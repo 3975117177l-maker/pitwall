@@ -46,6 +46,9 @@ export function TopControlBar({
 
   return (
     <header className="top-bar">
+      <span className="race-distance" aria-hidden="true">
+        <span style={{ transform: `scaleX(${(observation.leaderLap - 1) / observation.scheduledLaps})` }} />
+      </span>
       <div className="top-bar-main">
         <div className="top-title-group">
           <button

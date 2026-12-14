@@ -493,7 +493,8 @@ export function TrackMap({
             <path
               d={trackSampler.svgPathData}
               fill="none"
-              stroke="#1C2029"
+              className="track-casing"
+              stroke="var(--track-rim)"
               strokeWidth={14 * viewMetrics.scale}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -505,7 +506,7 @@ export function TrackMap({
             const flag = observation.localFlags.find((f) => f.sectorIndex === idx + 1);
             const isYellow = Boolean(flag && flag.flag !== 'clear');
             const wet = sectorWetness[idx] ?? 0;
-            const stroke = isYellow ? '#EAB308' : wet > 0.35 ? '#2C6B9E' : '#555D6E';
+            const stroke = isYellow ? '#EAB308' : wet > 0.35 ? 'var(--track-wet)' : 'var(--track-dry)';
             return (
               <path
                 key={idx}
@@ -534,10 +535,11 @@ export function TrackMap({
             >
               {z.pathData && (
                 <path
+                  className="track-drs-line"
                   d={z.pathData}
                   fill="none"
                   stroke="#22C55E"
-                  strokeWidth={(drsEnabled ? 3.4 : 2.3) * viewMetrics.scale}
+                  strokeWidth={(drsEnabled ? 4.5 : 2.8) * viewMetrics.scale}
                   strokeDasharray={drsEnabled ? undefined : `${5 * viewMetrics.scale} ${3.5 * viewMetrics.scale}`}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -626,11 +628,11 @@ export function TrackMap({
           {/* Corner numbers T1..Tn */}
           {projectedCorners.map((c) => (
             <g key={c.number} className="corner-label-group">
-              <circle cx={c.anchor.x} cy={c.anchor.y} r={2.2 * viewMetrics.scale} fill="#767E8E" />
+              <circle cx={c.anchor.x} cy={c.anchor.y} r={2.2 * viewMetrics.scale} fill="var(--subtle)" />
               <text
                 x={c.labelPos.x}
                 y={c.labelPos.y}
-                fill="#9BA3B4"
+                fill="var(--muted)"
                 fontSize={10 * viewMetrics.scale}
                 fontWeight="600"
                 textAnchor="middle"
@@ -756,6 +758,7 @@ export function TrackMap({
                   )}
                   {showLabel && (
                     <text
+                      className="map-driver-label"
                       x={10 * viewMetrics.scale}
                       y={3.5 * viewMetrics.scale}
                       fill={car.isPlayer ? '#F3F4F6' : car.drsActive ? '#86EFAC' : '#CBD5E1'}

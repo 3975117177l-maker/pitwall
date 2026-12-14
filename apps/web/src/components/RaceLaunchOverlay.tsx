@@ -35,6 +35,9 @@ export function RaceLaunchOverlay({
       aria-hidden={!active}
     >
       <section className="race-launch-panel" role="status">
+        <div className="race-launch-lights" aria-hidden="true">
+          <i /><i data-pending={workerStatus === 'pending'} /><i data-pending={!workspacePainted} />
+        </div>
         <header>
           <span className="race-entry-label">维修墙交接</span>
           <h2>{raceDisplayTitle(title)}</h2>

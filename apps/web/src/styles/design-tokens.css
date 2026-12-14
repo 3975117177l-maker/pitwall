@@ -1,27 +1,27 @@
 :root {
   color-scheme: dark;
 
-  /* 1. Carbon canvas, recessed instruments and raised titanium surfaces. */
-  --bg: #0b0e13;
-  --panel-well: #10151d;
-  --panel: #171d26;
-  --panel-elev: #222b37;
-  --panel-hover: #2b3543;
-  --text: #f2f4f7;
-  --muted: #a9b5c4;
-  --subtle: #8c9aac;
-  --border: #ccdfff1a;
-  --border-strong: #e2edff30;
-  --border-subtle: #cde1ff0d;
-  --specular: inset 0 1px 0 #e2edff17;
-  --material-panel: linear-gradient(165deg, #1c2430, var(--panel) 42%);
-  --material-metal: linear-gradient(176deg, #252d39, var(--panel) 64%);
-  --material-glass: linear-gradient(155deg, #2a3342f7, #171e28f5 78%);
-  --shadow-panel: 0 8px 24px #02050a50;
-  --shadow-float: 0 24px 60px #000a, 0 4px 14px #03050bb3, var(--specular), inset 0 0 0 1px var(--border);
-  --radius-panel: 10px;
-  --radius-control: 6px;
-  --radius-float: 15px;
+  /* 1. Ink-blue instruments, cold rim light and indigo stage. */
+  --bg: #050720;
+  --panel-well: #080e2b;
+  --panel: #10183e;
+  --panel-elev: #202d62;
+  --panel-hover: #314192;
+  --text: #f7f9ff;
+  --muted: #bccaf2;
+  --subtle: #9faed8;
+  --border: #96adff3d;
+  --border-strong: #9cbaff73;
+  --border-subtle: #98afff1b;
+  --specular: inset 0 1px 0 #ccd6ff38;
+  --material-panel: linear-gradient(155deg, #1a2758, var(--panel) 38%, #0d1435);
+  --material-metal: linear-gradient(168deg, #293d86, #171f51 48%, #10173a);
+  --material-glass: linear-gradient(153deg, #293e90fa, #111943fa 47%, #090e2cf7);
+  --shadow-panel: 0 5px 20px #01041a66, inset 0 0 0 1px var(--border-subtle);
+  --shadow-float: 0 26px 64px #01011aca, 0 0 32px #4028ec4a, var(--specular), inset 0 0 0 1px var(--border-strong);
+  --radius-panel: 6px;
+  --radius-control: 4px;
+  --radius-float: 9px;
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-display: 'Avenir Next Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
@@ -30,27 +30,32 @@
   --race-overlay: 180ms;
   --race-press: 120ms;
 
-  /* 2. Pitwall champagne and cool titanium. Ambient color belongs to the material. */
-  --brand: #ffd778;
-  --brand-light: #ffe8a8;
-  --brand-metal: #e6b858;
-  --brand-tint: #ffd77816;
-  --titanium: #a8bbd3;
-  --ambient: radial-gradient(ellipse at 92% 0%, #596f9640, transparent 58%),
-    radial-gradient(ellipse at 0% 0%, #bd823826, transparent 48%), var(--bg);
-  --brand-edge: linear-gradient(90deg, var(--brand), #ffd77844 27%, transparent 68%);
-  --instrument-marks: repeating-linear-gradient(119deg, var(--titanium) 0 1px, transparent 1px 7px);
+  /* 2. Volt marks actions. Ultraviolet carries the livery behind them. */
+  --brand: #ceff19;
+  --brand-light: #e7ff88;
+  --brand-tint: #ceff191c;
+  --violet: #5034ff;
+  --violet-light: #acaaff;
+  --violet-wash: #5642ff45;
+  --ambient:
+    radial-gradient(ellipse at 84% -6%, #5634ffbf, transparent 49%),
+    radial-gradient(ellipse at 5% 75%, #123df48c, transparent 52%),
+    linear-gradient(125deg, #080f32, var(--bg) 66%);
+  --brand-edge: linear-gradient(112deg, var(--brand) 0 19%, transparent 19% 20%, var(--brand) 20% 21%, transparent 21% 22%, var(--violet) 22%, transparent 90%);
+  --instrument-marks: repeating-linear-gradient(118deg, currentColor 0 4px, transparent 4px 8px);
+  --header-flare: linear-gradient(113deg, #583affb3, #3549f040 52%, transparent 77%);
+  --finish-grid: conic-gradient(#ffffff25 25%, transparent 0 50%, #ffffff25 0 75%, transparent 0);
 
-  /* 3. Primary action, selected key, secondary key and passive readout. */
-  --action-ink: #211608;
-  --action-primary: linear-gradient(170deg, var(--brand-light), var(--brand) 50%, var(--brand-metal));
-  --action-hover: linear-gradient(170deg, #fff3cf, var(--brand-light) 50%, var(--brand));
-  --action-shadow: inset 0 1px 0 #fff5d9b3, 0 3px 9px #dbad4530;
-  --control-track: #090e16a8;
-  --control-secondary: #e2edff0b;
-  --control-selected: #ccdfff1c;
-  --control-hover: #e2edff19;
-  --control-focus: var(--brand-light);
+  /* 3. Dark labels on volt keys, white labels on indigo selectors. */
+  --action-ink: #0a1026;
+  --action-primary: linear-gradient(110deg, #e0ff50, var(--brand) 57%, #aff500);
+  --action-hover: linear-gradient(110deg, #f2ffad, #dfff48 68%, var(--brand));
+  --action-shadow: inset 0 1px 0 #ffffffe0, inset 0 -2px 0 #678d00a1, 0 0 15px #ceff192a;
+  --control-track: #040822d9;
+  --control-secondary: #91a6ff1c;
+  --control-selected: #4731dc;
+  --control-hover: #39499b;
+  --control-focus: #f4ffbf;
 
   /* 4. Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
   --red: #ef4444;

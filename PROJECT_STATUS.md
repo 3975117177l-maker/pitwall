@@ -3,6 +3,7 @@
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
 - 当前阶段：**Sprint 6（性能优化、关卡生产标准化、版本化存档恢复、成绩分享、缺陷修复与发布准备）已完成并通过全量回归与发布门禁，停止于 Sprint 6，等待正式发布人工审批**；当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 研究、规范与审查报告：
+  - **大胆高对比高饱和竞技视觉重塑研究与验收报告（Codex High）**：[docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md](docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md)
   - **统一四层视觉设计体系与组件质感重构报告（Codex High）**：[docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md](docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md)
   - **全流程 UI/UX、菜单、过渡与顶栏重构报告（Codex High）**：[docs/reports/UI_UX_FLOW_AND_MENU_REDESIGN.md](docs/reports/UI_UX_FLOW_AND_MENU_REDESIGN.md)
   - **赛车大厅与赛前简报视觉重构研究报告（Codex）**：[docs/reports/LOBBY_AND_BRIEFING_REDESIGN.md](docs/reports/LOBBY_AND_BRIEFING_REDESIGN.md)
@@ -48,24 +49,27 @@
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（尝试调用 Codex High 时命中临时配额上限至 20:31，为避免阻塞由 Antigravity 直接完成「轮胎性能与换胎窗口」三视图统一高度防跳动修复、E2E 回归断言补充、真实浏览器多分辨率像素验证、GitHub 同步与新加坡生产服务器部署）。
+- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.3-astra` + `model_reasoning_effort=high` 委派 Codex 调研 F1/McLaren/Aston Martin/VALORANT/Razer/Lamborghini/Lotus 真实官网，自主设计并落地「荧光黄绿 `#CEFF19` × 电光蓝紫 `#5034FF` × 深夜竞速蓝 `#050720`」大胆高对比高饱和竞技视觉体系；Antigravity 完成 10 张关键截图视觉评审、GitHub 同步与新加坡线上服务器部署）。
 - 接收方：用户线上试玩与持续迭代评审。
-- 工作分支/上一代码检查点：main / `fcd6bb7`。
+- 工作分支/上一代码检查点：main / `3b0f2fd`。
 - 关键代码定位：
-  - 轮胎视图统一舞台容器、浮层数值详情与多停规划行距留白：`apps/web/src/components/StrategySuite.tsx`（`.tyre-tab-stage` / `.tyre-curve-view` / `.multi-stop-rows`）、`apps/web/src/styles/pitwall.css`
-  - 像素级布局稳定性自动回归：`tests/e2e/strategy-continuity.mjs`（`measureTyreLayout` / `assertLayoutSteady`）
+  - 全局高对比高饱和色彩、材质与光效令牌：`apps/web/src/styles/design-tokens.css`
+  - 大厅、简报、发车灯交接、结算与原创赛车矢量插画：`apps/web/src/styles/{race-entry.css,grid-runner.svg}`、`apps/web/src/components/{RaceLobby.tsx,RaceLaunchOverlay.tsx,SettlementScreen.tsx}`
+  - 比赛工作台、转播顶栏、赛道光效、双车控制舱与游戏菜单：`apps/web/src/styles/pitwall.css`、`apps/web/src/components/{TopControlBar.tsx,TrackMap.tsx,DualCarCommands.tsx}`
+  - 调研来源、候选方案取舍与像素饱和度实测报告：`docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md`
 - 实际变更摘要：
-  - 为「曲线」「五胎对比」「多停规划」统一引入固定响应式舞台容器 `.tyre-tab-stage`（桌面端 `clamp(142px, 15.8vh, 178px)`，移动端 `<=1024px` 保持自适应），使三个标签页与「数值详情」浮层展开/收起时占用完全一致的纵向高度。
-  - 将 `.chart-detail-drawer`（数值详情）改为舞台底部磨砂浮层定位，不再推挤下方组件；锁定预测卡片辅助行最小行高（`15px`），消除切换候选胎种时的上下抖动。
-  - 调整「五胎对比」表头/行距确保 5 种胎（S/M/H/I/W）在统一舞台内 `0px` 裁切；增大「多停规划」双车卡片内边距、方案行距与 `space-evenly` 留白，充分利用面板空间。
+  - 彻底跳出旧版低饱和碳灰+香槟金极简风格，以 65% 深夜竞速蓝舞台 + 20% 深蓝分层仪表 + 15% 荧光黄绿与电光蓝紫高亮装饰重构全站视觉；引入原创赛车矢量图、方格旗微纹、斜切速度条、赛道光晕、动态圈数进度与发车灯式交接状态。
+  - 实测截图像素统计：高饱和鲜亮色占比在大厅由 `0.1% → 13.6%`、匈牙利工作台 `2.4% → 6.5%`、摩纳哥工作台 `1.8% → 6.1%`、移动端大厅 `0.1% → 16.5%`，同时完整保护车队涂装、真实胎种、旗帜、赛段、DRS 绿线、ERS 蓝与燃油橙/红语义辨识度。
 - 验证（全部实测通过）：
   - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **12 文件 / 89 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
-  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`；1440×900 20/20 计时塔零裁切、策略面板 `scrollHeight===height` 零溢出、五胎表 `tableOverflow=0`、390×844 移动端零横向溢出）。
-  - 真实 Chrome 多分辨率专项测量与截图目视核验（`1280×800` / `1440×900` / `1920×1080`）：三视图切换、A/B 车切换、候选胎切换与实时推进全过程 `maxStageDrift = 0px`、`maxCardDrift = 0px`、`maxTrendDrift = 0px`、`tableOverflow = 0px`。
-  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本与 `v05-drs-map-browser.mjs`（本轮仅改动右侧轮胎标签舞台样式与对应 E2E 断言，核心逻辑未变）。
+  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；四桌面分辨率有档/无档 8/8 零纵向滚动、两站计时塔 20/20 行完整、策略面板 736/736px 零溢出、双车控制台等宽 705.5px、`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`、`tableOverflow=0`、移动端 0 横向溢出）。
+  - `node tests/e2e/v05-drs-map-browser.mjs`：通过（两站 DRS 自动开关、检测点与绿线亮标 0 错配）。
+  - `npm run release:check`：通过（公开构建隔离 `leakedPendingIds=[]` / `leakedSyntheticIds=[]`、体积预算与 Python 离线校准全通过）。
+  - 真实 Chrome 截图目视复核：已逐张审阅大厅、简报、匈牙利/摩纳哥工作台、五胎对比、换胎浮层、暂停菜单、完赛结算及移动端大厅/工作台截图。
+  - 已知观察项：全流程测试中曾出现单次 516.6ms 长帧，独立 20x 10 秒复测两站平均帧间隔 `16.86ms / 16.83ms` 未复现（>250ms 长帧为 0）；移动端尚未在实体手机 Safari 实测。
 - 线上部署（新加坡阿里云 `pitwall-sg` / `47.84.122.212`）：
-  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 回退备份，不影响同机 `https://shiyingg.site/`）。
-  - 线上访问地址：`https://pitwall.47-84-122-212.sslip.io/`（自动 HTTPS）与 `http://47.84.122.212/`。
+  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 一键回退备份，不影响 `https://shiyingg.site/`）。
+  - 线上访问地址：`https://pitwall.47-84-122-212.sslip.io/` 与 `http://47.84.122.212/`。
 - 明确下一步：
-  1. 在线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验「曲线 / 五胎对比 / 多停规划」切换稳定性及多停规划排布效果。
-  2. 根据后续真实试玩反馈继续迭代功能或视觉细节，每次推送 GitHub 后可一键同步更新线上服务器。
+  1. 在线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验全新「荧光黄绿 × 电光蓝紫 × 深夜竞速蓝」竞技视觉风格，也可在本地打开新旧对比页审阅差异。
+  2. 根据你的审美偏好继续微调色彩细节或进入下一阶段玩法迭代。

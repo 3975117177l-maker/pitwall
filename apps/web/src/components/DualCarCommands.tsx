@@ -231,6 +231,7 @@ function CarCommandCard({
   return (
     <div
       className={`car-cmd-card ${compact ? 'is-compact' : ''}`}
+      data-slot={slotLabel}
       data-testid={`car-card-${car.driverId}`}
       onClick={() => onSelectDriver(car.driverId)}
     >

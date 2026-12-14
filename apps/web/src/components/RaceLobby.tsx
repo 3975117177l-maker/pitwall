@@ -27,7 +27,7 @@ export function RaceLobby({
         <RaceEntryHeader onOpenSettings={onOpenSettings} />
 
         <div className="race-lobby-intro">
-          <h1>接管策略组</h1>
+          <h1>接管<span>策略组</span></h1>
           <p>选一场比赛。在胜负转折的一圈，指挥你的双车。</p>
         </div>
 

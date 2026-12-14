@@ -189,7 +189,7 @@ export function SettlementScreen({
           )}
         </div>
 
-        <h1>比赛结束 · {observation.scenarioTitle} 策略复盘报告</h1>
+        <h1><span>比赛结束</span> · {observation.scenarioTitle} 策略复盘报告</h1>
         {summary && (
           <p className="briefing-subtitle">
             分站冠军：<strong>{summary.winnerName}</strong> · 我方车队总积分：{' '}
@@ -225,7 +225,7 @@ export function SettlementScreen({
                     <div key={res.driverId} className="briefing-car-row">
                       <div>
                         <strong>
-                          P{res.position} · {res.driverName} ({res.driverCode}){' '}
+                          <span className="finish-position">P{res.position}</span> · {res.driverName} ({res.driverCode}){' '}
                           <small className={`mono delta-${gainMeta.tone}`}>
                             [接管P{res.startPosition} → P{res.position} {gainMeta.text}]
                           </small>
