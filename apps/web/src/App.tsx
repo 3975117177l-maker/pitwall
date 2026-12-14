@@ -10,7 +10,7 @@ import type {
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
 import { computeRivalStrategyAnalysis } from '@pitwall/strategy-analysis';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   PredictionWorkerMessage,
   PredictionWorkerResponse,
@@ -34,11 +34,10 @@ import { trackFunnelEvent } from './app/telemetryFunnel.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
-import { HomeScreen } from './components/HomeScreen.js';
+import { RaceLobby } from './components/RaceLobby.js';
 import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
 import { RivalAnalysisPanel } from './components/RivalAnalysisPanel.js';
-import { ScenarioSelectScreen } from './components/ScenarioSelectScreen.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
@@ -46,7 +45,7 @@ import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
 
-type ScreenMode = 'home' | 'scenarios' | 'briefing' | 'pitwall';
+type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
 
 declare global {
@@ -73,7 +72,7 @@ function readInitialScenarioSelection(): {
     return {
       id: SCENARIO_IDS[0] ?? 'hist-2022-monaco-01',
       warning: null,
-      initialScreen: 'home',
+      initialScreen: 'lobby',
     };
   }
   if (SCENARIO_IDS.includes(requested)) {
@@ -81,9 +80,16 @@ function readInitialScenarioSelection(): {
   }
   return {
     id: SCENARIO_IDS[0] ?? 'hist-2022-monaco-01',
-    warning: `未找到关卡 "${requested}"，已自动回退到默认赛事。`,
-    initialScreen: 'scenarios',
+    warning: '未找到该赛事，请在大厅重新选择。',
+    initialScreen: 'lobby',
   };
+}
+
+function updateScenarioUrl(scenarioId?: string): void {
+  const nextUrl = new URL(window.location.href);
+  if (scenarioId) nextUrl.searchParams.set('scenario', scenarioId);
+  else nextUrl.searchParams.delete('scenario');
+  window.history.replaceState({}, '', nextUrl);
 }
 
 function pickDefaultCompoundForCar(
@@ -229,9 +235,8 @@ export function App() {
 
   // Funnel: track entry + load saved checkpoint on mount
   useEffect(() => {
-    if (screen === 'home') {
+    if (screen === 'lobby') {
       trackFunnelEvent('home_view');
-    } else if (screen === 'scenarios') {
       trackFunnelEvent('scenario_list_view');
     } else if (screen === 'briefing') {
       trackFunnelEvent('briefing_view', selectedScenarioId);
@@ -246,6 +251,10 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLayoutEffect(() => {
+    if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
+  }, [screen]);
 
   // Global Escape key: close settings, toggle pause menu during live race
   useEffect(() => {
@@ -562,25 +571,13 @@ export function App() {
     trackFunnelEvent('settings_open', selectedScenarioId);
   };
 
-  const handleOpenScenarioList = () => {
+  const handleGoToLobby = () => {
     setPauseMenuOpen(false);
-    setScreen('scenarios');
-    trackFunnelEvent('scenario_list_view');
-  };
-
-  const clearScenarioUrlParam = () => {
-    const nextUrl = new URL(window.location.href);
-    if (nextUrl.searchParams.has('scenario')) {
-      nextUrl.searchParams.delete('scenario');
-      window.history.replaceState({}, '', nextUrl);
-    }
-  };
-
-  const handleGoHome = () => {
-    setPauseMenuOpen(false);
-    clearScenarioUrlParam();
-    setScreen('home');
+    setLoadWarning(null);
+    updateScenarioUrl();
+    setScreen('lobby');
     trackFunnelEvent('home_view');
+    trackFunnelEvent('scenario_list_view');
   };
 
   const handleSelectScenario = (nextId: string) => {
@@ -591,9 +588,7 @@ export function App() {
     setLoadWarning(null);
     trackFunnelEvent('scenario_select', nextId);
     trackFunnelEvent('briefing_view', nextId);
-    const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.set('scenario', nextId);
-    window.history.replaceState({}, '', nextUrl);
+    updateScenarioUrl(nextId);
     const ctl = new GameController(nextBundle, 202604, difficulty);
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     ctl.setSpeed(userSettings.defaultSpeed);
@@ -624,17 +619,17 @@ export function App() {
     if (!savedSlotInfo || !savedSlotInfo.compatibility.compatible) return;
     const env = savedSlotInfo.envelope;
     const targetBundle = getScenarioBundleById(env.summary.scenarioId);
+    const ctl = new GameController(targetBundle, env.summary.seed, env.summary.difficulty);
+    const res = ctl.restoreFromSaveEnvelope(targetBundle, env);
+    if (!res.ok) {
+      setLoadWarning('无法恢复此存档。你可以清除旧档并开始新比赛。');
+      return;
+    }
     bumpRaceGeneration();
     setPauseMenuOpen(false);
     setSelectedScenarioId(targetBundle.scenario.id);
     setDifficulty(env.summary.difficulty);
     setLoadWarning(null);
-    const ctl = new GameController(targetBundle, env.summary.seed, env.summary.difficulty);
-    const res = ctl.restoreFromSaveEnvelope(targetBundle, env);
-    if (!res.ok) {
-      setLoadWarning(res.reason);
-      return;
-    }
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     controllerRef.current = ctl;
     setSnapshot(ctl.getSnapshot());
@@ -702,7 +697,7 @@ export function App() {
     }
   };
 
-  const handleSaveAndExit = async (target: 'home' | 'scenarios') => {
+  const handleSaveAndExit = async () => {
     setSavingBusy(true);
     try {
       if (controllerRef.current) {
@@ -711,16 +706,13 @@ export function App() {
           await persistCurrentSave(true);
         }
       }
-      setPauseMenuOpen(false);
-      if (target === 'home') clearScenarioUrlParam();
-      setScreen(target);
-      trackFunnelEvent(target === 'home' ? 'home_view' : 'scenario_list_view');
+      handleGoToLobby();
     } finally {
       setSavingBusy(false);
     }
   };
 
-  const handleAbandonRace = async (target: 'home' | 'scenarios') => {
+  const handleAbandonRace = async () => {
     const abandonedId = bundle.scenario.id;
     const abandonedSeed = snapshot.seed;
     const abandonedLap = snapshot.observation.leaderLap;
@@ -740,9 +732,7 @@ export function App() {
     controllerRef.current = freshCtl;
     setSnapshot(freshCtl.getSnapshot());
     trackFunnelEvent('race_abandon', abandonedId, { lap: abandonedLap, seed: abandonedSeed });
-    if (target === 'home') clearScenarioUrlParam();
-    setScreen(target);
-    trackFunnelEvent(target === 'home' ? 'home_view' : 'scenario_list_view');
+    handleGoToLobby();
   };
 
   const handleBackToBriefing = () => {
@@ -753,6 +743,7 @@ export function App() {
         void persistCurrentSave(false);
       }
     }
+    updateScenarioUrl(bundle.scenario.id);
     setScreen('briefing');
     trackFunnelEvent('briefing_view', bundle.scenario.id);
   };
@@ -854,42 +845,19 @@ export function App() {
     />
   );
 
-  if (screen === 'home') {
+  if (screen === 'lobby') {
     return (
       <>
-        <HomeScreen
+        <RaceLobby
           scenarios={scenarios}
           savedSlot={savedSlotDisplay}
-          enableSaveLoad={releaseConfig.enableSaveLoad}
           loadWarning={loadWarning}
-          onStartGame={handleOpenScenarioList}
           onContinueGame={handleResumeSave}
           onDeleteSave={() => {
             void handleDeleteSave();
           }}
           onOpenSettings={handleOpenSettings}
-          onQuickSelectScenario={handleSelectScenario}
-        />
-        {settingsModalEl}
-      </>
-    );
-  }
-
-  if (screen === 'scenarios') {
-    return (
-      <>
-        <ScenarioSelectScreen
-          scenarios={scenarios}
-          selectedScenarioId={selectedScenarioId}
-          loadWarning={loadWarning}
-          savedSlot={savedSlotDisplay}
           onSelectScenario={handleSelectScenario}
-          onBackHome={handleGoHome}
-          onOpenSettings={handleOpenSettings}
-          onResumeSave={handleResumeSave}
-          onDeleteSave={() => {
-            void handleDeleteSave();
-          }}
         />
         {settingsModalEl}
       </>
@@ -903,11 +871,10 @@ export function App() {
           loadWarning={loadWarning}
           bundle={bundle}
           difficulty={difficulty}
-          savedSlot={savedSlotDisplay}
+          savedSlot={savedSlotDisplay?.summary.scenarioId === selectedScenarioId ? savedSlotDisplay : null}
           onSelectDifficulty={setDifficulty}
           onStartRace={handleStartRace}
-          onBackToScenarios={handleOpenScenarioList}
-          onBackToHome={handleGoHome}
+          onBackToLobby={handleGoToLobby}
           onOpenSettings={handleOpenSettings}
           onResumeSave={handleResumeSave}
           onDeleteSave={() => {
@@ -933,8 +900,8 @@ export function App() {
             trackFunnelEvent('result_share', snapshot.observation.scenarioId, { method });
           }}
           onBackToBriefing={handleBackToBriefing}
-          onSelectOtherScenario={handleOpenScenarioList}
-          onBackToHome={handleGoHome}
+          onSelectOtherScenario={handleGoToLobby}
+          onBackToHome={handleGoToLobby}
         />
         {settingsModalEl}
       </>
@@ -1121,17 +1088,11 @@ export function App() {
         onCloseKeepPaused={() => setPauseMenuOpen(false)}
         onRestartSameSeed={handleRestartSameSeed}
         onRestartNewSeed={handleRestartNewSeed}
-        onSaveAndExitHome={() => {
-          void handleSaveAndExit('home');
+        onSaveAndExit={() => {
+          void handleSaveAndExit();
         }}
-        onSaveAndExitScenarios={() => {
-          void handleSaveAndExit('scenarios');
-        }}
-        onAbandonToHome={() => {
-          void handleAbandonRace('home');
-        }}
-        onAbandonToScenarios={() => {
-          void handleAbandonRace('scenarios');
+        onAbandon={() => {
+          void handleAbandonRace();
         }}
         onOpenSettings={handleOpenSettings}
       />

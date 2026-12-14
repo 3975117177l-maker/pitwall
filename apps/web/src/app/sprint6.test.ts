@@ -7,6 +7,7 @@ import {
 import { advanceUntil, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import { buildRaceTraceData } from '@pitwall/strategy-analysis';
 import { GameController } from './gameController.js';
+import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from './raceEntry.js';
 import { buildShareReport } from './resultShare.js';
 import { checkSaveCompatibility, PRIMARY_SAVE_SLOT_ID } from './saveManager.js';
 import { getFunnelSnapshot, trackFunnelEvent } from './telemetryFunnel.js';
@@ -205,6 +206,19 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing &
         true,
       ),
     ).toEqual(DEFAULT_USER_SETTINGS);
+  });
+
+  it('projects concise race titles and wet/dry briefing metrics from the licensed scenarios', () => {
+    expect(raceDisplayTitle(monacoBundle.scenario.title)).toBe('2022 摩纳哥大奖赛');
+    expect(raceDisplayTitle(hungaryBundle.scenario.title)).toBe('2022 匈牙利大奖赛');
+    expect(getRacePresentation(monacoBundle.scenario.id)?.image).toBe('monaco-hero.jpg');
+    expect(getRacePresentation(hungaryBundle.scenario.id)?.image).toBe('hungary-hero.jpg');
+    expect(getBriefingMetrics(monacoBundle)).toEqual({
+      takeoverLap: 16, remainingLaps: 63, trackTempC: 25.5, wetness: 50, raining: true, pitLossSec: 21.75,
+    });
+    expect(getBriefingMetrics(hungaryBundle)).toEqual({
+      takeoverLap: 38, remainingLaps: 33, trackTempC: 25.5, wetness: 0, raining: false, pitLossSec: 20.8,
+    });
   });
 
   it('exposes complete catalog metadata for scenario selection cards across licensed historical races', () => {

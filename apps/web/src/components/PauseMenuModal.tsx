@@ -13,10 +13,8 @@ interface PauseMenuModalProps {
   onCloseKeepPaused: () => void;
   onRestartSameSeed: () => void;
   onRestartNewSeed: () => void;
-  onSaveAndExitHome: () => void;
-  onSaveAndExitScenarios: () => void;
-  onAbandonToHome: () => void;
-  onAbandonToScenarios: () => void;
+  onSaveAndExit: () => void;
+  onAbandon: () => void;
   onOpenSettings: () => void;
 }
 
@@ -34,10 +32,8 @@ export function PauseMenuModal({
   onCloseKeepPaused,
   onRestartSameSeed,
   onRestartNewSeed,
-  onSaveAndExitHome,
-  onSaveAndExitScenarios,
-  onAbandonToHome,
-  onAbandonToScenarios,
+  onSaveAndExit,
+  onAbandon,
   onOpenSettings,
 }: PauseMenuModalProps) {
   const [confirmMode, setConfirmMode] = useState<ConfirmAction>(null);
@@ -135,10 +131,10 @@ export function PauseMenuModal({
                 data-testid="pause-confirm-abandon-home-btn"
                 onClick={() => {
                   setConfirmMode(null);
-                  onAbandonToHome();
+                  onAbandon();
                 }}
               >
-                确认放弃并返回首页
+                确认放弃并返回大厅
               </button>
               <button
                 type="button"
@@ -146,10 +142,10 @@ export function PauseMenuModal({
                 data-testid="pause-confirm-abandon-scenarios-btn"
                 onClick={() => {
                   setConfirmMode(null);
-                  onAbandonToScenarios();
+                  onAbandon();
                 }}
               >
-                确认放弃并切换关卡
+                确认放弃并切换赛事
               </button>
               <button
                 type="button"
@@ -187,18 +183,18 @@ export function PauseMenuModal({
                   className="btn-control pause-action-btn"
                   data-testid="pause-save-exit-home-btn"
                   disabled={savingBusy}
-                  onClick={onSaveAndExitHome}
+                  onClick={onSaveAndExit}
                 >
-                  {savingBusy ? '保存中…' : '保存并返回首页'}
+                  {savingBusy ? '保存中…' : '保存并返回大厅'}
                 </button>
                 <button
                   type="button"
                   className="btn-control pause-action-btn"
                   data-testid="pause-save-exit-scenarios-btn"
                   disabled={savingBusy}
-                  onClick={onSaveAndExitScenarios}
+                  onClick={onSaveAndExit}
                 >
-                  {savingBusy ? '保存中…' : '保存并选择其他关卡'}
+                  {savingBusy ? '保存中…' : '保存并切换赛事'}
                 </button>
               </div>
             )}

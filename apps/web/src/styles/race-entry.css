@@ -1,0 +1,702 @@
+.race-entry {
+  --entry-bg: #0d0e10;
+  --entry-panel: #15171b;
+  --entry-line: #303137;
+  --entry-text: #f6f4ee;
+  --entry-muted: #b6b8c0;
+  --entry-accent: #f4e37b;
+  --entry-timing: "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 88% -25%, #323028 0%, transparent 55%), var(--entry-bg);
+  color: var(--entry-text);
+  padding: 0 clamp(18px, 4.45vw, 70px) 40px;
+}
+
+.race-entry-wrap {
+  max-width: 1312px;
+  margin-inline: auto;
+}
+
+.race-entry-header {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--entry-line);
+}
+
+.race-entry-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: italic 900 34px/1 var(--entry-timing);
+  letter-spacing: .03em;
+}
+
+.race-entry-mark {
+  width: 23px;
+  height: 17px;
+  background: var(--entry-accent);
+  transform: skewX(-23deg);
+  clip-path: polygon(0 0, 100% 0, 100% 23%, 40% 23%, 40% 42%, 85% 42%, 85% 65%, 40% 65%, 40% 100%, 0 100%);
+}
+
+.race-entry-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.race-entry-nav button,
+.race-entry-quiet {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--entry-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.race-entry-nav button:hover:not(:disabled),
+.race-entry-quiet:hover:not(:disabled) {
+  border-color: var(--entry-line);
+  background: var(--entry-panel);
+  color: var(--entry-text);
+}
+
+.race-entry-settings-glyph {
+  margin-right: 3px;
+  font-family: sans-serif;
+  font-size: 16px;
+}
+
+.race-entry :focus-visible {
+  outline: 2px solid var(--entry-accent);
+  outline-offset: 4px;
+}
+
+.race-entry-label,
+.race-card-category {
+  color: var(--entry-accent);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+
+.race-entry-number {
+  font-family: var(--entry-timing);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.race-lobby-intro {
+  padding: clamp(28px, 4.1vw, 61px) 0 28px;
+}
+
+.race-lobby-intro .race-entry-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--entry-timing);
+  font-size: 15px;
+  letter-spacing: .18em;
+}
+
+.race-lobby-intro .race-entry-label::before {
+  content: '';
+  width: 26px;
+  height: 2px;
+  background: currentColor;
+  transform: skewX(-32deg);
+}
+
+.race-lobby-intro h1 {
+  margin: 7px 0 5px;
+  font-size: clamp(40px, 4.7vw, 68px);
+  font-weight: 850;
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+
+.race-lobby-intro p {
+  color: var(--entry-muted);
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.race-lobby-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.race-lobby-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  aspect-ratio: 1.39;
+  min-height: 320px;
+  overflow: hidden;
+  text-align: left;
+  background: var(--entry-panel);
+  border: 1px solid var(--entry-line);
+  border-radius: 2px;
+  padding: 0;
+  color: var(--entry-text);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.race-lobby-card:hover:not(:disabled),
+.race-lobby-card:focus-visible {
+  border-color: var(--entry-accent);
+  box-shadow: 0 10px 36px #0007;
+}
+
+.race-entry-visual {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+  background: #1b1d23;
+}
+
+.race-lobby-card .race-entry-visual {
+  bottom: 50px;
+}
+
+.race-entry-visual img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  transition: transform 420ms cubic-bezier(.22, .61, .36, 1);
+}
+
+.race-entry-visual::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #121318 1%, #101116ec 12%, #10111666 40%, transparent 68%),
+    linear-gradient(155deg, #0d0e14bf, transparent 41%);
+}
+
+.race-lobby-card:hover img,
+.race-lobby-card:focus-visible img {
+  transform: scale(1.045);
+}
+
+.race-card-session {
+  position: absolute;
+  left: 23px;
+  top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #e6e5df;
+  line-height: 1;
+}
+
+.race-card-session b {
+  font-size: 32px;
+  font-style: italic;
+  color: var(--entry-accent);
+  text-shadow: 0 2px 12px #000;
+}
+
+.race-card-copy {
+  display: grid;
+  gap: 5px;
+  padding: 0 24px 18px;
+}
+
+.race-card-copy strong {
+  font-size: clamp(23px, 2.75vw, 42px);
+  font-weight: 850;
+  line-height: 1.14;
+  letter-spacing: -.04em;
+}
+
+.race-card-question {
+  color: #e2e1df;
+  font-size: 15px;
+}
+
+.race-card-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 50px;
+  padding: 0 24px;
+  color: var(--entry-accent);
+  border-top: 1px solid #ffffff20;
+  background: #15161a;
+  font-size: 14px;
+  font-weight: 750;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.race-card-action span {
+  font-size: 19px;
+  transition: transform 180ms ease;
+}
+
+.race-lobby-card:hover .race-card-action,
+.race-lobby-card:focus-visible .race-card-action {
+  background: var(--entry-accent);
+  color: #17150e;
+}
+
+.race-lobby-card:hover .race-card-action span,
+.race-lobby-card:focus-visible .race-card-action span {
+  transform: translate(2px, -2px);
+}
+
+.race-save-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  border: 1px solid var(--entry-line);
+  border-left: 3px solid var(--entry-accent);
+  background: #1a1b1e;
+  padding: 10px 14px 10px 19px;
+  margin-bottom: 16px;
+}
+
+.race-save-copy,
+.race-save-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px 16px;
+  flex-wrap: wrap;
+}
+
+.race-save-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.race-save-detail {
+  color: var(--entry-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-save-actions {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.race-entry-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  background: var(--entry-accent);
+  border-color: var(--entry-accent);
+  border-radius: 2px;
+  color: #17150e;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.race-entry-primary:hover:not(:disabled) {
+  background: #fff0a0;
+  border-color: #fff0a0;
+}
+
+.race-entry-notice {
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--entry-panel);
+  border-left: 3px solid var(--entry-accent);
+  font-size: 14px;
+}
+
+.race-briefing-layout {
+  margin: clamp(20px, 3vw, 44px) 0 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: stretch;
+}
+
+.race-briefing-story,
+.race-briefing-command {
+  min-width: 0;
+  border: 1px solid var(--entry-line);
+  border-radius: 2px;
+  background: var(--entry-panel);
+}
+
+.race-briefing-story {
+  overflow: hidden;
+}
+
+.race-briefing-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 2 / 1;
+  min-height: 260px;
+}
+
+.race-briefing-hero .race-entry-visual::after {
+  background: linear-gradient(0deg, #0e1015 0%, #10111694 27%, transparent 66%);
+}
+
+.race-briefing-headline {
+  width: 100%;
+  padding: 18px 24px;
+}
+
+.race-briefing-headline h1 {
+  margin: 4px 0 0;
+  font-size: clamp(26px, 3.3vw, 49px);
+  font-weight: 850;
+  line-height: 1.13;
+  letter-spacing: -.045em;
+  text-shadow: 0 2px 14px #0009;
+}
+
+.race-briefing-headline .race-entry-label span {
+  color: var(--entry-muted);
+  padding-inline: 3px;
+}
+
+.race-briefing-turn {
+  padding: 18px 24px 20px;
+}
+
+.race-briefing-turn h2 {
+  margin: 0 0 6px;
+  font-size: clamp(18px, 1.8vw, 25px);
+  letter-spacing: -.025em;
+}
+
+.race-briefing-turn p {
+  margin: 0;
+  color: var(--entry-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.race-briefing-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  background: #101115;
+  border-top: 1px solid var(--entry-line);
+}
+
+.race-briefing-metrics div {
+  min-width: 0;
+  padding: 15px 16px 18px 24px;
+}
+
+.race-briefing-metrics div + div {
+  border-left: 1px solid var(--entry-line);
+}
+
+.race-briefing-metrics dt,
+.race-briefing-metrics span {
+  font-size: 12px;
+  color: var(--entry-muted);
+  line-height: 1.4;
+}
+
+.race-briefing-metrics dd {
+  margin: 2px 0;
+  color: var(--entry-accent);
+  font-size: clamp(24px, 3.2vw, 43px);
+  line-height: 1.04;
+  white-space: nowrap;
+}
+
+.race-briefing-metrics small {
+  color: var(--entry-text);
+  font-size: .5em;
+}
+
+.race-briefing-command {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(14px, 1.6vw, 23px);
+  padding: clamp(17px, 2.1vw, 30px);
+  border-top: 2px solid var(--entry-accent);
+}
+
+.race-command-section h2,
+.race-mode-select legend {
+  margin: 0 0 9px;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.race-objectives {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.race-objectives li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  color: #e5e4e2;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.race-objectives li > span {
+  width: 6px;
+  height: 6px;
+  align-self: center;
+  flex: 0 0 auto;
+  transform: rotate(45deg);
+  border: 1px solid var(--entry-accent);
+}
+
+.race-rule {
+  margin: 10px 0 0;
+  color: var(--entry-muted);
+  font-size: 12px;
+}
+
+.race-grid-snapshot,
+.race-mode-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.race-grid-car {
+  padding: 8px 11px 10px;
+  border: 1px solid var(--entry-line);
+  background: #101115;
+}
+
+.race-driver,
+.race-driver-tyres {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  color: var(--entry-muted);
+  font-size: 12px;
+}
+
+.race-driver strong {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--entry-text);
+}
+
+.race-driver-tyres {
+  margin-top: 8px;
+}
+
+.race-mode-select {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.race-mode-options label {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--entry-line);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.race-mode-options input {
+  margin: 0;
+  accent-color: var(--entry-accent);
+  color-scheme: dark;
+}
+
+.race-mode-options label:has(:checked),
+.race-mode-options label:hover {
+  background: #25241e;
+  border-color: #8e814a;
+}
+
+.race-mode-options label > span {
+  grid-column: 2;
+  color: var(--entry-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.race-takeover-btn {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.race-takeover-btn span {
+  font-size: 23px;
+}
+
+@media (max-width: 760px) {
+  .race-entry-header {
+    min-height: 58px;
+  }
+
+  .race-entry-brand {
+    font-size: 27px;
+    gap: 9px;
+  }
+
+  .race-entry-mark {
+    width: 18px;
+    height: 14px;
+  }
+
+  .race-entry-nav {
+    gap: 0;
+  }
+
+  .race-entry-nav button {
+    padding-inline: 8px;
+  }
+
+  .race-lobby-intro {
+    padding: 25px 0 20px;
+  }
+
+  .race-lobby-intro h1 {
+    font-size: 40px;
+  }
+
+  .race-lobby-intro p {
+    font-size: 13px;
+    margin-top: 7px;
+  }
+
+  .race-lobby-grid,
+  .race-briefing-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .race-lobby-card {
+    min-height: 0;
+    aspect-ratio: 1.26;
+  }
+
+  .race-card-copy {
+    padding: 0 14px 11px;
+  }
+
+  .race-card-session {
+    top: 12px;
+    left: 14px;
+  }
+
+  .race-card-session b {
+    font-size: 28px;
+  }
+
+  .race-card-question {
+    font-size: 13px;
+  }
+
+  .race-card-action {
+    padding-inline: 14px;
+  }
+
+  .race-save-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 11px 12px;
+  }
+
+  .race-save-copy {
+    gap: 5px 10px;
+  }
+
+  .race-save-copy strong {
+    font-size: 14px;
+  }
+
+  .race-save-detail {
+    flex-basis: 100%;
+  }
+
+  .race-briefing-layout {
+    margin-top: 15px;
+  }
+
+  .race-briefing-hero {
+    min-height: 0;
+    aspect-ratio: 1.94;
+  }
+
+  .race-briefing-headline,
+  .race-briefing-turn {
+    padding: 12px 14px;
+  }
+
+  .race-briefing-turn p {
+    font-size: 13px;
+  }
+
+  .race-briefing-metrics div {
+    padding: 10px 8px 12px 12px;
+  }
+
+  .race-briefing-metrics dt,
+  .race-briefing-metrics span {
+    font-size: 11px;
+  }
+
+  .race-briefing-command {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .race-command-section h2,
+  .race-mode-select legend {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race-entry *,
+  .race-entry *::before,
+  .race-entry *::after {
+    transition: none;
+  }
+
+  .race-lobby-card:hover img,
+  .race-lobby-card:focus-visible img {
+    transform: none;
+  }
+}

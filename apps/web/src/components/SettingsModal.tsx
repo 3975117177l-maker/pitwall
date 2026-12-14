@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, type GameDifficulty, type SaveSlotSummary } from '@pitwall/contracts';
+import { type GameDifficulty, type SaveSlotSummary } from '@pitwall/contracts';
 import type { PlaybackSpeed } from '../app/gameController.js';
 import type { ReleaseRuntimeConfig } from '../app/releaseConfig.js';
 import type { SaveCompatibilityResult } from '../app/saveManager.js';
@@ -43,7 +43,6 @@ export function SettingsModal({
       <div className="modal-panel settings-modal-panel" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
           <div>
-            <span className="pill pill-info">系统偏好</span>
             <h2 className="modal-title">游戏设置</h2>
           </div>
           <button
@@ -138,12 +137,6 @@ export function SettingsModal({
           </div>
         </div>
 
-        <footer className="settings-footer mono muted-xs">
-          <span>Pitwall 引擎 v{ENGINE_VERSION}</span>
-          <span>
-            20x:{releaseConfig.enable20xSpeed ? '开' : '关'} · 预测:{releaseConfig.enableLivePrediction ? '开' : '关'} · 存档:{releaseConfig.enableSaveLoad ? '开' : '关'} · 分享:{releaseConfig.enableShareCard ? '开' : '关'}
-          </span>
-        </footer>
       </div>
     </div>
   );

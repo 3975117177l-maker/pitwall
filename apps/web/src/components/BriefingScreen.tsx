@@ -1,24 +1,25 @@
-import type {
-  GameDifficulty,
-  SaveSlotSummary,
-  ScenarioBundle,
-} from '@pitwall/contracts';
-import type { SaveCompatibilityResult } from '../app/saveManager.js';
+import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
+import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { COMPOUND_META } from './format.js';
+import { RaceEntryHeader, RaceEntrySaveBar, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface BriefingScreenProps {
   loadWarning: string | null;
   bundle: ScenarioBundle;
   difficulty: GameDifficulty;
-  savedSlot?: { summary: SaveSlotSummary; compatibility: SaveCompatibilityResult } | null;
+  savedSlot: RaceEntrySave | null;
   onSelectDifficulty: (mode: GameDifficulty) => void;
   onStartRace: () => void;
-  onBackToScenarios: () => void;
-  onBackToHome: () => void;
+  onBackToLobby: () => void;
   onOpenSettings: () => void;
-  onResumeSave?: () => void;
-  onDeleteSave?: () => void;
+  onResumeSave: () => void;
+  onDeleteSave: () => void;
 }
+
+const modes = [
+  { id: 'casual', label: '休闲', detail: '提供换胎与进站建议' },
+  { id: 'pro', label: '专业', detail: '由你判断进站窗口' },
+] as const;
 
 export function BriefingScreen({
   loadWarning,
@@ -27,255 +28,132 @@ export function BriefingScreen({
   savedSlot,
   onSelectDifficulty,
   onStartRace,
-  onBackToScenarios,
-  onBackToHome,
+  onBackToLobby,
   onOpenSettings,
   onResumeSave,
   onDeleteSave,
 }: BriefingScreenProps) {
   const { scenario, circuit, drivers, ruleset } = bundle;
-  const driverMap = new Map(drivers.drivers.map((d) => [d.id, d]));
-  const playerCars = scenario.initialCars.filter((c) =>
-    scenario.playerDriverIds.includes(c.driverId),
-  );
-  const avgWetness = Math.round(
-    ((scenario.initialWeather.sectorWetness[0] +
-      scenario.initialWeather.sectorWetness[1] +
-      scenario.initialWeather.sectorWetness[2]) /
-      3) *
-      100,
-  );
-
-  const takeoverLapDisplay = scenario.takeoverLap ?? 2;
-  const remainingLapsDisplay = Math.max(1, scenario.scheduledLaps - takeoverLapDisplay + 1);
+  const presentation = getRacePresentation(scenario.id);
+  const metrics = getBriefingMetrics(bundle);
 
   return (
-    <main className="briefing-shell" data-testid="briefing-screen">
-      <section className="briefing-card">
-        <header className="screen-nav-bar">
-          <div className="screen-nav-left">
-            <button
-              type="button"
-              className="btn-control btn-sm"
-              data-testid="briefing-back-scenarios-btn"
-              onClick={onBackToScenarios}
-            >
-              ← 关卡选择
-            </button>
-            <button
-              type="button"
-              className="btn-ghost-xs"
-              data-testid="briefing-back-home-btn"
-              onClick={onBackToHome}
-            >
-              首页
-            </button>
-            <div className="screen-breadcrumb mono muted-xs">
-              <span>关卡选择</span>
-              <span>/</span>
-              <strong>赛前简报</strong>
+    <main className="race-entry" data-testid="briefing-screen">
+      <div className="race-entry-wrap">
+        <RaceEntryHeader onBack={onBackToLobby} onOpenSettings={onOpenSettings} />
+        {loadWarning && <p className="race-entry-notice" role="alert">{loadWarning}</p>}
+
+        <div className="race-briefing-layout">
+          <section className="race-briefing-story">
+            <div className="race-briefing-hero">
+              <div className="race-entry-visual">
+                {presentation && <img src={`/images/${presentation.image}`} alt="" />}
+              </div>
+              <div className="race-briefing-headline">
+                <span className="race-entry-label">赛前简报 <span aria-hidden="true">/</span> {circuit.name}</span>
+                <h1>{raceDisplayTitle(scenario.title)}</h1>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            className="btn-ghost-xs"
-            data-testid="briefing-settings-btn"
-            onClick={onOpenSettings}
-          >
-            设置
-          </button>
-        </header>
-
-        {loadWarning && (
-          <div className="action-feedback" role="alert">
-            {loadWarning}
-          </div>
-        )}
-
-        {savedSlot && (
-          <div
-            className={`save-resume-banner ${savedSlot.compatibility.compatible ? '' : 'is-incompatible'}`}
-            data-testid="resume-save-card"
-          >
-            <div className="save-resume-info">
-              <div className="save-resume-head">
-                <span className={`pill ${savedSlot.compatibility.compatible ? 'pill-ok' : 'pill-warn'}`}>
-                  {savedSlot.compatibility.compatible ? '本地存档可恢复' : '旧版存档不兼容'}
-                </span>
-                <strong>{savedSlot.summary.scenarioTitle}</strong>
-                <span className="mono muted-sm">
-                  第 {savedSlot.summary.leaderLap}/{savedSlot.summary.scheduledLaps} 圈 ·{' '}
-                  {savedSlot.summary.playerPosSummary} ·{' '}
-                  {savedSlot.summary.difficulty === 'pro' ? '专业' : '休闲'} · Seed #{savedSlot.summary.seed}
+            <div className="race-briefing-turn">
+              <h2>{presentation?.turningPoint ?? '接管局势'}</h2>
+              <p>{presentation?.briefing ?? scenario.briefing}</p>
+            </div>
+            <dl className="race-briefing-metrics" aria-label="接管赛况">
+              <div>
+                <dt>接管圈</dt>
+                <dd className="race-entry-number">
+                  L{metrics.takeoverLap}<small> / {scenario.scheduledLaps}</small>
+                </dd>
+                <span>原定剩余 {metrics.remainingLaps} 圈</span>
+              </div>
+              <div>
+                <dt>赛道温度</dt>
+                <dd className="race-entry-number">{metrics.trackTempC}<small>°C</small></dd>
+                <span>
+                  {metrics.wetness > 0
+                    ? `${metrics.raining ? '湿地' : '赛道渐干'} · 积水 ${metrics.wetness}%`
+                    : '干地'}
                 </span>
               </div>
-              {!savedSlot.compatibility.compatible && (
-                <div className="save-incompat-reason" data-testid="save-incompatible-notice">
-                  {savedSlot.compatibility.reason}
-                </div>
+              <div>
+                <dt>预计进站损失</dt>
+                <dd className="race-entry-number">{metrics.pitLossSec.toFixed(1)}<small> 秒</small></dd>
+                <span>通行 + 换胎</span>
+              </div>
+            </dl>
+          </section>
+
+          <section className="race-briefing-command" aria-label="接管准备">
+            <div className="race-command-section">
+              <h2>挑战目标</h2>
+              <ul className="race-objectives">
+                {scenario.objectives.map((objective) => (
+                  <li key={objective.id}>
+                    <span aria-hidden="true" />
+                    {objective.id === 'obj-double-podium'
+                      ? `双车均以前 ${objective.targetPosition} 名完赛`
+                      : objective.label}
+                  </li>
+                ))}
+              </ul>
+              {ruleset.mandatoryDryCompounds > 0 && (
+                <p className="race-rule" data-testid="mandatory-dry-badge">
+                  干地规则 · 至少使用 {ruleset.mandatoryDryCompounds} 种干地胎
+                </p>
               )}
             </div>
-            <div className="save-resume-actions">
-              {savedSlot.compatibility.compatible && onResumeSave && (
-                <button
-                  type="button"
-                  className="btn-primary btn-sm"
-                  data-testid="resume-save-btn"
-                  onClick={onResumeSave}
-                >
-                  继续上次比赛
-                </button>
-              )}
-              {onDeleteSave && (
-                <button
-                  type="button"
-                  className="btn-control btn-sm"
-                  data-testid="delete-save-btn"
-                  onClick={onDeleteSave}
-                >
-                  {savedSlot.compatibility.compatible ? '删除存档' : '清除旧存档'}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
 
-        <div className="badge-row">
-          <span
-            className={`pill ${
-              scenario.synthetic
-                ? 'pill-synthetic'
-                : scenario.provenance.licenseStatus === 'licensed'
-                  ? 'pill-info'
-                  : 'pill-warn'
-            }`}
-            data-testid="synthetic-badge"
-          >
-            {scenario.synthetic
-              ? '原创合成赛事 · 非真实历史数据'
-              : scenario.provenance.licenseStatus === 'licensed'
-                ? '2022 经典历史赛事 · 策略物理参数由模拟模型推演'
-                : '历史参考原型 · 圈速、磨损与赛道湿度为策略推演参数'}
-          </span>
-          <span className="pill pill-info">{scenario.difficultyLabel}</span>
-          {ruleset.mandatoryDryCompounds > 0 && (
-            <span className="pill pill-warn" data-testid="mandatory-dry-badge">
-              规则：至少使用 {ruleset.mandatoryDryCompounds} 种干地胎
-            </span>
-          )}
-          <span className="pill pill-muted">场景 v{scenario.version}</span>
-        </div>
-
-        <h1 className="briefing-title">{scenario.title}</h1>
-        <p className="briefing-subtitle">
-          {circuit.name} · 全长 {(circuit.lengthM / 1000).toFixed(3)} km · {drivers.drivers.length} 台车同场竞技
-        </p>
-
-        <p className="briefing-copy">{scenario.briefing}</p>
-
-        <div className="briefing-grid">
-          <div className="briefing-panel">
-            <h2>接管时初始局势</h2>
-            <ul className="kv-list">
-              <li>
-                <span>当前赛道状态</span>
-                <strong className="mono">
-                  平均积水 {avgWetness}% · 赛温 {scenario.initialWeather.trackTempC}°C
-                </strong>
-              </li>
-              <li>
-                <span>接管窗口</span>
-                <strong className="mono">
-                  第 {takeoverLapDisplay} 圈接管（约剩余 {remainingLapsDisplay} 圈）
-                </strong>
-              </li>
-              <li>
-                <span>进站预计耗时</span>
-                <strong className="mono">
-                  约 {((circuit.pitLane.baseTransitMs + circuit.pitLane.baseServiceMs) / 1000).toFixed(1)} 秒（通行+换胎）
-                </strong>
-              </li>
-            </ul>
-          </div>
-
-          <div className="briefing-panel">
-            <h2>我方双车状态</h2>
-            <div className="player-briefing-cars">
-              {playerCars.map((car) => {
-                const profile = driverMap.get(car.driverId);
-                const tyreMeta = COMPOUND_META[car.currentTyre.compound];
-                return (
-                  <div key={car.driverId} className="briefing-car-row">
-                    <div>
-                      <strong>
-                        #{profile?.number} {profile?.name} ({profile?.code})
-                      </strong>
-                      <div className="muted-sm">
-                        已完成 {car.completedLaps} 圈 · 磨损 {Math.round(car.currentTyre.wear * 100)}%
+            <div className="race-command-section">
+              <h2>我方双车</h2>
+              <div className="race-grid-snapshot">
+                {scenario.playerDriverIds.map((id) => {
+                  const car = scenario.initialCars.find((spec) => spec.driverId === id);
+                  const driver = drivers.drivers.find((profile) => profile.id === id);
+                  if (!car || !driver) return null;
+                  const tyre = COMPOUND_META[car.currentTyre.compound];
+                  return (
+                    <div className="race-grid-car" key={id}>
+                      <div className="race-driver">
+                        <strong className="race-entry-number">{driver.code}</strong>
+                        <span>#{driver.number}</span>
+                      </div>
+                      <div className="race-driver-tyres">
+                        <span style={{ color: tyre.color }}>{tyre.shortLabel}</span>
+                        <span>磨损 {Math.round(car.currentTyre.wear * 100)}%</span>
                       </div>
                     </div>
-                    <span
-                      className="tyre-chip"
-                      style={{ backgroundColor: tyreMeta.color, color: tyreMeta.textColor }}
-                    >
-                      {tyreMeta.shortLabel}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="briefing-panel">
-          <h2>挑战目标与模式</h2>
-          <div className="objectives-row">
-            {scenario.objectives.map((obj) => (
-              <div key={obj.id} className="objective-chip">
-                <strong>{obj.label}</strong>
-                <span>{obj.description}</span>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </div>
 
-          <div className="mode-selector" role="radiogroup" aria-label="辅助模式选择">
-            <button
-              type="button"
-              className={`mode-btn ${difficulty === 'casual' ? 'active' : ''}`}
-              onClick={() => onSelectDifficulty('casual')}
-            >
-              <strong>休闲模式（推荐首次体验）</strong>
-              <span>保留战略建议与进站预测解释，同一物理内核</span>
+            <fieldset className="race-mode-select">
+              <legend>策略辅助</legend>
+              <div className="race-mode-options">
+                {modes.map((mode) => (
+                  <label key={mode.id}>
+                    <input
+                      type="radio"
+                      name="race-difficulty"
+                      value={mode.id}
+                      checked={difficulty === mode.id}
+                      onChange={() => onSelectDifficulty(mode.id)}
+                    />
+                    <strong>{mode.label}</strong>
+                    <span>{mode.detail}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <button type="button" className="race-entry-primary race-takeover-btn" data-testid="start-race-btn" onClick={onStartRace}>
+              接管维修墙 <span aria-hidden="true">→</span>
             </button>
-            <button
-              type="button"
-              className={`mode-btn ${difficulty === 'pro' ? 'active' : ''}`}
-              onClick={() => onSelectDifficulty('pro')}
-            >
-              <strong>专业模式</strong>
-              <span>精简主观提示，纯粹依据实时计时、曲线与模型预测区间决策</span>
-            </button>
-          </div>
+          </section>
         </div>
 
-        <div className="briefing-actions">
-          <button
-            type="button"
-            className="btn-primary btn-lg"
-            data-testid="start-race-btn"
-            onClick={onStartRace}
-          >
-            开始接管比赛
-          </button>
-          <button
-            type="button"
-            className="btn-control"
-            onClick={onBackToScenarios}
-          >
-            更换关卡
-          </button>
-        </div>
-      </section>
+        {savedSlot && <RaceEntrySaveBar slot={savedSlot} onResume={onResumeSave} onDelete={onDeleteSave} />}
+      </div>
     </main>
   );
 }

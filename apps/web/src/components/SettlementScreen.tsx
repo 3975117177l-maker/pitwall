@@ -635,7 +635,7 @@ export function SettlementScreen({
             data-testid="settlement-select-scenarios-btn"
             onClick={onSelectOtherScenario}
           >
-            选择其他关卡
+            选择其他赛事
           </button>
           <button
             type="button"
@@ -651,7 +651,7 @@ export function SettlementScreen({
             data-testid="settlement-back-home-btn"
             onClick={onBackToHome}
           >
-            返回首页
+            返回大厅
           </button>
         </div>
       </section>
