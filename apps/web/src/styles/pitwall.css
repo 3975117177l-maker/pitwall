@@ -2179,80 +2179,86 @@ tr.is-exhausted-comp {
   font-weight: 600;
 }
 
+.ctrl-svg-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
 .ers-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 5px;
+  gap: 4px;
+  padding: 1px 6px;
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #12161f;
+  border: 1px solid rgba(56, 189, 248, 0.42);
   font-size: 10px;
-  color: #e2e8f0;
+  color: #7dd3fc;
   white-space: nowrap;
 }
 
 .ers-status-chip.is-deploying {
-  border-color: rgba(245, 185, 66, 0.58);
-  color: #fde047;
-}
-
-.ers-status-chip.is-harvest {
-  border-color: rgba(34, 197, 94, 0.48);
-  color: #86efac;
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #bae6fd;
 }
 
 .ers-status-chip.is-low {
-  border-color: rgba(239, 68, 68, 0.58);
-  color: #fca5a5;
+  border-color: rgba(56, 189, 248, 0.52);
+  color: #7dd3fc;
 }
 
 .ers-bolt {
-  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  color: #38bdf8;
   line-height: 1;
 }
 
 .ers-track {
   display: inline-block;
-  width: 26px;
+  width: 24px;
   height: 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(56, 189, 248, 0.16);
   overflow: hidden;
 }
 
 .ers-fill {
   display: block;
   height: 100%;
-  background: #f5b942;
+  background: #38bdf8;
   transition: width 160ms linear;
 }
-
-.ers-status-chip.is-harvest .ers-fill { background: #22c55e; }
-.ers-status-chip.is-low .ers-fill { background: #ef4444; }
 
 .fuel-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 1px 5px;
+  gap: 3px;
+  padding: 1px 6px;
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #12161f;
+  border: 1px solid rgba(251, 146, 60, 0.46);
   font-size: 10px;
-  color: #e2e8f0;
+  color: #fdba74;
   white-space: nowrap;
 }
 
-.fuel-status-chip.is-ok {
-  border-color: rgba(52, 211, 153, 0.42);
-  color: #6ee7b7;
+.fuel-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #fb923c;
+  line-height: 1;
 }
 
-.fuel-status-chip.is-low {
-  border-color: rgba(239, 68, 68, 0.58);
-  background: rgba(239, 68, 68, 0.14);
+.fuel-status-chip.is-deficit {
+  border-color: rgba(239, 68, 68, 0.76);
+  background: #1b1115;
   color: #fca5a5;
+}
+
+.fuel-status-chip.is-deficit .fuel-icon {
+  color: #f87171;
 }
 
 .drs-car-badge {
@@ -2435,13 +2441,13 @@ tr.is-exhausted-comp {
   gap: 2px;
   padding: 5px 2px;
   font-size: 10px;
-  background: var(--panel);
+  background: #12161f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 4px;
 }
 
 .tyre-pick-btn.active {
-  border-color: #ffffff;
-  background: var(--panel-elev);
+  background: #161b25;
 }
 
 .tyre-btn-label {
@@ -2473,15 +2479,34 @@ tr.is-exhausted-comp {
   min-width: 0;
   padding: 3px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #10141c;
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .mode-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 10.5px;
-  color: #94a3b8;
+  color: #cbd5e1;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.mode-group-label.is-tyre {
+  color: #e2e8f0;
+}
+
+.mode-group-label.is-ers {
+  color: #38bdf8;
+}
+
+.mode-group-label.is-fuel {
+  color: #fb923c;
+}
+
+.mode-group-label.is-fuel.is-deficit {
+  color: #f87171;
 }
 
 .btn-box {
@@ -2511,10 +2536,10 @@ tr.is-exhausted-comp {
   display: grid;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 5px;
   overflow: hidden;
-  background: #10141c;
+  background: #0d1017;
 }
 
 .pace-group,
@@ -2535,8 +2560,8 @@ tr.is-exhausted-comp {
   padding: 4px 4px;
   font-size: 11px;
   line-height: 1.2;
-  background: transparent;
-  color: #94a3b8;
+  background: #0f131b;
+  color: #8b95a5;
   white-space: nowrap;
   text-align: center;
   min-height: 24px;
@@ -2545,8 +2570,8 @@ tr.is-exhausted-comp {
 .btn-pace:hover:not(:disabled):not(.active),
 .btn-ers:hover:not(:disabled):not(.active),
 .btn-fuel:hover:not(:disabled):not(.active) {
-  background: rgba(255, 255, 255, 0.06);
-  color: #e2e8f0;
+  background: #151a24;
+  color: #cbd5e1;
 }
 
 .btn-pace:last-child,
@@ -2555,67 +2580,53 @@ tr.is-exhausted-comp {
   border-right: none;
 }
 
+/* Tyre Pace: Silver-White selected state on dark fill */
 .btn-pace.active {
-  background: rgba(226, 232, 240, 0.16);
+  background: #161b24;
   color: #f8fafc;
   font-weight: 800;
-  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.48);
+  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.85);
 }
 
-.btn-pace.mode-save.active {
-  background: rgba(16, 185, 129, 0.24);
-  color: #6ee7b7;
-  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.68);
-}
-
-.btn-pace.mode-push.active {
-  background: rgba(249, 115, 22, 0.26);
-  color: #fdba74;
-  box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.72);
-}
-
+/* ERS: Blue selected state on dark fill */
 .btn-ers.active {
-  background: rgba(226, 232, 240, 0.16);
-  color: #f8fafc;
-  font-weight: 800;
-  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.48);
-}
-
-.btn-ers.mode-harvest.active {
-  background: rgba(34, 197, 94, 0.24);
-  color: #86efac;
-  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.68);
-}
-
-.btn-ers.mode-overtake.active {
-  background: rgba(245, 158, 11, 0.24);
-  color: #fde68a;
-  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.7);
-}
-
-.btn-ers.mode-deploy.active {
-  background: rgba(234, 179, 8, 0.32);
-  color: #fef08a;
-  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.82);
-}
-
-.btn-fuel.active {
-  background: rgba(56, 189, 248, 0.22);
+  background: #121926;
   color: #7dd3fc;
   font-weight: 800;
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.88);
 }
 
-.btn-fuel.mode-save.active {
-  background: rgba(34, 197, 94, 0.24);
-  color: #86efac;
-  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.68);
+/* Fuel: Orange selected state on dark fill */
+.btn-fuel.active {
+  background: #1a1512;
+  color: #fdba74;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.88);
 }
 
-.btn-fuel.mode-push.active {
-  background: rgba(245, 158, 11, 0.28);
-  color: #fde68a;
-  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.78);
+.mobile-tab-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+.mobile-tab-ers {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #7dd3fc;
+}
+
+.mobile-tab-fuel {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #fdba74;
+}
+
+.mobile-tab-fuel.is-deficit {
+  color: #fca5a5;
 }
 
 .dry-rule-pill {

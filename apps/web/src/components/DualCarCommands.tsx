@@ -28,6 +28,34 @@ interface DualCarCommandsProps {
 }
 
 const COMPOUNDS: TyreCompound[] = ['S', 'M', 'H', 'I', 'W'];
+
+function TyreIcon() {
+  return (
+    <svg className="ctrl-svg-icon" viewBox="0 0 14 14" width="12" height="12" aria-hidden="true">
+      <circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.9" />
+      <circle cx="7" cy="7" r="1.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ErsIcon() {
+  return (
+    <svg className="ctrl-svg-icon" viewBox="0 0 14 14" width="11" height="11" aria-hidden="true">
+      <path d="M8.1 1.2L3.2 7.6h3.3l-0.6 5.2 4.9-6.4H7.5l0.6-5.2z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function FuelIcon() {
+  return (
+    <svg className="ctrl-svg-icon" viewBox="0 0 14 14" width="11" height="11" aria-hidden="true">
+      <path
+        d="M2.5 2.4c0-.7.5-1.2 1.2-1.2h4.2c.7 0 1.2.5 1.2 1.2v9.4h.8v1H1.7v-1h.8V2.4zm1.4.4v3h3.8v-3H3.9zm5.9.9l1.7 1.6c.3.3.5.7.5 1.1v3.8c0 1-.8 1.7-1.7 1.7-.7 0-1.2-.4-1.4-1v-1c.2.4.5.7 1 .7.5 0 .9-.4.9-.9V6.5c0-.2-.1-.4-.2-.5l-.8-.8V3.7z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
 const PACE_OPTIONS: Array<{ mode: PaceMode; label: string; title: string }> = [
   { mode: 'save', label: '省胎', title: '省胎模式：降温减磨（+0.65s/圈）' },
   { mode: 'normal', label: '标准', title: '标准胎耗节奏' },
@@ -152,15 +180,11 @@ function CarCommandCard({
 
   const currentOrder = ORDER_OPTIONS.find((o) => o.mode === car.teamOrder) ?? ORDER_OPTIONS[0]!;
 
-  const ersTone =
-    car.ersEnergyPct <= 18 ? 'low' : car.ersDeploying ? 'deploying' : car.ersMode === 'harvest' ? 'harvest' : 'normal';
-  const fuelDeltaText =
-    Math.abs(car.fuelDeltaLaps) < 0.05
-      ? '0.0L'
-      : car.fuelDeltaLaps > 0
-        ? `+${car.fuelDeltaLaps.toFixed(1)}L`
-        : `−${Math.abs(car.fuelDeltaLaps).toFixed(1)}L`;
-  const fuelTone = car.fuelRemainingKg <= 0.1 || car.fuelDeltaLaps <= -0.2 ? 'low' : car.fuelDeltaLaps >= 0.2 ? 'ok' : 'normal';
+  const ersTone = car.ersEnergyPct <= 18 ? 'low' : car.ersDeploying ? 'deploying' : 'normal';
+  const isFuelDeficit = car.fuelRemainingKg <= 0.1 || car.fuelDeltaLaps <= -0.05;
+  const fuelAbsLaps = Math.abs(car.fuelDeltaLaps).toFixed(1);
+  const fuelDeltaText = isFuelDeficit ? `预计缺 ${fuelAbsLaps} 圈` : `预计富余 ${fuelAbsLaps} 圈`;
+  const fuelTone = isFuelDeficit ? 'deficit' : 'surplus';
 
   return (
     <div
@@ -177,26 +201,31 @@ function CarCommandCard({
             P{car.position} {car.driverCode}
           </strong>
 
-          {/* Live ERS Battery Readout */}
+          {/* Live ERS Battery Readout (Blue theme) */}
           <span
             className={`ers-status-chip mono is-${ersTone}`}
             data-testid={`ers-bar-${car.driverId}`}
             title={`ERS 电量 ${car.ersEnergyPct}% · 本圈已用部署额度 ${car.ersLapDeployPct}% · 当前模式：${ERS_OPTIONS.find((o) => o.mode === car.ersMode)?.label ?? car.ersMode}`}
           >
-            <span className="ers-bolt">⚡</span>
+            <span className="ers-bolt">
+              <ErsIcon />
+            </span>
             <span className="ers-track">
               <span className="ers-fill" style={{ width: `${Math.max(0, Math.min(100, car.ersEnergyPct))}%` }} />
             </span>
             <strong data-testid={`ers-pct-${car.driverId}`}>{car.ersEnergyPct}%</strong>
           </span>
 
-          {/* Live Fuel Remaining Delta */}
+          {/* Live Fuel Surplus / Deficit Readout (Orange theme, Red on deficit) */}
           <span
             className={`fuel-status-chip mono is-${fuelTone}`}
             data-testid={`fuel-delta-${car.driverId}`}
-            title={`剩余油量 ${car.fuelRemainingKg.toFixed(1)} kg · 基准油耗 ${car.fuelBurnPerLapKg.toFixed(2)} kg/圈 · 相对完赛圈余量 ${fuelDeltaText}`}
+            data-fuel-deficit={isFuelDeficit ? 'true' : 'false'}
+            title={`剩余油量 ${car.fuelRemainingKg.toFixed(1)} kg · 基准油耗 ${car.fuelBurnPerLapKg.toFixed(2)} kg/圈 · ${fuelDeltaText}`}
           >
-            <span>⛽</span>
+            <span className="fuel-icon">
+              <FuelIcon />
+            </span>
             <strong>{fuelDeltaText}</strong>
           </span>
 
@@ -284,11 +313,12 @@ function CarCommandCard({
             )}
           </div>
 
-          {/* Next Tyre Popover Picker */}
+          {/* Next Tyre Popover Picker (Real Compound Color) */}
           <div className="tyre-dropdown-wrap" ref={pickerRef}>
             <button
               type="button"
               className={`tyre-dropdown-btn ${tyreMenuOpen ? 'open' : ''} ${!selectedAvailable ? 'is-empty' : ''}`}
+              style={{ borderColor: selectedAvailable ? selectedTyreMeta.color : undefined }}
               data-testid={`tyre-picker-toggle-${car.driverId}`}
               aria-expanded={tyreMenuOpen}
               aria-haspopup="listbox"
@@ -306,7 +336,9 @@ function CarCommandCard({
               >
                 {selectedCompound}
               </span>
-              <span className="tyre-dropdown-text">下次用胎</span>
+              <span className="tyre-dropdown-text" style={{ color: selectedTyreMeta.color }}>
+                下次用胎
+              </span>
               <span className="mono tyre-count">×{selectedCount}</span>
               <span className="dropdown-caret">▾</span>
             </button>
@@ -334,6 +366,10 @@ function CarCommandCard({
                         disabled={count === 0}
                         data-testid={`tyre-${car.driverId}-${comp}`}
                         className={`tyre-pick-btn ${isSelected ? 'active' : ''}`}
+                        style={{
+                          borderColor: isSelected ? meta.color : undefined,
+                          boxShadow: isSelected ? `inset 0 0 0 1px ${meta.color}` : undefined,
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectDriver(car.driverId);
@@ -348,7 +384,9 @@ function CarCommandCard({
                         >
                           {comp}
                         </span>
-                        <span className="tyre-btn-label">{meta.letterLabel}</span>
+                        <span className="tyre-btn-label" style={{ color: meta.color }}>
+                          {meta.letterLabel}
+                        </span>
                         <span className="mono tyre-count">{count === 0 ? '0耗尽' : `${count}套`}</span>
                       </button>
                     );
@@ -385,10 +423,13 @@ function CarCommandCard({
         </div>
       </div>
 
-      {/* Row 2: Three Equal-Aligned Mode Groups — Tyre Pace | ERS | Fuel */}
+      {/* Row 2: Three Equal-Aligned Mode Groups — Tyre Pace (Silver) | ERS (Blue) | Fuel (Orange) */}
       <div className="car-cmd-controls car-cmd-modes-grid" data-testid={`mode-groups-${car.driverId}`}>
         <div className="mode-group-box mode-box-pace" role="group" aria-label={`${car.driverCode} 轮胎节奏`}>
-          <span className="mode-group-label">轮胎</span>
+          <span className="mode-group-label is-tyre">
+            <TyreIcon />
+            <span>轮胎</span>
+          </span>
           <div className="pace-group">
             {PACE_OPTIONS.map((opt) => {
               const isActive = car.paceMode === opt.mode;
@@ -414,7 +455,10 @@ function CarCommandCard({
         </div>
 
         <div className="mode-group-box mode-box-ers" role="group" aria-label={`${car.driverCode} ERS 能量模式`}>
-          <span className="mode-group-label">ERS</span>
+          <span className="mode-group-label is-ers">
+            <ErsIcon />
+            <span>ERS</span>
+          </span>
           <div className="ers-group">
             {ERS_OPTIONS.map((opt) => {
               const isActive = car.ersMode === opt.mode;
@@ -440,7 +484,10 @@ function CarCommandCard({
         </div>
 
         <div className="mode-group-box mode-box-fuel" role="group" aria-label={`${car.driverCode} 燃油模式`}>
-          <span className="mode-group-label">燃油</span>
+          <span className={`mode-group-label is-fuel ${isFuelDeficit ? 'is-deficit' : ''}`}>
+            <FuelIcon />
+            <span>燃油</span>
+          </span>
           <div className="fuel-group">
             {FUEL_OPTIONS.map((opt) => {
               const isActive = car.fuelMode === opt.mode;
@@ -536,9 +583,22 @@ export function DualCarCommands({
                 className={`mobile-car-tab ${isSelected ? 'active' : ''}`}
                 onClick={() => onSelectDriver(car.driverId)}
               >
-                <span>
-                  {idx === 0 ? 'A' : 'B'} P{car.position} {car.driverCode} ⚡{car.ersEnergyPct}% ⛽
-                  {car.fuelDeltaLaps >= 0 ? `+${car.fuelDeltaLaps.toFixed(1)}` : car.fuelDeltaLaps.toFixed(1)}L
+                <span className="mobile-tab-metrics">
+                  <span>
+                    {idx === 0 ? 'A' : 'B'} P{car.position} {car.driverCode}
+                  </span>
+                  <span className="mobile-tab-ers mono">
+                    <ErsIcon />
+                    {car.ersEnergyPct}%
+                  </span>
+                  <span
+                    className={`mobile-tab-fuel mono ${car.fuelRemainingKg <= 0.1 || car.fuelDeltaLaps <= -0.05 ? 'is-deficit' : ''}`}
+                  >
+                    <FuelIcon />
+                    {car.fuelRemainingKg <= 0.1 || car.fuelDeltaLaps <= -0.05
+                      ? `缺${Math.abs(car.fuelDeltaLaps).toFixed(1)}圈`
+                      : `富余${Math.abs(car.fuelDeltaLaps).toFixed(1)}圈`}
+                  </span>
                 </span>
                 {car.pendingPitCompound && (
                   <span className="pit-pending-tag">→{car.pendingPitCompound}</span>

@@ -89,7 +89,10 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   assert(/磨损\d+%/.test(rightCardAText) && !/余\d+%/.test(rightCardAText), `Expected 磨损 X% on right tyre-card-A, got "${rightCardAText}"`);
   const initErsTextA = (await page.locator('.desktop-dual-commands [data-testid="ers-pct-drv-van"]').textContent())?.trim();
   const initFuelTextA = (await page.locator('.desktop-dual-commands [data-testid="fuel-delta-drv-van"]').textContent())?.trim();
-  assert(initErsTextA === '72%' && (initFuelTextA ?? '').includes('L'), `Expected ERS 72% & Fuel delta on bottom bar, got ERS=${initErsTextA}, Fuel=${initFuelTextA}`);
+  assert(
+    initErsTextA === '72%' && /预计富余\s+\d+\.\d+\s+圈/.test(initFuelTextA ?? ''),
+    `Expected ERS 72% & Fuel "预计富余 X.X 圈" on bottom bar, got ERS=${initErsTextA}, Fuel=${initFuelTextA}`,
+  );
   const bottomRedundantThermal = await page.locator('.desktop-dual-commands [data-testid^="cmd-thermal-"]').count();
   assert(bottomRedundantThermal === 0, 'Bottom driver bar still contains redundant thermal badge');
 
@@ -285,11 +288,16 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
     fuelVan: document.querySelector('.desktop-dual-commands [data-testid="fuel-delta-drv-van"]')?.textContent?.trim(),
     fuelSat: document.querySelector('.desktop-dual-commands [data-testid="fuel-delta-drv-sat"]')?.textContent?.trim(),
   }));
-  const parseFuel = (txt) => Number((txt ?? '').replace('−', '-').replace(/[^0-9.-]/g, ''));
+  const parseFuel = (txt) => {
+    const val = Number((txt ?? '').replace(/[^0-9.]/g, ''));
+    return (txt ?? '').includes('缺') ? -val : val;
+  };
   assert(
-    parseInt(v05Metrics.ersVan ?? '72', 10) < 60 &&
+    (v05Metrics.fuelVan ?? '').includes('预计') &&
+      (v05Metrics.fuelVan ?? '').includes('圈') &&
+      parseInt(v05Metrics.ersVan ?? '72', 10) < 60 &&
       parseFuel(v05Metrics.fuelVan) < parseFuel(v05Metrics.fuelSat),
-    `Expected ERS deploy battery drop and Fuel push < save delta, got ${JSON.stringify(v05Metrics)}`,
+    `Expected ERS deploy battery drop and Fuel push < save delta with 预计富余/缺 X.X 圈 phrasing, got ${JSON.stringify(v05Metrics)}`,
   );
   const hotVsWarmingShot = path.join(OUT_DIR, 'sprint5-thermal-hot-vs-warming.png');
   await page.screenshot({ path: hotVsWarmingShot, fullPage: false });
