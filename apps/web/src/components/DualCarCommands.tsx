@@ -8,7 +8,7 @@ import type {
   TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { DriverActionFeedback } from '../app/gameController.js';
 import { COMPOUND_META } from './format.js';
 
@@ -29,6 +29,13 @@ interface DualCarCommandsProps {
 }
 
 const COMPOUNDS: TyreCompound[] = ['S', 'M', 'H', 'I', 'W'];
+const COMPOUND_NAMES: Record<TyreCompound, string> = {
+  S: '软胎',
+  M: '中性胎',
+  H: '硬胎',
+  I: '半雨胎',
+  W: '全雨胎',
+};
 
 function TyreIcon() {
   return (
@@ -123,7 +130,18 @@ function CarCommandCard({
   const [tyreMenuOpen, setTyreMenuOpen] = useState(false);
   const [orderMenuOpen, setOrderMenuOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const tyreTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const tyreListRef = useRef<HTMLDivElement | null>(null);
+  const tyreListId = useId();
   const orderRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!tyreMenuOpen) return;
+    const list = tyreListRef.current;
+    const option = list?.querySelector<HTMLButtonElement>('[aria-selected="true"]:enabled')
+      ?? list?.querySelector<HTMLButtonElement>('button:enabled');
+    (option ?? list)?.focus({ preventScroll: true });
+  }, [tyreMenuOpen]);
 
   useEffect(() => {
     if (!tyreMenuOpen && !orderMenuOpen) return;
@@ -136,16 +154,18 @@ function CarCommandCard({
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setTyreMenuOpen(false);
-        setOrderMenuOpen(false);
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      const trigger = tyreMenuOpen ? tyreTriggerRef.current : orderRef.current?.querySelector('button');
+      trigger?.focus();
+      setTyreMenuOpen(false);
+      setOrderMenuOpen(false);
     };
     window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('keydown', handleKey, true);
     };
   }, [tyreMenuOpen, orderMenuOpen]);
 
@@ -296,7 +316,7 @@ function CarCommandCard({
               }}
             >
               <span>队内·{currentOrder.label}</span>
-              <span className="dropdown-caret">▾</span>
+              <span className="dropdown-caret" aria-hidden="true" />
             </button>
 
             {orderMenuOpen && (
@@ -336,14 +356,22 @@ function CarCommandCard({
           </div>
 
           {/* Next Tyre Popover Picker (Real Compound Color) */}
-          <div className="tyre-dropdown-wrap" ref={pickerRef}>
+          <div
+            className="tyre-dropdown-wrap"
+            ref={pickerRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setTyreMenuOpen(false);
+            }}
+          >
             <button
+              ref={tyreTriggerRef}
               type="button"
               className={`tyre-dropdown-btn ${tyreMenuOpen ? 'open' : ''} ${!selectedAvailable ? 'is-empty' : ''}`}
-              style={{ borderColor: selectedAvailable ? selectedTyreMeta.color : undefined }}
+              style={{ '--compound-color': selectedTyreMeta.color } as CSSProperties}
               data-testid={`tyre-picker-toggle-${car.driverId}`}
               aria-expanded={tyreMenuOpen}
               aria-haspopup="listbox"
+              aria-controls={tyreMenuOpen ? tyreListId : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectDriver(car.driverId);
@@ -352,29 +380,40 @@ function CarCommandCard({
               }}
               title={`下次进站目标胎：${selectedTyreMeta.shortLabel}（剩余 ${selectedCount} 套），点击展开更换`}
             >
-              <span
-                className="tyre-dot"
-                style={{ backgroundColor: selectedTyreMeta.color, color: selectedTyreMeta.textColor }}
-              >
-                {selectedCompound}
-              </span>
-              <span className="tyre-dropdown-text" style={{ color: selectedTyreMeta.color }}>
-                下次用胎
-              </span>
+              <span className="tyre-dot">{selectedCompound}</span>
+              <span className="tyre-dropdown-text">下次用胎</span>
               <span className="mono tyre-count">×{selectedCount}</span>
-              <span className="dropdown-caret">▾</span>
+              <span className="dropdown-caret" aria-hidden="true" />
             </button>
 
             {tyreMenuOpen && (
               <div
                 className="tyre-popover-menu"
-                role="listbox"
-                aria-label={`${car.driverCode} 选择下次进站轮胎`}
                 data-testid={`tyre-picker-menu-${car.driverId}`}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="tyre-popover-head muted-xs">选择下次用胎（显示可用套数）</div>
-                <div className="tyre-popover-grid">
+                <div className="tyre-popover-head">
+                  <strong>{car.driverCode} <span>下次用胎</span></strong>
+                  <span>可用套数</span>
+                </div>
+                <div
+                  ref={tyreListRef}
+                  id={tyreListId}
+                  className="tyre-popover-list"
+                  role="listbox"
+                  aria-label={`${car.driverCode} 选择下次进站轮胎`}
+                  tabIndex={-1}
+                  onKeyDown={(event) => {
+                    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+                    const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+                    if (!options.length) return;
+                    event.preventDefault();
+                    const current = options.indexOf(document.activeElement as HTMLButtonElement);
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+                      : current + (event.key === 'ArrowDown' ? 1 : -1);
+                    options[Math.max(0, Math.min(next, options.length - 1))]?.focus();
+                  }}
+                >
                   {COMPOUNDS.map((comp) => {
                     const count = availableCount(comp);
                     const meta = COMPOUND_META[comp];
@@ -386,30 +425,25 @@ function CarCommandCard({
                         role="option"
                         aria-selected={isSelected}
                         disabled={count === 0}
+                        tabIndex={-1}
                         data-testid={`tyre-${car.driverId}-${comp}`}
                         className={`tyre-pick-btn ${isSelected ? 'active' : ''}`}
-                        style={{
-                          borderColor: isSelected ? meta.color : undefined,
-                          boxShadow: isSelected ? `inset 0 0 0 1px ${meta.color}` : undefined,
-                        }}
+                        style={{ '--compound-color': meta.color } as CSSProperties}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectDriver(car.driverId);
                           onSelectCompound(comp);
+                          tyreTriggerRef.current?.focus();
                           setTyreMenuOpen(false);
                         }}
                         title={count === 0 ? `${meta.shortLabel} 库存已耗尽` : `${meta.shortLabel} 可用 ${count} 套`}
                       >
-                        <span
-                          className="tyre-dot"
-                          style={{ backgroundColor: meta.color, color: meta.textColor }}
-                        >
-                          {comp}
+                        <span className="tyre-dot">{comp}</span>
+                        <span className="tyre-btn-label">{COMPOUND_NAMES[comp]}</span>
+                        <span className="tyre-pick-current">{isSelected ? '✓ 已选' : ''}</span>
+                        <span className="tyre-pick-stock">
+                          <strong className="mono">{count}</strong> 套
                         </span>
-                        <span className="tyre-btn-label" style={{ color: meta.color }}>
-                          {meta.letterLabel}
-                        </span>
-                        <span className="mono tyre-count">{count === 0 ? '0耗尽' : `${count}套`}</span>
                       </button>
                     );
                   })}

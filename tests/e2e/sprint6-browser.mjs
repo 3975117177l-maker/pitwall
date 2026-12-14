@@ -63,7 +63,7 @@ async function captureEntry(page, name) {
     await document.fonts.ready;
     await Promise.all([...document.querySelectorAll('.race-entry-visual img')].map((img) => img.decode()));
   });
-  const file = path.join(OUT_DIR, `ux-${name}.png`);
+  const file = path.join(OUT_DIR, `vds-${name}.png`);
   await page.screenshot({ path: file, animations: 'disabled' });
   return file;
 }
@@ -103,6 +103,8 @@ async function assertPitwallLayout(page, label) {
     });
     const lap = document.querySelector('[data-testid="lap-counter"]');
     const menu = document.querySelector('[data-testid="pitwall-menu-btn"]');
+    const strategy = document.querySelector('.strategy-panel');
+    const dock = document.querySelector('.command-dock');
     return {
       rankOrder: rankRows.map((row) => Number(row.querySelector('.col-pos').textContent)),
       visibleRows: rowsVisible.length,
@@ -110,6 +112,14 @@ async function assertPitwallLayout(page, label) {
       timingClipBottom: bounds.top + table.clientHeight,
       lapFontPx: parseFloat(getComputedStyle(lap).fontSize),
       menuHeight: rect(menu).height,
+      dockHeight: rect(dock).height,
+      carWidths: [...dock.querySelectorAll('.desktop-dual-commands .car-cmd-card')].map((card) => rect(card).width),
+      strategy: {
+        width: strategy.clientWidth,
+        scrollWidth: strategy.scrollWidth,
+        height: strategy.clientHeight,
+        scrollHeight: strategy.scrollHeight,
+      },
       oldDriverChips: document.querySelectorAll('.player-rank-mini, [data-testid="top-slot-A"], [data-testid="top-slot-B"]').length,
       oldSaveButton: document.querySelectorAll('[data-testid="save-race-btn"]').length,
     };
@@ -117,10 +127,63 @@ async function assertPitwallLayout(page, label) {
   assert(viewport.scrollHeight === 900, `${label} expected exact 900px document height`);
   assert(timing.rankOrder.join(',') === Array.from({ length: 20 }, (_, i) => i + 1).join(','), 'Expected all P1–P20 rows');
   assert(timing.visibleRows === 20, `${label} clips the timing tower: ${JSON.stringify(timing)}`);
+  assert(timing.dockHeight >= 92 && timing.dockHeight <= 104, `${label} dock height is ${timing.dockHeight}px`);
+  assert(timing.carWidths.length === 2 && Math.abs(timing.carWidths[0] - timing.carWidths[1]) < 1, 'Both cars have equal-width consoles');
+  assert(timing.strategy.width === timing.strategy.scrollWidth && timing.strategy.height === timing.strategy.scrollHeight,
+    `${label} strategy panel overflows: ${JSON.stringify(timing.strategy)}`);
   assert(timing.lapFontPx >= 28 && timing.menuHeight >= 32, 'Expected prominent lap and menu controls');
   assert(timing.oldDriverChips === 0 && timing.oldSaveButton === 0, 'Old top-bar chrome should be absent');
   assert(await page.getByTestId('drs-global-badge').isVisible(), 'DRS badge remains visible');
   return { ...viewport, ...timing };
+}
+
+async function assertTyrePopover(page, car, screenshotName) {
+  const trigger = car.getByTestId('tyre-picker-toggle-drv-lec');
+  const menu = car.getByTestId('tyre-picker-menu-drv-lec');
+  if (screenshotName) await trigger.click();
+  else await trigger.tap();
+  await menu.waitFor();
+  const selected = menu.getByRole('option', { selected: true });
+  const selectedId = await selected.getAttribute('data-testid');
+  const options = await menu.getByRole('option').evaluateAll((rows) => rows.map((row) => ({
+    compound: row.querySelector('.tyre-dot').textContent,
+    ring: getComputedStyle(row.querySelector('.tyre-dot')).borderTopColor,
+    count: Number(row.querySelector('.tyre-pick-stock strong').textContent),
+    disabled: row.disabled,
+  })));
+  assert(options.map((option) => option.compound).join('') === 'SMHIW', 'All five compounds are identified');
+  assert(options.map((option) => option.ring).join('|') ===
+    ['rgb(239, 68, 68)', 'rgb(234, 179, 8)', 'rgb(229, 231, 235)', 'rgb(34, 197, 94)', 'rgb(56, 189, 248)'].join('|'),
+    'Compound rings preserve the canonical colors');
+  assert(options.every((option) => (option.count === 0) === option.disabled), 'Only zero-stock options are disabled');
+  await menu.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
+  const screenshot = screenshotName ? await captureEntry(page, screenshotName) : undefined;
+  const box = await menu.boundingBox();
+  const anchor = await trigger.boundingBox();
+  const viewport = page.viewportSize();
+  assert(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height < anchor.y,
+    `Tyre picker should open above its trigger and inside the viewport: ${JSON.stringify(box)}`);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert(await trigger.evaluate((element) => document.activeElement === element), 'Escape returns focus to the tyre trigger');
+  assert(await page.getByTestId('pause-menu-modal').count() === 0, 'Escape closes the picker without opening the pause menu');
+  if (screenshot) {
+    await page.keyboard.press('Enter');
+    await menu.waitFor();
+    await page.keyboard.press('End');
+    const last = menu.locator('button[role="option"]:enabled').last();
+    const lastId = await last.getAttribute('data-testid');
+    assert(lastId !== selectedId && await last.evaluate((element) => document.activeElement === element),
+      'Keyboard moves to a different available tyre');
+    await page.keyboard.press('Enter');
+    await menu.waitFor({ state: 'hidden' });
+    await trigger.click();
+    assert(await menu.getByRole('option', { selected: true }).getAttribute('data-testid') === lastId,
+      'Selecting a tyre updates the current option');
+    await menu.getByTestId(selectedId).click();
+    await menu.waitFor({ state: 'hidden' });
+  }
+  return { screenshot, bounds: box, unavailable: options.filter((option) => option.disabled).map((option) => option.compound) };
 }
 
 async function assertLobbyViewports(page, withSave, screenshots) {
@@ -140,8 +203,8 @@ async function assertLobbyViewports(page, withSave, screenshots) {
       visuals.map((visual) => [visual.clientWidth, visual.closest('button').clientWidth]),
     );
     assert(artWidths.every(([art, card]) => art === card), `Hero artwork should span its card: ${JSON.stringify(artWidths)}`);
-    if (width === 1280 || (width === 1440 && !withSave)) {
-      screenshots.push(await captureEntry(page, `lobby${withSave ? '-save' : ''}-${width}x${height}`));
+    if (!withSave && (width === 1280 || width === 1440)) {
+      screenshots.push(await captureEntry(page, `lobby-${width}x${height}`));
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -315,8 +378,10 @@ async function run() {
     await page.getByTestId('pause-toggle-btn').click();
     await page.waitForFunction(() => window.__pitwallPerf?.completedPredictions > 0);
     const hungaryPitwall = await assertPitwallLayout(page, 'Hungary Pitwall');
-    screenshots.push(await captureEntry(page, 'pitwall-topbar-1440x900'));
+    screenshots.push(await captureEntry(page, 'pitwall-hungary-1440x900'));
     await page.getByTestId('pause-toggle-btn').click();
+    const desktopTyrePopover = await assertTyrePopover(page, page.locator('.desktop-dual-commands'), 'pitwall-tyre-popover-1440x900');
+    screenshots.push(desktopTyrePopover.screenshot);
 
     // Run 20x for ~2.8s and verify bounded Worker queue + fast batched ticks + 60fps animation
     await page.getByTestId('speed-20x').click();
@@ -482,10 +547,12 @@ async function run() {
     await page.getByTestId('select-scenario-hist-2022-monaco-01').click();
     await page.getByTestId('start-race-btn').click();
     await waitForLive(page);
+    await page.waitForFunction(() => !document.querySelector('.dual-pred-pending'));
     const monacoPitwall = await assertPitwallLayout(page, 'Monaco Pitwall');
     assert(await page.getByTestId('total-clock-countdown').isVisible(), 'Monaco total window is visible');
     const monacoLapText = await page.getByTestId('lap-counter').innerText();
     assert(monacoLapText.endsWith('/78'), `Expected 2022 Monaco 78-lap counter, got "${monacoLapText}"`);
+    screenshots.push(await captureEntry(page, 'pitwall-monaco-1440x900'));
 
     // Verify incompatible save rejection UX cleanly on Home without crashing
     const hungaryBundle = getHist2022Hungary01Bundle();
@@ -656,20 +723,21 @@ async function run() {
     await mPage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await assertLobby(mPage);
     const mobileLobby = await assertLayout(mPage, 'Mobile lobby');
-    screenshots.push(await captureEntry(mPage, 'lobby-mobile-390x844'));
+    screenshots.push(await captureEntry(mPage, 'mobile-lobby-390x844'));
     await raceCard(mPage, 'hungary').scrollIntoViewIfNeeded();
     assert(await raceCard(mPage, 'hungary').locator('.race-card-action').isVisible(), 'Mobile Hungary CTA is reachable');
     await raceCard(mPage, 'monaco').scrollIntoViewIfNeeded();
     await raceCard(mPage, 'monaco').tap();
     await mPage.getByTestId('briefing-screen').waitFor();
-    await assertLayout(mPage, 'Mobile Monaco briefing', [mPage.getByTestId('start-race-btn')]);
+    const mobileMonacoBriefing = await assertLayout(mPage, 'Mobile Monaco briefing', [mPage.getByTestId('start-race-btn')]);
     await mPage.getByTestId('briefing-back-lobby-btn').tap();
     await raceCard(mPage, 'hungary').tap();
     await mPage.getByTestId('mandatory-dry-badge').waitFor();
-    await assertLayout(mPage, 'Mobile Hungary briefing');
+    const mobileHungaryBriefing = await assertLayout(mPage, 'Mobile Hungary briefing');
     await mPage.getByTestId('start-race-btn').tap();
     await waitForLive(mPage);
     const mobilePitwall = await assertLayout(mPage, 'Mobile live race');
+    const mobileTyrePopover = await assertTyrePopover(mPage, mPage.locator('.mobile-commands'));
     await mPage.getByTestId('pitwall-menu-btn').tap();
     await assertLayout(mPage, 'Mobile pause menu');
     await mPage.getByTestId('pause-save-exit-home-btn').tap();
@@ -688,7 +756,7 @@ async function run() {
     await mPage.getByTestId('home-save-card').waitFor({ state: 'hidden' });
     await mobileCtx.close();
 
-    assert(screenshots.length === 8, 'Expected all eight requested screenshots');
+    assert(screenshots.length === 9, 'Expected all nine visual design screenshots');
     assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert(pageErrors.length === 0, `Page errors: ${pageErrors.join('; ')}`);
 
@@ -702,7 +770,8 @@ async function run() {
           funnelCounts: funnel.counts,
           lobbyMetrics,
           pitwallMetrics: { hungary: hungaryPitwall, monaco: monacoPitwall },
-          mobileMetrics: { lobby: mobileLobby, pitwall: mobilePitwall },
+          mobileMetrics: { lobby: mobileLobby, monacoBriefing: mobileMonacoBriefing, hungaryBriefing: mobileHungaryBriefing, pitwall: mobilePitwall },
+          tyrePopover: { desktop: desktopTyrePopover, mobile: mobileTyrePopover },
           handoff: { workerAckGate: true, frameGateWithPredictionDisabled: true, unresponsiveWorkerFallback: true },
           screenshots,
           consoleErrorCount: consoleErrors.length,

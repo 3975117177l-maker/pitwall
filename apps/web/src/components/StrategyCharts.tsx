@@ -200,7 +200,7 @@ export function RaceTraceChart({
           y1={yZero}
           x2={svgW - padR}
           y2={yZero}
-          stroke="#4B5263"
+          stroke="var(--chart-grid)"
           strokeDasharray="3 2"
           strokeWidth="1"
           data-testid="trace-plot-baseline"
@@ -379,7 +379,7 @@ export function RaceTraceChart({
               y1={padT}
               x2={toX(effectiveHoverLap)}
               y2={svgH - padB}
-              stroke="#FFFFFF"
+              stroke="var(--chart-cursor)"
               strokeWidth="0.9"
               opacity="0.45"
             />
@@ -433,7 +433,7 @@ export function RaceTraceChart({
           </g>
         )}
 
-        <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
+        <text x={3} y={padT + 6} fill="var(--chart-axis)" fontSize={axisFont}>
           +{maxVal.toFixed(0)}s
         </text>
         <text
@@ -444,16 +444,16 @@ export function RaceTraceChart({
         >
           0.0s
         </text>
-        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
+        <text x={3} y={svgH - padB} fill="var(--chart-axis)" fontSize={axisFont}>
           {minVal.toFixed(0)}s
         </text>
         {showMinLapLabel && (
-          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
+          <text x={padL} y={svgH - 4} fill="var(--chart-axis)" fontSize={axisFont}>
             第{data.minLap}圈
           </text>
         )}
         {showMaxLapLabel && (
-          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
+          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="var(--chart-axis)" fontSize={axisFont}>
             第{data.maxLap}圈
           </text>
         )}
@@ -588,13 +588,13 @@ export function RacePaceChart({
             setPinnedLap((prev) => (prev === clamped ? null : clamped));
           }}
         >
-          <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="#2B303B" strokeWidth="1" />
+          <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="var(--chart-grid)" strokeWidth="1" />
           <line
             x1={padL}
             y1={svgH - padB}
             x2={svgW - padR}
             y2={svgH - padB}
-            stroke="#2B303B"
+            stroke="var(--chart-grid)"
             strokeWidth="1"
           />
           {data.takeoverLap !== undefined &&
@@ -672,7 +672,7 @@ export function RacePaceChart({
                 y1={padT}
                 x2={toX(effectivePaceLap)}
                 y2={svgH - padB}
-                stroke="#FFFFFF"
+                stroke="var(--chart-cursor)"
                 strokeWidth="0.9"
                 opacity="0.45"
               />
@@ -726,16 +726,16 @@ export function RacePaceChart({
             </g>
           )}
 
-          <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
+          <text x={3} y={padT + 6} fill="var(--chart-axis)" fontSize={axisFont}>
             {maxSec.toFixed(1)}s
           </text>
-          <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
+          <text x={3} y={svgH - padB} fill="var(--chart-axis)" fontSize={axisFont}>
             {minSec.toFixed(1)}s
           </text>
-          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
+          <text x={padL} y={svgH - 4} fill="var(--chart-axis)" fontSize={axisFont}>
             第{minLap}圈
           </text>
-          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
+          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="var(--chart-axis)" fontSize={axisFont}>
             第{maxLap}圈
           </text>
         </svg>

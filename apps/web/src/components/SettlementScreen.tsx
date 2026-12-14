@@ -332,7 +332,7 @@ export function SettlementScreen({
                         stroke="#262B36"
                         strokeWidth="1"
                       />
-                      <text x={4} y={toY(p) + 3} fill="#8B92A1" fontSize="9.5">
+                      <text x={4} y={toY(p) + 3} fill="var(--chart-axis)" fontSize="9.5">
                         P{p}
                       </text>
                     </g>
@@ -393,10 +393,10 @@ export function SettlementScreen({
                       </g>
                     );
                   })}
-                  <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="9.5">
+                  <text x={padL} y={svgH - 4} fill="var(--chart-axis)" fontSize="9.5">
                     L{minLap}
                   </text>
-                  <text x={svgW - padR - 22} y={svgH - 4} fill="#8B92A1" fontSize="9.5">
+                  <text x={svgW - padR - 22} y={svgH - 4} fill="var(--chart-axis)" fontSize="9.5">
                     L{maxLap}
                   </text>
                 </svg>

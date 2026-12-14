@@ -423,7 +423,7 @@ export function StrategySuite({
           y1={yZero}
           x2={svgW - padR}
           y2={yZero}
-          stroke="#4B5263"
+          stroke="var(--chart-grid)"
           strokeDasharray="3 2"
           strokeWidth="1"
           data-testid="tyre-plot-baseline"
@@ -526,7 +526,7 @@ export function StrategySuite({
               y1={padT}
               x2={toX(activeOffset)}
               y2={svgH - padB}
-              stroke="#FFFFFF"
+              stroke="var(--chart-cursor)"
               strokeWidth="0.9"
               opacity="0.45"
             />
@@ -584,7 +584,7 @@ export function StrategySuite({
           return (
             <>
               {showTopTick && (
-                <text x={3} y={topTickY} fill="#8B92A1" fontSize={axisFont}>
+                <text x={3} y={topTickY} fill="var(--chart-axis)" fontSize={axisFont}>
                   +{(maxDeltaMs / 1000).toFixed(1)}s
                 </text>
               )}
@@ -592,7 +592,7 @@ export function StrategySuite({
                 0.0s
               </text>
               {showBotTick && (
-                <text x={3} y={botTickY} fill="#8B92A1" fontSize={axisFont}>
+                <text x={3} y={botTickY} fill="var(--chart-axis)" fontSize={axisFont}>
                   {formatSignedDeltaMs(minDeltaMs)}
                 </text>
               )}
@@ -600,7 +600,7 @@ export function StrategySuite({
           );
         })()}
         {minHistOffset < 0 && (
-          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
+          <text x={padL} y={svgH - 4} fill="var(--chart-axis)" fontSize={axisFont}>
             {minHistOffset}圈
           </text>
         )}
@@ -612,7 +612,7 @@ export function StrategySuite({
         >
           当前
         </text>
-        <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
+        <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="var(--chart-axis)" fontSize={axisFont}>
           +{horizonLaps}圈
         </text>
       </svg>

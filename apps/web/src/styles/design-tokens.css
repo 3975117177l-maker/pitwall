@@ -1,0 +1,70 @@
+:root {
+  color-scheme: dark;
+
+  /* 1. Carbon canvas, recessed instruments and raised titanium surfaces. */
+  --bg: #0b0e13;
+  --panel-well: #10151d;
+  --panel: #171d26;
+  --panel-elev: #222b37;
+  --panel-hover: #2b3543;
+  --text: #f2f4f7;
+  --muted: #a9b5c4;
+  --subtle: #8c9aac;
+  --border: #ccdfff1a;
+  --border-strong: #e2edff30;
+  --border-subtle: #cde1ff0d;
+  --specular: inset 0 1px 0 #e2edff17;
+  --material-panel: linear-gradient(165deg, #1c2430, var(--panel) 42%);
+  --material-metal: linear-gradient(176deg, #252d39, var(--panel) 64%);
+  --material-glass: linear-gradient(155deg, #2a3342f7, #171e28f5 78%);
+  --shadow-panel: 0 8px 24px #02050a50;
+  --shadow-float: 0 24px 60px #000a, 0 4px 14px #03050bb3, var(--specular), inset 0 0 0 1px var(--border);
+  --radius-panel: 10px;
+  --radius-control: 6px;
+  --radius-float: 15px;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Avenir Next Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  --race-ease: cubic-bezier(.22, .78, .22, 1);
+  --race-scene: 240ms;
+  --race-overlay: 180ms;
+  --race-press: 120ms;
+
+  /* 2. Pitwall champagne and cool titanium. Ambient color belongs to the material. */
+  --brand: #ffd778;
+  --brand-light: #ffe8a8;
+  --brand-metal: #e6b858;
+  --brand-tint: #ffd77816;
+  --titanium: #a8bbd3;
+  --ambient: radial-gradient(ellipse at 92% 0%, #596f9640, transparent 58%),
+    radial-gradient(ellipse at 0% 0%, #bd823826, transparent 48%), var(--bg);
+  --brand-edge: linear-gradient(90deg, var(--brand), #ffd77844 27%, transparent 68%);
+  --instrument-marks: repeating-linear-gradient(119deg, var(--titanium) 0 1px, transparent 1px 7px);
+
+  /* 3. Primary action, selected key, secondary key and passive readout. */
+  --action-ink: #211608;
+  --action-primary: linear-gradient(170deg, var(--brand-light), var(--brand) 50%, var(--brand-metal));
+  --action-hover: linear-gradient(170deg, #fff3cf, var(--brand-light) 50%, var(--brand));
+  --action-shadow: inset 0 1px 0 #fff5d9b3, 0 3px 9px #dbad4530;
+  --control-track: #090e16a8;
+  --control-secondary: #e2edff0b;
+  --control-selected: #ccdfff1c;
+  --control-hover: #e2edff19;
+  --control-focus: var(--brand-light);
+
+  /* 4. Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
+  --red: #ef4444;
+  --warn: #eab308;
+  --ok: #34d399;
+  --info: #38bdf8;
+  --purple: #c084fc;
+  --drs: #22c55e;
+  --ers: #38bdf8;
+  --ers-text: #8edaff;
+  --fuel: #fb923c;
+  --fuel-text: #ffc18c;
+  --danger-text: #fda4af;
+  --chart-grid: #baccdf26;
+  --chart-axis: #a9b5c4;
+  --chart-cursor: #f2f4f7;
+}
