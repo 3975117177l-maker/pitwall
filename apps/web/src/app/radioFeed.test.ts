@@ -176,6 +176,16 @@ describe('RadioFeedCurator', () => {
     expect(msgs[0]!.tag).toContain('车队指令');
     expect(msgs[1]!.tag).toBe('车队换位');
     expect(msgs[2]!.severity).toBe('critical');
-    expect(msgs[3]!.tag).toBe('退赛');
+    expect(msgs[3]!.tag).toBe('赛控·退赛');
+  });
+
+  it('merges initial race-control broadcast into unified timeline once with 赛控 tag', () => {
+    const curator = new RadioFeedCurator();
+    curator.reset('休闲模式：已启用策略收益对比、进站窗口推荐与关键车队无线电。', 2_880_000);
+    const msgs = curator.getMessages();
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]!.category).toBe('race_control');
+    expect(msgs[0]!.tag).toBe('赛控');
+    expect(msgs[0]!.message).toContain('休闲模式');
   });
 });

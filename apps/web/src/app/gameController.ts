@@ -97,7 +97,10 @@ export class GameController {
     this.difficulty = difficulty;
     this.autoPauseOnCritical = false;
     this.state = initialize(bundle, seed);
-    this.radioCurator.reset('策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。');
+    this.radioCurator.reset(
+      '策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。',
+      this.state.simulationTimeMs,
+    );
   }
 
   getBundleMeta(): StaticScenarioMeta {
@@ -132,6 +135,7 @@ export class GameController {
       difficulty === 'casual'
         ? '休闲模式：已启用策略收益对比、进站窗口推荐与关键车队无线电。'
         : '专业模式：无线电仅播报赛控旗帜、我方关键状态与直接对手动态。',
+      this.state.simulationTimeMs,
     );
     this.lastActionNotice = null;
     return this.getSnapshot();

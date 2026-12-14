@@ -10,9 +10,8 @@ import type {
   TyreCrossoverSummary,
   TyreStrategyAnalysis,
 } from '@pitwall/contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  CLIFF_RISK_META,
   COMPOUND_META,
   formatLapTime,
   formatThermalImpactShort,
@@ -265,6 +264,26 @@ export function StrategySuite({
   const [tyreHoverOffset, setTyreHoverOffset] = useState<number | null>(null);
   const [tyrePinnedOffset, setTyrePinnedOffset] = useState<number | null>(null);
   const [tyreDetailOpen, setTyreDetailOpen] = useState(false);
+  const [wetnessPopoverOpen, setWetnessPopoverOpen] = useState(false);
+  const wetnessFoldRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!wetnessPopoverOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (wetnessFoldRef.current && !wetnessFoldRef.current.contains(e.target as Node)) {
+        setWetnessPopoverOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWetnessPopoverOpen(false);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [wetnessPopoverOpen]);
 
   const playerCars = observation.cars.filter((c) => c.isPlayer);
   const carA = playerCars[0];
@@ -279,7 +298,6 @@ export function StrategySuite({
   const selectedCompound = selectedCompounds[selectedCar?.driverId ?? carAId] ?? 'M';
   const selectedSpec = selectedCar ? observation.compounds[selectedCar.tyreCompound] : undefined;
   const targetMeta = COMPOUND_META[selectedCompound];
-  const cliffMeta = selectedCar ? CLIFF_RISK_META[selectedCar.tyreCliffRisk] : CLIFF_RISK_META.low;
 
   const horizonLapsPred = dualPrediction?.carA.horizonLaps ?? dualPrediction?.carB.horizonLaps ?? 3;
 
@@ -613,6 +631,8 @@ export function StrategySuite({
       : dryCross !== null && crossover.currentWetnessPct <= dryCross
         ? 'dry'
         : 'inter';
+  const activeWetZoneLabel =
+    activeWetZone === 'dry' ? '干胎区' : activeWetZone === 'inter' ? '半雨区' : '全雨区';
   const recWetCompMeta = COMPOUND_META[crossover.recommendedCompound];
 
   const conflictPillMeta =
@@ -983,57 +1003,89 @@ export function StrategySuite({
         )}
 
         <div
-          className="crossover-bar-wrap"
+          className="wetness-fold-wrap"
           data-testid="wetness-crossover-bar"
-          role="button"
-          tabIndex={0}
-          onClick={() => setTyreDetailOpen((v) => !v)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setTyreDetailOpen((v) => !v);
-            }
-          }}
-          title={`${crossover.explanation}（干胎 ${dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 ${dryCross !== null ? `${dryCross + 1}` : '0'}–${wetCross ?? 100}% · 全雨 ${wetCross !== null ? `>${wetCross}%` : '—'} · 点击展开/收起精确阈值）`}
+          ref={wetnessFoldRef}
         >
-          <div className="crossover-head muted-xs">
-            <span>路面湿度适胎</span>
-            <span className="mono">
-              当前湿度 {crossover.currentWetnessPct}% ·{' '}
-              <strong style={{ color: recWetCompMeta.color }}>{recWetCompMeta.shortLabel}最优</strong>
+          <button
+            type="button"
+            className={`wetness-fold-trigger ${wetnessPopoverOpen ? 'open' : ''}`}
+            data-testid="wetness-crossover-toggle"
+            aria-expanded={wetnessPopoverOpen}
+            onClick={() => setWetnessPopoverOpen((v) => !v)}
+          >
+            <span className="wetness-trigger-left">
+              <span className={`wetness-zone-dot is-${activeWetZone}`} aria-hidden="true" />
+              <span className="mono">
+                湿度 {crossover.currentWetnessPct}% · {activeWetZoneLabel}
+              </span>
             </span>
-          </div>
-          <div className="crossover-track">
-            {dryWidthPct > 0 && (
-              <div
-                className={`crossover-zone crossover-zone-dry ${activeWetZone === 'dry' ? 'is-active' : ''}`}
-                style={{ width: `${dryWidthPct}%` }}
-              >
-                <span>干胎</span>
-              </div>
-            )}
-            {interWidthPct > 0 && (
-              <div
-                className={`crossover-zone crossover-zone-inter ${activeWetZone === 'inter' ? 'is-active' : ''}`}
-                style={{ width: `${interWidthPct}%` }}
-              >
-                <span>半雨</span>
-              </div>
-            )}
-            {wetWidthPct > 0 && (
-              <div
-                className={`crossover-zone crossover-zone-wet ${activeWetZone === 'wet' ? 'is-active' : ''}`}
-                style={{ width: `${wetWidthPct}%` }}
-              >
-                <span>全雨</span>
-              </div>
-            )}
+            <span className="wetness-trigger-caret" aria-hidden="true">
+              {wetnessPopoverOpen ? '▴' : '▾'}
+            </span>
+          </button>
+
+          {wetnessPopoverOpen && (
             <div
-              className="crossover-needle"
-              style={{ left: `${Math.min(98.5, Math.max(1.5, crossover.currentWetnessPct))}%` }}
-              title={`当前赛道湿度 ${crossover.currentWetnessPct}% · ${cliffMeta.label}`}
-            />
-          </div>
+              className="wetness-popover"
+              role="region"
+              aria-label="路面湿度适胎色带与阈值"
+              data-testid="wetness-crossover-popover"
+            >
+              <div className="crossover-head muted-xs">
+                <strong>路面湿度适胎</strong>
+                <span className="mono">
+                  湿度 {crossover.currentWetnessPct}% ·{' '}
+                  <strong style={{ color: recWetCompMeta.color }}>{recWetCompMeta.shortLabel}最优</strong>
+                </span>
+              </div>
+              <div className="crossover-track">
+                {dryWidthPct > 0 && (
+                  <div
+                    className={`crossover-zone crossover-zone-dry ${activeWetZone === 'dry' ? 'is-active' : ''}`}
+                    style={{ width: `${dryWidthPct}%` }}
+                  >
+                    <span>干胎</span>
+                  </div>
+                )}
+                {interWidthPct > 0 && (
+                  <div
+                    className={`crossover-zone crossover-zone-inter ${activeWetZone === 'inter' ? 'is-active' : ''}`}
+                    style={{ width: `${interWidthPct}%` }}
+                  >
+                    <span>半雨胎</span>
+                  </div>
+                )}
+                {wetWidthPct > 0 && (
+                  <div
+                    className={`crossover-zone crossover-zone-wet ${activeWetZone === 'wet' ? 'is-active' : ''}`}
+                    style={{ width: `${wetWidthPct}%` }}
+                  >
+                    <span>全雨胎</span>
+                  </div>
+                )}
+                <div
+                  className="crossover-needle"
+                  style={{ left: `${Math.min(98.5, Math.max(1.5, crossover.currentWetnessPct))}%` }}
+                />
+              </div>
+              <div className="wetness-thresholds mono">
+                <span>
+                  <i className="wetness-zone-dot is-dry" />
+                  干胎 {dryCross !== null ? `≤${dryCross}%` : '暂不适'}
+                </span>
+                <span>
+                  <i className="wetness-zone-dot is-inter" />
+                  半雨胎 {dryCross !== null ? `${dryCross + 1}` : '0'}–{wetCross ?? 100}%
+                </span>
+                <span>
+                  <i className="wetness-zone-dot is-wet" />
+                  全雨胎 {wetCross !== null ? `>${wetCross}%` : '—'}
+                </span>
+              </div>
+              <div className="crossover-explain muted-xs">{crossover.explanation}</div>
+            </div>
+          )}
         </div>
       </div>
 

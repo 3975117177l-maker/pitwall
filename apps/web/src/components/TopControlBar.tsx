@@ -9,7 +9,6 @@ interface TopControlBarProps {
   speed: PlaybackSpeed;
   difficulty: GameDifficulty;
   autoPauseOnCritical: boolean;
-  alertBanner: string | null;
   onTogglePause: () => void;
   onSetSpeed: (speed: PlaybackSpeed) => void;
   onToggleAutoPause: () => void;
@@ -26,7 +25,6 @@ export function TopControlBar({
   speed,
   difficulty,
   autoPauseOnCritical,
-  alertBanner,
   onTogglePause,
   onSetSpeed,
   onToggleAutoPause,
@@ -145,11 +143,6 @@ export function TopControlBar({
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="alert-strip" role="status" aria-live="polite">
-        <span className="alert-tag">赛控广播</span>
-        <span className="alert-text">{alertBanner ?? '比赛正常推进中'}</span>
       </div>
     </header>
   );

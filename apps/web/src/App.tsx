@@ -403,7 +403,6 @@ export function App() {
         speed={snapshot.speed}
         difficulty={snapshot.difficulty}
         autoPauseOnCritical={snapshot.autoPauseOnCritical}
-        alertBanner={snapshot.alertBanner}
         onTogglePause={handleTogglePause}
         onSetSpeed={handleSetSpeed}
         onToggleAutoPause={handleToggleAutoPause}

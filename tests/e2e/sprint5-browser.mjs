@@ -96,6 +96,45 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   const bottomRedundantThermal = await page.locator('.desktop-dual-commands [data-testid^="cmd-thermal-"]').count();
   assert(bottomRedundantThermal === 0, 'Bottom driver bar still contains redundant thermal badge');
 
+  // Verify top-left "赛控广播" strip removed & merged into unified 车队无线电 timeline with 赛控 tag
+  const oldAlertStripCount = await page.locator('.alert-strip').count();
+  assert(oldAlertStripCount === 0, `Expected top-left .alert-strip to be removed, found ${oldAlertStripCount}`);
+  const initRadioText = await page.locator('[data-testid="radio-list"]').innerText();
+  assert(initRadioText.includes('赛控'), `Expected merged 赛控 broadcast inside radio-list, got "${initRadioText}"`);
+  await page.locator('[data-testid="radio-filter-race_control"]').click();
+  const rcFilteredText = await page.locator('[data-testid="radio-list"]').innerText();
+  assert(rcFilteredText.includes('赛控'), `Expected 赛控 filter to show merged race-control broadcasts, got "${rcFilteredText}"`);
+  await page.locator('[data-testid="radio-filter-all"]').click();
+
+  // Verify "路面湿度适胎" is collapsed by default, no hover tooltip, floating popover does not shift charts below, and stays closed on updates
+  const wetToggle = page.locator('[data-testid="wetness-crossover-toggle"]');
+  const wetToggleText = ((await wetToggle.textContent()) ?? '').trim();
+  const wetToggleTitle = await wetToggle.getAttribute('title');
+  assert(
+    wetToggleText.includes('湿度 0%') && wetToggleText.includes('干胎区') && wetToggleTitle === null,
+    `Expected collapsed single-line "湿度 0% · 干胎区 ▾" with no hover title, got text="${wetToggleText}", title="${wetToggleTitle}"`,
+  );
+  assert(
+    (await page.locator('[data-testid="wetness-crossover-popover"]').count()) === 0,
+    'Wetness popover must be collapsed by default',
+  );
+  const analyticsBoxBefore = await page.locator('[data-testid="strategy-analytics-suite"]').boundingBox();
+  await wetToggle.click();
+  await page.locator('[data-testid="wetness-crossover-popover"]').waitFor({ state: 'visible' });
+  const wetPopoverText = await page.locator('[data-testid="wetness-crossover-popover"]').innerText();
+  assert(
+    wetPopoverText.includes('干胎') && wetPopoverText.includes('半雨胎') && wetPopoverText.includes('全雨胎'),
+    `Expected dry/inter/wet bands & thresholds inside wetness popover, got "${wetPopoverText}"`,
+  );
+  const analyticsBoxWhileOpen = await page.locator('[data-testid="strategy-analytics-suite"]').boundingBox();
+  assert(
+    Math.abs(analyticsBoxBefore.y - analyticsBoxWhileOpen.y) <= 0.5 &&
+      Math.abs(analyticsBoxBefore.height - analyticsBoxWhileOpen.height) <= 0.5,
+    `Wetness floating popover squeezed analytics card below! before=${JSON.stringify(analyticsBoxBefore)} open=${JSON.stringify(analyticsBoxWhileOpen)}`,
+  );
+  await wetToggle.click();
+  await page.locator('[data-testid="wetness-crossover-popover"]').waitFor({ state: 'hidden' });
+
   // Verify default-screen tyre chart comparison labels + right-panel zero clipping before clicking tabs
   await page.locator('[data-testid="tyre-label-current-lap"]').waitFor({ state: 'visible' });
   await page.locator('[data-testid="tyre-label-stay"]').waitFor({ state: 'visible' });
@@ -301,6 +340,10 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   );
   const hotVsWarmingShot = path.join(OUT_DIR, 'sprint5-thermal-hot-vs-warming.png');
   await page.screenshot({ path: hotVsWarmingShot, fullPage: false });
+  assert(
+    (await page.locator('[data-testid="wetness-crossover-popover"]').count()) === 0,
+    'Wetness popover must remain closed during race updates',
+  );
 
   // Verify W02 rubber telemetry + 20x speed + total clock
   const trackMeta = await page.locator('[data-testid="track-map-meta"]').innerText();

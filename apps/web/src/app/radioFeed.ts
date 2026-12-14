@@ -26,13 +26,27 @@ export class RadioFeedCurator {
     '策略指挥台就绪：已接入双车实时策略推演与关键车队无线电。';
   private criticalHoldUntilMs = -1;
 
-  reset(initialBanner?: string): void {
+  reset(initialBanner?: string, initialTimeMs?: number): void {
     this.messages = [];
     this.internalEventCount = 0;
     this.dedupeLastSeen.clear();
     this.criticalHoldUntilMs = -1;
     if (initialBanner) {
       this.alertBanner = initialBanner;
+      if (initialTimeMs !== undefined) {
+        this.messages = [
+          {
+            id: `rc-init-${initialTimeMs}`,
+            simulationTimeMs: initialTimeMs,
+            severity: 'strategic',
+            category: 'race_control',
+            tag: '赛控',
+            message: initialBanner,
+            dedupeKey: `rc:init:${initialBanner}`,
+          },
+        ];
+        this.dedupeLastSeen.set(`rc:init:${initialBanner}`, initialTimeMs);
+      }
     }
   }
 
@@ -150,7 +164,7 @@ export class RadioFeedCurator {
           simulationTimeMs: evt.simulationTimeMs,
           severity: 'high',
           category: 'race_control',
-          tag: '气象',
+          tag: '赛控·气象',
           message: evt.message,
           dedupeKey: `weather:${evt.message}`,
         };
@@ -163,7 +177,7 @@ export class RadioFeedCurator {
           simulationTimeMs: evt.simulationTimeMs,
           severity: 'high',
           category: 'race_control',
-          tag: `S${sectorIdx}旗帜`,
+          tag: `赛控·S${sectorIdx}旗帜`,
           message: evt.message,
           dedupeKey: `flag:S${sectorIdx}:${flagVal}`,
         };
@@ -361,7 +375,7 @@ export class RadioFeedCurator {
           simulationTimeMs: evt.simulationTimeMs,
           severity: 'high',
           category: isPlayer ? 'player' : 'race_control',
-          tag: pos === 1 ? '冠军冲线' : driverCode,
+          tag: isPlayer ? driverCode : '赛控·冲线',
           message: `${driverCode} P${pos ?? '?'} 冲线完赛`,
           dedupeKey: `finish:${evt.driverId}`,
         };
@@ -414,7 +428,7 @@ export class RadioFeedCurator {
           simulationTimeMs: evt.simulationTimeMs,
           severity: isPlayer ? 'critical' : 'high',
           category: isPlayer ? 'player' : 'race_control',
-          tag: '退赛',
+          tag: isPlayer ? `${driverCode}·退赛` : '赛控·退赛',
           message: evt.message,
           dedupeKey: `retired:${evt.driverId}`,
         };

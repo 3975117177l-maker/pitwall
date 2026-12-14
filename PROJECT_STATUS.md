@@ -17,8 +17,11 @@
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
   - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
   - **Sprint 5 完整交付**：
-    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963` / `9990220e92563893f3ed34edecade6b30ce0a547` / `f6e1975cb5d5cad3611a596a667536fa4d3e2690`
-    - **底部 A/B 控制栏配色语义化与燃油文案优化（随本交接提交）**：
+    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963` / `9990220e92563893f3ed34edecade6b30ce0a547` / `f6e1975cb5d5cad3611a596a667536fa4d3e2690` / `2a5c303584039ab719ed109c0dfb225cd1670cfc`
+    - **「路面湿度适胎」默认折叠浮层与「赛控广播」并入车队无线电（随本交接提交）**：
+      - [StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx) 与 [pitwall.css](apps/web/src/styles/pitwall.css) 将「路面湿度适胎」改为默认折叠单行入口（`湿度 X% · 干胎区/半雨区/全雨区 ▾`），移除悬停 `title` 提示，赛况推进时不自动展开；点击后以向上绝对定位浮层展示干胎/半雨胎/全雨胎色带与具体湿度阈值，再次点击/点外部/按 Esc 收起，不挤压下方车距轨迹与胎段趋势；
+      - 移除 [TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx) 左上角独立「赛控广播」横条，在 [radioFeed.ts](apps/web/src/app/radioFeed.ts) 与 [gameController.ts](apps/web/src/app/gameController.ts) 中将赛控广播统一并入 `车队无线电` 同一时间线并加注 `赛控` 标签，沿用 `全部 / 赛控` 筛选，消除重复显示。
+    - **底部 A/B 控制栏配色语义化与燃油文案优化（检查点 `2a5c303584039ab719ed109c0dfb225cd1670cfc`）**：
       - [DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx) 与 [pitwall.css](apps/web/src/styles/pitwall.css) 统一底部控制栏视觉配色：轮胎组使用银白、ERS 使用蓝色（含电量条与矢量闪电图标）、燃油使用橙色（含矢量油泵图标）；颜色仅用于组名、图标和选中态描边/文字，所有按钮底色保持深色；
       - 选胎入口按钮与展开菜单严格沿用真实胎种色（软红 `#EF4444`、中黄 `#EAB308`、硬白 `#E5E7EB`、半雨绿 `#22C55E`、全雨蓝 `#38BDF8`）；
       - 燃油余量改用直白表达「预计富余 X.X 圈」或「预计缺 X.X 圈」，预计缺油时图标、文字与边框切换为红色警示。
@@ -64,18 +67,20 @@
   2. **工程估算与后续阶段范围**：换胎故障尾翼、低温硬胎连续曲线、事故权重及 V0.5 DRS/ERS/燃油倍率仍在公开事实锚点外保留 `[ENGINEERING-ESTIMATE]`；**赛车碰撞损伤与前翼维修机制仍列入后续阶段**，本阶段保持域外隔离。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（完成底部 A/B 控制栏配色与燃油表达调整：轮胎银白、ERS 蓝色、燃油橙色/缺油红色、深色按钮底色、真实胎种色选胎入口与菜单，以及「预计富余/缺 X.X 圈」文案）。
+- 日期/交出方：2026-12-14 / Antigravity（完成「路面湿度适胎」默认折叠浮层与「赛控广播」合并入车队无线电并移除左上角广播行）。
 - 接收方：用户人工试玩与阶段评审。
-- 工作分支/上一代码检查点：main / `f6e1975cb5d5cad3611a596a667536fa4d3e2690`。
+- 工作分支/上一代码检查点：main / `2a5c303584039ab719ed109c0dfb225cd1670cfc`。
 - 关键代码定位：
-  - 底部双车控制栏与矢量图标/配色：`apps/web/src/components/DualCarCommands.tsx`、`apps/web/src/styles/pitwall.css`
+  - 湿度适胎默认折叠浮层：`apps/web/src/components/StrategySuite.tsx`、`apps/web/src/styles/pitwall.css`
+  - 赛控广播并入统一时间线与移除顶栏广播行：`apps/web/src/app/{radioFeed.ts,radioFeed.test.ts,gameController.ts}`、`apps/web/src/components/TopControlBar.tsx`、`apps/web/src/App.tsx`
   - 浏览器实测断言：`tests/e2e/sprint5-browser.mjs`
 - 验证（本次改动完成后实测通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 75 测试**全通过、`vite build` 通过）。
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 76 测试**全通过，含新增 `radioFeed.test.ts` 合并赛控广播单测、`vite build` 通过）。
   - 真实 Chrome 浏览器实测通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：桌面 `1440×900` 与移动端 `390×844` 全绿，实拍核验银白/蓝/橙分色、深色按钮底色、真实胎种色选胎入口（中黄/软红等）及「预计富余 X.X 圈」显示无裁切无溢出。
+    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：验证 `.alert-strip` 彻底移除、`车队无线电` 含 `赛控` 标签且 `赛控` 筛选正常无重复；「路面湿度适胎」默认仅一行 `湿度 0% · 干胎区 ▾` 无悬停提示、点击展开浮层不挤压下方 `赛况趋势与胎段`（坐标/高度差 `<=0.5px`）、再点收起且赛况推进不自动展开；
+    - [sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)：桌面 `1440×900` 与移动端 `390×844` 回归通过。
   - 公开构建隔离与本地服务校验：`apps/web/dist/assets/*.js` 仅含 `syn-riviera-gp-01` 与 `syn-danube-gp-01`，无待授权历史原型与 `jolpica` 泄漏；本地 `http://localhost:5173/` 返回 HTTP `200`。
-  - 未重新运行的测试：`sprint0`–`sprint4` 基础浏览器脚本、`v05-drs-map-browser.mjs` 及离线 Python 校准单测本次仅涉及底部控制栏配色与燃油显示文案，未重复运行。
+  - 未重新运行的测试：`sprint0`–`sprint4` 基础浏览器脚本、`v05-drs-map-browser.mjs` 及离线 Python 校准单测本次未改动对应模块，未重复运行。
 - 明确下一步：
-  1. 刷新 `http://localhost:5173/` 试玩复核新版配色与燃油余量提示。
+  1. 刷新 `http://localhost:5173/` 试玩复核折叠浮层与精简顶栏/统一无线电效果。
   2. 评审通过后按 `ROADMAP.md` 推进下一阶段工作。
