@@ -3,6 +3,8 @@ import type { PlaybackSpeed } from '../app/gameController.js';
 import type { ReleaseRuntimeConfig } from '../app/releaseConfig.js';
 import type { SaveCompatibilityResult } from '../app/saveManager.js';
 import type { UserSettings } from '../app/userSettings.js';
+import { raceDisplayTitle } from '../app/raceEntry.js';
+import { RaceDialog } from './RaceDialog.js';
 
 interface SettingsModalProps {
   open: boolean;
@@ -25,109 +27,94 @@ export function SettingsModal({
   onDeleteSave,
   onClose,
 }: SettingsModalProps) {
-  if (!open) return null;
-
   const availableSpeeds = releaseConfig.enable20xSpeed
     ? SPEED_OPTIONS
     : SPEED_OPTIONS.filter((s) => s < 20);
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="游戏设置"
-      data-testid="settings-modal"
-      onClick={onClose}
-    >
-      <div className="modal-panel settings-modal-panel" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-header">
-          <div>
-            <h2 className="modal-title">游戏设置</h2>
+    <RaceDialog open={open} testId="settings-modal" titleId="game-settings-title" onDismiss={onClose}>
+      <header className="race-dialog-header">
+        <h2 id="game-settings-title">游戏设置</h2>
+        <button type="button" className="race-dialog-close" data-dialog-focus data-testid="settings-close-btn" onClick={onClose}>
+          完成 <kbd>Esc</kbd>
+        </button>
+      </header>
+
+      <div className="settings-list">
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <strong>默认策略辅助模式</strong>
+            <span className="settings-description">专业模式由你判断进站窗口与轮胎配方。</span>
+          </div>
+          <div className="settings-segmented" role="group" aria-label="默认辅助模式">
+            {(['casual', 'pro'] as GameDifficulty[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`settings-diff-${mode}`}
+                aria-pressed={settings.defaultDifficulty === mode}
+                onClick={() => onUpdateSettings({ ...settings, defaultDifficulty: mode })}
+              >
+                {mode === 'casual' ? '休闲' : '专业'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <strong>关键事件自动暂停</strong>
+            <span className="settings-description">安全车、红旗、天气突变或进站故障时暂停。</span>
           </div>
           <button
             type="button"
-            className="btn-control btn-sm"
-            data-testid="settings-close-btn"
-            onClick={onClose}
+            data-testid="settings-autopause-toggle"
+            className="race-dialog-action"
+            aria-pressed={settings.autoPauseOnCritical}
+            onClick={() =>
+              onUpdateSettings({
+                ...settings,
+                autoPauseOnCritical: !settings.autoPauseOnCritical,
+              })
+            }
           >
-            完成
+            {settings.autoPauseOnCritical ? '已开启' : '已关闭'}
           </button>
-        </header>
+        </div>
 
-        <div className="settings-list">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <strong>默认策略辅助模式</strong>
-              <span className="muted-xs">专业模式隐藏主观进站窗口与轮胎配方推荐，但与休闲模式共享同一物理引擎。</span>
-            </div>
-            <div className="settings-segmented" role="radiogroup" aria-label="默认辅助模式">
-              {(['casual', 'pro'] as GameDifficulty[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  data-testid={`settings-diff-${mode}`}
-                  className={`btn-speed ${settings.defaultDifficulty === mode ? 'active' : ''}`}
-                  onClick={() => onUpdateSettings({ ...settings, defaultDifficulty: mode })}
-                >
-                  {mode === 'casual' ? '休闲' : '专业'}
-                </button>
-              ))}
-            </div>
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <strong>默认开赛倍速</strong>
+            <span className="settings-description">新比赛从此倍速开始，赛中可随时调节。</span>
           </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <strong>关键事件自动暂停</strong>
-              <span className="muted-xs">遇安全车 / 虚拟安全车 / 红旗 / 天气突变或进站故障时自动暂停等待决策。</span>
-            </div>
-            <button
-              type="button"
-              data-testid="settings-autopause-toggle"
-              className={`btn-auto-pause ${settings.autoPauseOnCritical ? 'active' : ''}`}
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  autoPauseOnCritical: !settings.autoPauseOnCritical,
-                })
-              }
-            >
-              {settings.autoPauseOnCritical ? '已开启' : '已关闭'}
-            </button>
+          <div className="settings-segmented" role="group" aria-label="默认开赛倍速">
+            {availableSpeeds.map((s) => (
+              <button
+                key={s}
+                type="button"
+                data-testid={`settings-speed-${s}x`}
+                aria-pressed={settings.defaultSpeed === s}
+                onClick={() => onUpdateSettings({ ...settings, defaultSpeed: s })}
+              >
+                {s}x
+              </button>
+            ))}
           </div>
+        </div>
 
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <strong>默认开赛倍速</strong>
-              <span className="muted-xs">进入新比赛时的默认播放倍率（比赛中仍可随时调节）。</span>
-            </div>
-            <div className="settings-segmented" role="group" aria-label="默认开赛倍速">
-              {availableSpeeds.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  data-testid={`settings-speed-${s}x`}
-                  className={`btn-speed ${settings.defaultSpeed === s ? 'active' : ''}`}
-                  onClick={() => onUpdateSettings({ ...settings, defaultSpeed: s })}
-                >
-                  {s}x
-                </button>
-              ))}
-            </div>
-          </div>
-
+        {releaseConfig.enableSaveLoad && (
           <div className="settings-row">
             <div className="settings-row-info">
               <strong>本地存档管理</strong>
-              <span className="muted-xs">
+              <span className="settings-description">
                 {savedSlot
-                  ? `${savedSlot.summary.scenarioTitle} · 第 ${savedSlot.summary.leaderLap}/${savedSlot.summary.scheduledLaps} 圈（${savedSlot.compatibility.compatible ? '兼容' : '不兼容'}）`
-                  : '当前无本地进行中存档（所有进度仅保存在本机浏览器）'}
+                  ? `${raceDisplayTitle(savedSlot.summary.scenarioTitle)} · 第 ${savedSlot.summary.leaderLap}/${savedSlot.summary.scheduledLaps} 圈（${savedSlot.compatibility.compatible ? '兼容' : '不兼容'}）`
+                  : '当前无进行中的存档。'}
               </span>
             </div>
             <button
               type="button"
-              className="btn-control btn-sm"
+              className="race-dialog-action"
               data-testid="settings-clear-save-btn"
               disabled={!savedSlot}
               onClick={onDeleteSave}
@@ -135,9 +122,8 @@ export function SettingsModal({
               清除存档
             </button>
           </div>
-        </div>
-
+        )}
       </div>
-    </div>
+    </RaceDialog>
   );
 }

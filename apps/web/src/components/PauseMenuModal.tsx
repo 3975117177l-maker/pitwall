@@ -1,5 +1,7 @@
 import type { GameDifficulty, PlayerObservation } from '@pitwall/contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { raceDisplayTitle } from '../app/raceEntry.js';
+import { RaceDialog } from './RaceDialog.js';
 
 interface PauseMenuModalProps {
   open: boolean;
@@ -8,17 +10,19 @@ interface PauseMenuModalProps {
   seed: number;
   difficulty: GameDifficulty;
   enableSaveLoad: boolean;
-  savingBusy?: boolean;
+  savingBusy: boolean;
+  saveFeedback: { kind: 'saved' | 'error'; copy: string } | null;
   onResumePlay: () => void;
   onCloseKeepPaused: () => void;
   onRestartSameSeed: () => void;
   onRestartNewSeed: () => void;
+  onSave: () => void;
   onSaveAndExit: () => void;
   onAbandon: () => void;
   onOpenSettings: () => void;
 }
 
-type ConfirmAction = null | 'restart' | 'abandon';
+type ConfirmAction = 'restart' | 'abandon';
 
 export function PauseMenuModal({
   open,
@@ -27,198 +31,158 @@ export function PauseMenuModal({
   seed,
   difficulty,
   enableSaveLoad,
-  savingBusy = false,
+  savingBusy,
+  saveFeedback,
   onResumePlay,
   onCloseKeepPaused,
   onRestartSameSeed,
   onRestartNewSeed,
+  onSave,
   onSaveAndExit,
   onAbandon,
   onOpenSettings,
 }: PauseMenuModalProps) {
-  const [confirmMode, setConfirmMode] = useState<ConfirmAction>(null);
+  const [confirmMode, setConfirmMode] = useState<ConfirmAction | null>(null);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
+  const restartButtonRef = useRef<HTMLButtonElement>(null);
+  const abandonButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreConfirmFocus = useRef<ConfirmAction | null>(null);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) {
+      setConfirmMode(null);
+      return;
+    }
+    if (confirmMode) confirmHeadingRef.current?.focus();
+    else if (restoreConfirmFocus.current) {
+      const button = restoreConfirmFocus.current === 'restart' ? restartButtonRef : abandonButtonRef;
+      button.current?.focus();
+      restoreConfirmFocus.current = null;
+    }
+  }, [confirmMode, open]);
 
-  const playerCars = playerDriverIds
-    .map((id) => observation.cars.find((c) => c.driverId === id))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
-
-  const posSummary = playerCars.map((c) => `${c.driverCode} P${c.position}`).join(' / ');
+  const close = () => {
+    if (!savingBusy) onCloseKeepPaused();
+  };
+  const cancelConfirm = () => {
+    restoreConfirmFocus.current = confirmMode;
+    setConfirmMode(null);
+  };
+  const posSummary = playerDriverIds.map((id) => {
+    const car = observation.cars.find((entry) => entry.driverId === id);
+    return car ? `${car.driverCode} P${car.position}` : '';
+  }).filter(Boolean).join(' · ');
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="比赛暂停菜单"
-      data-testid="pause-menu-modal"
-      onClick={onCloseKeepPaused}
+    <RaceDialog
+      open={open}
+      testId="pause-menu-modal"
+      titleId="pause-menu-title"
+      onDismiss={close}
     >
-      <div className="modal-panel pause-menu-panel" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-header">
-          <div>
-            <span className="pill pill-warn">比赛已暂停</span>
-            <h2 className="modal-title">{observation.scenarioTitle}</h2>
-          </div>
-          <button
-            type="button"
-            className="btn-ghost-xs"
-            data-testid="pause-close-keep-paused-btn"
-            onClick={onCloseKeepPaused}
-            title="关闭菜单并停留在暂停状态查看数据"
-          >
-            留在暂停界面
-          </button>
-        </header>
-
-        <div className="pause-status-strip mono">
-          <span>
-            进度：第 {observation.leaderLap}/{observation.scheduledLaps} 圈
-          </span>
-          <span>我方：{posSummary}</span>
-          <span>
-            {difficulty === 'pro' ? '专业模式' : '休闲模式'} · Seed #{seed}
-          </span>
+      <header className="race-dialog-header">
+        <div>
+          <span className="race-entry-label">比赛已暂停</span>
+          <h2 id="pause-menu-title">{raceDisplayTitle(observation.scenarioTitle)}</h2>
         </div>
+        <button
+          type="button"
+          className="race-dialog-close"
+          data-testid="pause-close-keep-paused-btn"
+          disabled={savingBusy}
+          onClick={close}
+        >
+          <span aria-hidden="true">×</span> 留在暂停界面 <kbd>Esc</kbd>
+        </button>
+      </header>
 
+      <div className="pause-status-strip">
+        <strong className="race-entry-number pause-lap">L{observation.leaderLap}<small> / {observation.scheduledLaps}</small></strong>
+        <div className="pause-session">
+          <strong className="mono">{posSummary}</strong>
+          <span>{difficulty === 'pro' ? '专业模式' : '休闲模式'} · 种子 <b className="mono" data-testid="pause-seed">{seed}</b></span>
+        </div>
+      </div>
+
+      <fieldset className="pause-controls" disabled={savingBusy}>
         {confirmMode === 'restart' ? (
-          <div className="pause-confirm-box" data-testid="pause-restart-confirm">
-            <h3>确认重新开始本场赛事？</h3>
-            <p className="muted-sm">当前场上进度将被重置。你可以保留同种子确定性复盘，或切换新种子体验不同随机赛况。</p>
-            <div className="pause-confirm-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                data-testid="pause-confirm-restart-same-btn"
-                onClick={() => {
-                  setConfirmMode(null);
-                  onRestartSameSeed();
-                }}
-              >
-                同种子重开 (#{seed})
+          <section className="pause-confirm-box" data-testid="pause-restart-confirm">
+            <h3 ref={confirmHeadingRef} tabIndex={-1}>重新开始本场比赛？</h3>
+            <p>比赛会回到接管圈。同种子可复盘相同随机赛况，新种子会改变随机赛况。</p>
+            <div className="pause-action-pair">
+              <button type="button" className="race-entry-primary" data-testid="pause-confirm-restart-same-btn" onClick={onRestartSameSeed}>
+                同种子重开 <span className="mono">#{seed}</span>
               </button>
-              <button
-                type="button"
-                className="btn-control"
-                data-testid="pause-confirm-restart-new-btn"
-                onClick={() => {
-                  setConfirmMode(null);
-                  onRestartNewSeed();
-                }}
-              >
-                新种子重开
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setConfirmMode(null)}
-              >
-                取消
+              <button type="button" className="race-dialog-action" data-testid="pause-confirm-restart-new-btn" onClick={onRestartNewSeed}>
+                新种子重开 <span aria-hidden="true">→</span>
               </button>
             </div>
-          </div>
+            <button type="button" className="race-entry-quiet" onClick={cancelConfirm}>取消</button>
+          </section>
         ) : confirmMode === 'abandon' ? (
-          <div className="pause-confirm-box is-danger" data-testid="pause-abandon-confirm">
-            <h3>确认放弃当前比赛？</h3>
-            <p className="muted-sm">
-              放弃比赛将不保存当前进度，并清除本场进行中的自动存档，退出后无法恢复本局。
-            </p>
-            <div className="pause-confirm-actions">
-              <button
-                type="button"
-                className="btn-danger"
-                data-testid="pause-confirm-abandon-home-btn"
-                onClick={() => {
-                  setConfirmMode(null);
-                  onAbandon();
-                }}
-              >
+          <section className="pause-confirm-box is-danger" data-testid="pause-abandon-confirm">
+            <h3 ref={confirmHeadingRef} tabIndex={-1}>放弃本场比赛？</h3>
+            <p>本场进度和进行中的自动存档将被清除，返回大厅后无法恢复。</p>
+            <div className="pause-action-pair">
+              <button type="button" className="race-dialog-action race-action-danger" data-testid="pause-confirm-abandon-home-btn" onClick={onAbandon}>
                 确认放弃并返回大厅
               </button>
-              <button
-                type="button"
-                className="btn-control"
-                data-testid="pause-confirm-abandon-scenarios-btn"
-                onClick={() => {
-                  setConfirmMode(null);
-                  onAbandon();
-                }}
-              >
-                确认放弃并切换赛事
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setConfirmMode(null)}
-              >
-                取消
-              </button>
+              <button type="button" className="race-entry-quiet" onClick={cancelConfirm}>取消</button>
             </div>
-          </div>
+          </section>
         ) : (
-          <div className="pause-action-list">
-            <button
-              type="button"
-              className="btn-primary pause-action-btn"
-              data-testid="pause-resume-btn"
-              onClick={onResumePlay}
-            >
-              继续比赛
-            </button>
-
-            <button
-              type="button"
-              className="btn-control pause-action-btn"
-              data-testid="pause-restart-btn"
-              onClick={() => setConfirmMode('restart')}
-            >
-              重新开始（同种子 / 新种子）
+          <>
+            <button type="button" className="race-entry-primary pause-resume" data-dialog-focus data-testid="pause-resume-btn" onClick={onResumePlay}>
+              <span>继续比赛</span><span aria-hidden="true">▶</span>
             </button>
 
             {enableSaveLoad && (
-              <div className="pause-action-pair">
-                <button
-                  type="button"
-                  className="btn-control pause-action-btn"
-                  data-testid="pause-save-exit-home-btn"
-                  disabled={savingBusy}
-                  onClick={onSaveAndExit}
-                >
-                  {savingBusy ? '保存中…' : '保存并返回大厅'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-control pause-action-btn"
-                  data-testid="pause-save-exit-scenarios-btn"
-                  disabled={savingBusy}
-                  onClick={onSaveAndExit}
-                >
-                  {savingBusy ? '保存中…' : '保存并切换赛事'}
-                </button>
-              </div>
+              <section className="pause-save-group" aria-label="比赛进度">
+                <div className="pause-save-caption">
+                  <h3>比赛进度</h3>
+                  <span
+                    role="status"
+                    className="pause-save-feedback"
+                    data-kind={savingBusy ? undefined : saveFeedback?.kind}
+                    data-testid="pause-save-status"
+                  >
+                    {savingBusy ? '正在保存…' : saveFeedback?.copy ?? '每圈自动保存'}
+                  </span>
+                </div>
+                <div className="pause-action-pair">
+                  <button type="button" className="race-dialog-action" data-testid="pause-save-btn" onClick={onSave}>
+                    手动保存进度
+                  </button>
+                  <button type="button" className="race-dialog-action" data-testid="pause-save-exit-home-btn" onClick={onSaveAndExit}>
+                    保存并返回大厅 <span aria-hidden="true">↗</span>
+                  </button>
+                </div>
+              </section>
             )}
 
-            <button
-              type="button"
-              className="btn-control pause-action-btn"
-              data-testid="pause-settings-btn"
-              onClick={onOpenSettings}
-            >
-              游戏设置
-            </button>
+            <div className="pause-action-pair">
+              <button type="button" className="race-dialog-action" data-testid="pause-restart-btn"
+                ref={restartButtonRef}
+                onClick={() => setConfirmMode('restart')}
+              >
+                重新开始 <span aria-hidden="true">↻</span>
+              </button>
+              <button type="button" className="race-dialog-action" data-testid="pause-settings-btn" onClick={onOpenSettings}>
+                游戏设置 <span aria-hidden="true">↗</span>
+              </button>
+            </div>
 
-            <button
-              type="button"
-              className="btn-danger-ghost pause-action-btn"
-              data-testid="pause-abandon-btn"
-              onClick={() => setConfirmMode('abandon')}
-            >
-              放弃比赛（不保存并退出）
-            </button>
-          </div>
+            <footer className="pause-danger-area">
+              <button type="button" className="race-entry-quiet pause-abandon" data-testid="pause-abandon-btn"
+                ref={abandonButtonRef}
+                onClick={() => setConfirmMode('abandon')}
+              >
+                放弃比赛
+              </button>
+            </footer>
+          </>
         )}
-      </div>
-    </div>
+      </fieldset>
+    </RaceDialog>
   );
 }

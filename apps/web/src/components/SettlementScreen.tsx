@@ -162,7 +162,7 @@ export function SettlementScreen({
   const ref = summary?.referenceComparison;
 
   return (
-    <main className="settlement-shell" data-testid="settlement-screen">
+    <main className="settlement-shell race-settlement" data-testid="settlement-screen">
       <section className="settlement-card">
         <div className="badge-row">
           <span className={`pill ${observation.synthetic ? 'pill-synthetic' : 'pill-warn'}`}>

@@ -34,6 +34,7 @@ import { trackFunnelEvent } from './app/telemetryFunnel.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
+import { RaceLaunchOverlay, type LaunchWorkerStatus, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
 import { RaceLobby } from './components/RaceLobby.js';
 import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
@@ -46,6 +47,9 @@ import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
 
 type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
+const PREDICTION_META_TIMEOUT_MS = 2000;
+
+type SaveFeedback = { kind: 'saved' | 'error'; copy: string };
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
 
 declare global {
@@ -163,14 +167,29 @@ export function App() {
     null,
   );
   const [savedEnvelope, setSavedEnvelope] = useState<SaveSlotEnvelope | null>(null);
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<SaveFeedback | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const [launch, setLaunch] = useState<{ generation: number; mode: RaceLaunchMode } | null>(null);
+  const [paintedGeneration, setPaintedGeneration] = useState(0);
+  const [workerReadyGeneration, setWorkerReadyGeneration] = useState(0);
+  const [workerFailed, setWorkerFailed] = useState(false);
+  const launchGeneration = launch?.generation;
+  const workerStatus: LaunchWorkerStatus = !releaseConfig.enableLivePrediction
+    ? 'disabled'
+    : workerFailed || typeof Worker === 'undefined'
+      ? 'fallback'
+      : workerReadyGeneration === launchGeneration ? 'ready' : 'pending';
+  const workspacePainted = paintedGeneration === launchGeneration;
+  const isLaunching = Boolean(launch && (!workspacePainted || workerStatus === 'pending'));
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const workerRef = useRef<Worker | null>(null);
   const workerInFlightRef = useRef(false);
   const pendingPredictMsgRef = useRef<Extract<PredictionWorkerMessage, { type: 'PREDICT' }> | null>(
     null,
   );
-  const lastInitedMetaScenarioRef = useRef<string | null>(null);
   const raceGenerationRef = useRef(1);
   const jobIdRef = useRef(0);
   const lastAppliedJobRef = useRef(0);
@@ -223,16 +242,6 @@ export function App() {
     compB,
   };
 
-  const bundleMeta = useMemo(
-    () => ({
-      circuit: bundle.circuit,
-      season: bundle.season,
-      drivers: bundle.drivers,
-      ruleset: bundle.ruleset,
-    }),
-    [bundle],
-  );
-
   // Funnel: track entry + load saved checkpoint on mount
   useEffect(() => {
     if (screen === 'lobby') {
@@ -256,29 +265,23 @@ export function App() {
     if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
   }, [screen]);
 
-  // Global Escape key: close settings, toggle pause menu during live race
+  // Open the race menu with Escape. Native dialogs handle their own cancel event.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (settingsOpen) {
-        setSettingsOpen(false);
-        return;
-      }
-      if (screen === 'pitwall' && snapshot.observation.phase !== 'finished') {
-        if (pauseMenuOpen) {
-          setPauseMenuOpen(false);
-        } else {
-          if (controllerRef.current) {
-            setSnapshot(controllerRef.current.setPaused(true));
-          }
-          setPauseMenuOpen(true);
-          trackFunnelEvent('pause_menu_open', bundle.scenario.id);
-        }
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' || event.defaultPrevented || event.repeat ||
+        settingsOpen || pauseMenuOpen || isLaunching || screen !== 'pitwall' ||
+        snapshot.observation.phase === 'finished'
+      ) return;
+
+      event.preventDefault();
+      setSnapshot(controllerRef.current!.setPaused(true));
+      setPauseMenuOpen(true);
+      trackFunnelEvent('pause_menu_open', bundle.scenario.id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, pauseMenuOpen, screen, snapshot.observation.phase, bundle.scenario.id]);
+  }, [settingsOpen, pauseMenuOpen, isLaunching, screen, snapshot.observation.phase, bundle.scenario.id]);
 
   // Compute compatibility of loaded save slot against current catalog
   const savedSlotInfo = useMemo<{
@@ -300,39 +303,97 @@ export function App() {
     };
   }, [savedEnvelope, releaseConfig.enableSaveLoad]);
 
+  // Serialize writes and deletes to the single save slot using snapshots taken at the action.
+  const queueSaveOperation = useCallback(<T,>(operation: () => Promise<T>) => {
+    const result = saveQueueRef.current.then(operation);
+    saveQueueRef.current = result.then(() => undefined, () => undefined);
+    return result;
+  }, []);
+
   const persistCurrentSave = useCallback(
-    async (isManual: boolean) => {
-      if (!releaseConfig.enableSaveLoad || !controllerRef.current) return;
-      const snap = controllerRef.current.getSnapshot();
-      if (snap.observation.phase === 'finished') return;
+    async (isManual: boolean): Promise<boolean> => {
+      if (!releaseConfig.enableSaveLoad || !controllerRef.current) return false;
+      if (controllerRef.current.getSnapshot().observation.phase === 'finished') return false;
+      const generation = raceGenerationRef.current;
       const envelope = controllerRef.current.exportSaveEnvelope(
         PRIMARY_SAVE_SLOT_ID,
         selectedCompounds,
       );
-      const res = await writeSaveSlot(envelope);
-      if (res.ok) {
-        setSavedEnvelope(envelope);
-        if (isManual) {
-          trackFunnelEvent('race_save', envelope.summary.scenarioId, {
-            lap: envelope.summary.leaderLap,
-            backend: res.backend,
-          });
-          setSaveNotice('已存档');
-          window.setTimeout(() => setSaveNotice(null), 1800);
+      return queueSaveOperation(async () => {
+        const res = await writeSaveSlot(envelope);
+        if (res.ok) setSavedEnvelope(envelope);
+        if (generation !== raceGenerationRef.current) return res.ok;
+        if (res.ok) {
+          setLastSavedAt(envelope.summary.savedAtIso);
+          if (isManual) {
+            trackFunnelEvent('race_save', envelope.summary.scenarioId, {
+              lap: envelope.summary.leaderLap,
+              backend: res.backend,
+            });
+            const time = new Date(envelope.summary.savedAtIso).toLocaleTimeString('zh-CN', { hour12: false });
+            setSaveFeedback({ kind: 'saved', copy: `已保存 · ${time}` });
+          }
+        } else if (isManual) {
+          setSaveFeedback({ kind: 'error', copy: '保存失败。请检查浏览器存储后重试。' });
         }
-      }
+        return res.ok;
+      });
     },
-    [releaseConfig.enableSaveLoad, selectedCompounds],
+    [releaseConfig.enableSaveLoad, selectedCompounds, queueSaveOperation],
   );
+
+  const clearSave = useCallback((race?: { scenarioId: string; seed: number }) => {
+    if (!releaseConfig.enableSaveLoad) return Promise.resolve();
+    return queueSaveOperation(async () => {
+      if (race) {
+        const slot = await readLatestSaveSlot(PRIMARY_SAVE_SLOT_ID);
+        if (slot?.summary.scenarioId !== race.scenarioId || slot.summary.seed !== race.seed) return;
+      }
+      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
+      setSavedEnvelope(null);
+      setLastSavedAt(null);
+      setSaveFeedback(null);
+    });
+  }, [releaseConfig.enableSaveLoad, queueSaveOperation]);
+
+  const failPredictionWorker = useCallback(() => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    workerInFlightRef.current = false;
+    pendingPredictMsgRef.current = null;
+    lastReqKeyRef.current = '';
+    perfStatsRef.current.inFlight = false;
+    window.__pitwallPerf = { ...perfStatsRef.current };
+    setWorkerFailed(true);
+  }, []);
 
   // Worker lifecycle with single in-flight + 1 replaceable pending slot backpressure
   useEffect(() => {
     if (!releaseConfig.enableLivePrediction || typeof Worker === 'undefined') return;
-    const worker = new Worker(new URL('./app/predictionWorker.ts', import.meta.url), {
-      type: 'module',
-    });
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./app/predictionWorker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      failPredictionWorker();
+      return;
+    }
+    worker.onerror = (event) => {
+      event.preventDefault();
+      failPredictionWorker();
+    };
+    worker.onmessageerror = failPredictionWorker;
     worker.onmessage = (event: MessageEvent<PredictionWorkerResponse>) => {
-      const { jobId, raceGeneration, computeMs, prediction } = event.data;
+      const { raceGeneration } = event.data;
+      if (event.data.type === 'META_READY') {
+        if (
+          raceGeneration === latestSelectionRef.current.raceGeneration &&
+          event.data.scenarioId === latestSelectionRef.current.scenarioId
+        ) {
+          setWorkerReadyGeneration(raceGeneration);
+        }
+        return;
+      }
+      const { jobId, computeMs, prediction } = event.data;
       workerInFlightRef.current = false;
       perfStatsRef.current.inFlight = false;
       perfStatsRef.current.lastPredictionComputeMs = computeMs;
@@ -370,7 +431,6 @@ export function App() {
       window.__pitwallPerf = { ...perfStatsRef.current };
     };
     workerRef.current = worker;
-    lastInitedMetaScenarioRef.current = null;
     workerInFlightRef.current = false;
     pendingPredictMsgRef.current = null;
 
@@ -380,24 +440,53 @@ export function App() {
       workerInFlightRef.current = false;
       pendingPredictMsgRef.current = null;
     };
-  }, [releaseConfig.enableLivePrediction]);
+  }, [releaseConfig.enableLivePrediction, failPredictionWorker]);
 
-  // Send static bundleMeta ONCE whenever scenario changes
+  // The controller is initialized/restored before launch is set. Wait for the mounted
+  // workspace to reach a paint opportunity, including when prediction is disabled.
+  useLayoutEffect(() => {
+    if (screen !== 'pitwall' || launchGeneration === undefined) return;
+    let committedFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      committedFrame = window.requestAnimationFrame(() => setPaintedGeneration(launchGeneration));
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(committedFrame);
+    };
+  }, [screen, launchGeneration]);
+
   useEffect(() => {
-    if (!workerRef.current || !releaseConfig.enableLivePrediction) return;
-    if (lastInitedMetaScenarioRef.current === bundle.scenario.id) return;
-    lastInitedMetaScenarioRef.current = bundle.scenario.id;
-    workerRef.current.postMessage({
-      type: 'INIT_META',
-      scenarioId: bundle.scenario.id,
-      meta: bundleMeta,
-    } satisfies PredictionWorkerMessage);
-  }, [bundle.scenario.id, bundleMeta, releaseConfig.enableLivePrediction]);
+    if (launchGeneration === undefined || !workerRef.current) return;
+    try {
+      workerRef.current.postMessage({
+        type: 'INIT_META',
+        scenarioId: bundle.scenario.id,
+        raceGeneration: launchGeneration,
+        meta: controllerRef.current!.getBundleMeta(),
+      } satisfies PredictionWorkerMessage);
+    } catch {
+      failPredictionWorker();
+    }
+  }, [launchGeneration, bundle.scenario.id, failPredictionWorker]);
+
+  useEffect(() => {
+    if (!launch || workerStatus !== 'pending') return;
+    // Recovery for an unresponsive worker. Healthy launches wait only for the real ack.
+    const timeout = window.setTimeout(failPredictionWorker, PREDICTION_META_TIMEOUT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [launch, workerStatus, failPredictionWorker]);
+
+  useEffect(() => {
+    if (launchGeneration !== undefined && !isLaunching) {
+      menuButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [launchGeneration, isLaunching]);
 
   // Enqueue coalesced prediction request (queue depth strictly <= 1)
   useEffect(() => {
     if (!releaseConfig.enableLivePrediction) return;
-    if (screen !== 'pitwall' || snapshot.observation.phase === 'finished') return;
+    if (screen !== 'pitwall' || isLaunching || snapshot.observation.phase === 'finished') return;
     if (typeof window !== 'undefined' && window.innerWidth <= 768 && mobileTab !== 'strategy') {
       return;
     }
@@ -416,14 +505,6 @@ export function App() {
     const currentJobId = jobIdRef.current;
 
     if (workerRef.current) {
-      if (lastInitedMetaScenarioRef.current !== bundle.scenario.id) {
-        lastInitedMetaScenarioRef.current = bundle.scenario.id;
-        workerRef.current.postMessage({
-          type: 'INIT_META',
-          scenarioId: bundle.scenario.id,
-          meta: bundleMeta,
-        } satisfies PredictionWorkerMessage);
-      }
       const msg: Extract<PredictionWorkerMessage, { type: 'PREDICT' }> = {
         type: 'PREDICT',
         jobId: currentJobId,
@@ -468,7 +549,8 @@ export function App() {
     screen,
     mobileTab,
     bundle.scenario.id,
-    bundleMeta,
+    isLaunching,
+    workerFailed,
     snapshot.seed,
     snapshot.speed,
     snapshot.observation.revision,
@@ -481,7 +563,7 @@ export function App() {
 
   // Auto-save on each completed leader lap + track race finish funnel
   useEffect(() => {
-    if (screen !== 'pitwall') return;
+    if (screen !== 'pitwall' || isLaunching) return;
     const obs = snapshot.observation;
     if (obs.phase === 'finished') {
       setPauseMenuOpen(false);
@@ -491,15 +573,7 @@ export function App() {
           points: obs.summary?.playerPoints ?? 0,
           laps: obs.summary?.completedLeaderLaps ?? obs.leaderLap,
         });
-        // Clear stale in-progress autosave for this completed race so Home "继续比赛" stays accurate
-        if (
-          releaseConfig.enableSaveLoad &&
-          savedEnvelope &&
-          savedEnvelope.summary.scenarioId === obs.scenarioId &&
-          savedEnvelope.summary.seed === snapshot.seed
-        ) {
-          void deleteSaveSlot(PRIMARY_SAVE_SLOT_ID).then(() => setSavedEnvelope(null));
-        }
+        void clearSave({ scenarioId: obs.scenarioId, seed: snapshot.seed });
       }
       return;
     }
@@ -520,11 +594,14 @@ export function App() {
     snapshot.observation.summary,
     releaseConfig.enableSaveLoad,
     persistCurrentSave,
+    isLaunching,
+    snapshot.seed,
+    clearSave,
   ]);
 
   // Fixed-rate playback loop with live tick timing instrumentation
   useEffect(() => {
-    if (screen !== 'pitwall') return;
+    if (screen !== 'pitwall' || isLaunching) return;
     if (snapshot.paused || snapshot.observation.phase === 'finished') return;
 
     const schedule = getTickSchedule(snapshot.speed);
@@ -539,7 +616,7 @@ export function App() {
     }, schedule.wallIntervalMs);
 
     return () => window.clearInterval(timer);
-  }, [screen, snapshot.paused, snapshot.speed, snapshot.observation.phase]);
+  }, [screen, isLaunching, snapshot.paused, snapshot.speed, snapshot.observation.phase]);
 
   const bumpRaceGeneration = () => {
     raceGenerationRef.current += 1;
@@ -550,6 +627,13 @@ export function App() {
     firstCmdTrackedRef.current = false;
     firstBoxTrackedRef.current = false;
     setDualPredictionState(null);
+    setSaveFeedback(null);
+    setLastSavedAt(null);
+  };
+
+  const beginRaceHandoff = (mode: RaceLaunchMode) => {
+    setLaunch({ generation: raceGenerationRef.current, mode });
+    setScreen('pitwall');
   };
 
   const handleUpdateUserSettings = (next: UserSettings) => {
@@ -572,6 +656,7 @@ export function App() {
   };
 
   const handleGoToLobby = () => {
+    setLaunch(null);
     setPauseMenuOpen(false);
     setLoadWarning(null);
     updateScenarioUrl();
@@ -611,7 +696,7 @@ export function App() {
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
-    setScreen('pitwall');
+    beginRaceHandoff('start');
     trackFunnelEvent('race_start', bundle.scenario.id, { difficulty, seed: 202604 });
   };
 
@@ -641,16 +726,12 @@ export function App() {
         : defaultCompoundsForBundle(targetBundle),
     );
     lastAutoSavedLapRef.current = res.snapshot.observation.leaderLap;
-    setScreen('pitwall');
+    setLastSavedAt(env.summary.savedAtIso);
+    beginRaceHandoff('resume');
     trackFunnelEvent('race_resume', targetBundle.scenario.id, {
       lap: env.summary.leaderLap,
       seed: env.summary.seed,
     });
-  };
-
-  const handleDeleteSave = async () => {
-    await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
-    setSavedEnvelope(null);
   };
 
   const handleRestartSameSeed = () => {
@@ -663,7 +744,7 @@ export function App() {
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
-    setScreen('pitwall');
+    beginRaceHandoff('restart');
     trackFunnelEvent('race_restart', bundle.scenario.id, { mode: 'same_seed', seed: snapshot.seed });
   };
 
@@ -678,7 +759,7 @@ export function App() {
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
-    setScreen('pitwall');
+    beginRaceHandoff('restart');
     trackFunnelEvent('race_restart', bundle.scenario.id, { mode: 'new_seed', seed: newSeed });
   };
 
@@ -697,45 +778,39 @@ export function App() {
     }
   };
 
-  const handleSaveAndExit = async () => {
+  const handleManualSave = async (exit: boolean) => {
+    if (savingBusy) return;
     setSavingBusy(true);
     try {
-      if (controllerRef.current) {
-        setSnapshot(controllerRef.current.setPaused(true));
-        if (snapshot.observation.phase !== 'finished') {
-          await persistCurrentSave(true);
-        }
-      }
-      handleGoToLobby();
+      if (await persistCurrentSave(true) && exit) handleGoToLobby();
     } finally {
       setSavingBusy(false);
     }
   };
 
   const handleAbandonRace = async () => {
+    if (savingBusy) return;
+    setSavingBusy(true);
     const abandonedId = bundle.scenario.id;
     const abandonedSeed = snapshot.seed;
     const abandonedLap = snapshot.observation.leaderLap;
-    setPauseMenuOpen(false);
-    bumpRaceGeneration();
-    if (
-      savedEnvelope &&
-      savedEnvelope.summary.scenarioId === abandonedId &&
-      savedEnvelope.summary.seed === abandonedSeed
-    ) {
-      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
-      setSavedEnvelope(null);
+    try {
+      await clearSave({ scenarioId: abandonedId, seed: abandonedSeed });
+      bumpRaceGeneration();
+      const freshCtl = new GameController(bundle, 202604, difficulty);
+      freshCtl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+      freshCtl.setSpeed(userSettings.defaultSpeed);
+      controllerRef.current = freshCtl;
+      setSnapshot(freshCtl.getSnapshot());
+      trackFunnelEvent('race_abandon', abandonedId, { lap: abandonedLap, seed: abandonedSeed });
+      handleGoToLobby();
+    } finally {
+      setSavingBusy(false);
     }
-    const freshCtl = new GameController(bundle, 202604, difficulty);
-    freshCtl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
-    freshCtl.setSpeed(userSettings.defaultSpeed);
-    controllerRef.current = freshCtl;
-    setSnapshot(freshCtl.getSnapshot());
-    trackFunnelEvent('race_abandon', abandonedId, { lap: abandonedLap, seed: abandonedSeed });
-    handleGoToLobby();
   };
 
   const handleBackToBriefing = () => {
+    setLaunch(null);
     setPauseMenuOpen(false);
     if (controllerRef.current) {
       controllerRef.current.setPaused(true);
@@ -839,7 +914,7 @@ export function App() {
       savedSlot={savedSlotDisplay}
       onUpdateSettings={handleUpdateUserSettings}
       onDeleteSave={() => {
-        void handleDeleteSave();
+        void clearSave();
       }}
       onClose={() => setSettingsOpen(false)}
     />
@@ -854,7 +929,7 @@ export function App() {
           loadWarning={loadWarning}
           onContinueGame={handleResumeSave}
           onDeleteSave={() => {
-            void handleDeleteSave();
+            void clearSave();
           }}
           onOpenSettings={handleOpenSettings}
           onSelectScenario={handleSelectScenario}
@@ -878,7 +953,7 @@ export function App() {
           onOpenSettings={handleOpenSettings}
           onResumeSave={handleResumeSave}
           onDeleteSave={() => {
-            void handleDeleteSave();
+            void clearSave();
           }}
         />
         {settingsModalEl}
@@ -935,168 +1010,185 @@ export function App() {
   const multiStopPlanB = controllerRef.current!.getMultiStopPlans(snapshot.observation, carBId);
 
   return (
-    <div className="pitwall-shell">
-      <TopControlBar
-        observation={snapshot.observation}
-        playerDriverIds={bundle.scenario.playerDriverIds}
-        paused={snapshot.paused}
-        speed={snapshot.speed}
-        difficulty={snapshot.difficulty}
-        autoPauseOnCritical={snapshot.autoPauseOnCritical}
-        enable20xSpeed={releaseConfig.enable20xSpeed}
-        enableSaveLoad={releaseConfig.enableSaveLoad}
-        saveNotice={saveNotice}
-        onTogglePause={handleTogglePause}
-        onSetSpeed={handleSetSpeed}
-        onToggleAutoPause={handleToggleAutoPause}
-        onToggleDifficulty={handleToggleDifficulty}
-        onSaveRace={() => {
-          void persistCurrentSave(true);
-        }}
-        onOpenMenu={handleOpenPauseMenu}
-      />
+    <>
+      <div
+        className="pitwall-shell"
+        inert={isLaunching}
+        aria-busy={isLaunching}
+        data-launch-mode={launch?.mode}
+        data-launch-worker={workerStatus}
+        data-launch-frame={workspacePainted ? 'committed' : 'pending'}
+      >
+        <TopControlBar
+          observation={snapshot.observation}
+          paused={snapshot.paused}
+          speed={snapshot.speed}
+          difficulty={snapshot.difficulty}
+          autoPauseOnCritical={snapshot.autoPauseOnCritical}
+          enable20xSpeed={releaseConfig.enable20xSpeed}
+          menuButtonRef={menuButtonRef}
+          savedAt={lastSavedAt}
+          onTogglePause={handleTogglePause}
+          onSetSpeed={handleSetSpeed}
+          onToggleAutoPause={handleToggleAutoPause}
+          onToggleDifficulty={handleToggleDifficulty}
+          onOpenMenu={handleOpenPauseMenu}
+        />
 
-      <nav className="mobile-tab-bar" aria-label="手机端视图切换">
-        <button
-          type="button"
-          className={`mobile-tab-btn ${mobileTab === 'map' ? 'active' : ''}`}
-          data-testid="mobile-tab-map"
-          onClick={() => setMobileTab('map')}
-        >
-          地图
-        </button>
-        <button
-          type="button"
-          className={`mobile-tab-btn ${mobileTab === 'timing' ? 'active' : ''}`}
-          data-testid="mobile-tab-timing"
-          onClick={() => setMobileTab('timing')}
-        >
-          计时
-        </button>
-        <button
-          type="button"
-          className={`mobile-tab-btn ${mobileTab === 'strategy' ? 'active' : ''}`}
-          data-testid="mobile-tab-strategy"
-          onClick={() => setMobileTab('strategy')}
-        >
-          策略
-        </button>
-        <button
-          type="button"
-          className={`mobile-tab-btn ${mobileTab === 'intel' ? 'active' : ''}`}
-          data-testid="mobile-tab-intel"
-          onClick={() => setMobileTab('intel')}
-        >
-          电台
-        </button>
-      </nav>
+        <nav className="mobile-tab-bar" aria-label="手机端视图切换">
+          <button
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'map' ? 'active' : ''}`}
+            data-testid="mobile-tab-map"
+            onClick={() => setMobileTab('map')}
+          >
+            地图
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'timing' ? 'active' : ''}`}
+            data-testid="mobile-tab-timing"
+            onClick={() => setMobileTab('timing')}
+          >
+            计时
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'strategy' ? 'active' : ''}`}
+            data-testid="mobile-tab-strategy"
+            onClick={() => setMobileTab('strategy')}
+          >
+            策略
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'intel' ? 'active' : ''}`}
+            data-testid="mobile-tab-intel"
+            onClick={() => setMobileTab('intel')}
+          >
+            电台
+          </button>
+        </nav>
 
-      <main className="pitwall-workspace">
-        <div
-          className={`workspace-col col-timing ${mobileTab === 'timing' ? 'mobile-visible' : ''}`}
-        >
-          <TimingTower
-            cars={snapshot.observation.cars}
-            selectedDriverId={selectedDriverId}
-            focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
-            playerDriverIds={bundle.scenario.playerDriverIds}
-            onSelectDriver={setSelectedDriverId}
-            onSelectRival={(driverId) => setFocusedRivalId(driverId)}
-          />
-          <RivalAnalysisPanel
-            analysis={rivalAnalysis}
-            cars={snapshot.observation.cars}
-            playerDriverIds={bundle.scenario.playerDriverIds}
-            referencePlayerId={selectedDriverId}
-            focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
-            onSelectReferencePlayer={setSelectedDriverId}
-            onSelectRival={(driverId) => setFocusedRivalId(driverId)}
-          />
-        </div>
-
-        <div className={`workspace-col col-map ${mobileTab === 'map' || mobileTab === 'intel' ? 'mobile-visible' : ''}`}>
-          <div className={`map-slot ${mobileTab === 'map' ? 'mobile-slot-active' : 'mobile-slot-hidden'}`}>
-            <TrackMap
-              observation={snapshot.observation}
-              prevObservation={snapshot.prevObservation}
-              lastTickWallMs={snapshot.lastTickWallMs}
-              tickIntervalMs={snapshot.tickIntervalMs}
-              paused={snapshot.paused}
+        <main className="pitwall-workspace">
+          <div
+            className={`workspace-col col-timing ${mobileTab === 'timing' ? 'mobile-visible' : ''}`}
+          >
+            <TimingTower
+              cars={snapshot.observation.cars}
               selectedDriverId={selectedDriverId}
+              focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
+              playerDriverIds={bundle.scenario.playerDriverIds}
+              onSelectDriver={setSelectedDriverId}
+              onSelectRival={(driverId) => setFocusedRivalId(driverId)}
+            />
+            <RivalAnalysisPanel
+              analysis={rivalAnalysis}
+              cars={snapshot.observation.cars}
+              playerDriverIds={bundle.scenario.playerDriverIds}
+              referencePlayerId={selectedDriverId}
+              focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
+              onSelectReferencePlayer={setSelectedDriverId}
+              onSelectRival={(driverId) => setFocusedRivalId(driverId)}
             />
           </div>
-          <div className={`radio-slot ${mobileTab === 'intel' ? 'mobile-slot-active' : 'mobile-slot-hidden'}`}>
-            <RadioPanel
+
+          <div className={`workspace-col col-map ${mobileTab === 'map' || mobileTab === 'intel' ? 'mobile-visible' : ''}`}>
+            <div className={`map-slot ${mobileTab === 'map' ? 'mobile-slot-active' : 'mobile-slot-hidden'}`}>
+              <TrackMap
+                observation={snapshot.observation}
+                prevObservation={snapshot.prevObservation}
+                lastTickWallMs={snapshot.lastTickWallMs}
+                tickIntervalMs={snapshot.tickIntervalMs}
+                paused={snapshot.paused}
+                selectedDriverId={selectedDriverId}
+              />
+            </div>
+            <div className={`radio-slot ${mobileTab === 'intel' ? 'mobile-slot-active' : 'mobile-slot-hidden'}`}>
+              <RadioPanel
+                observation={snapshot.observation}
+                curatedRadio={snapshot.curatedRadio}
+              />
+            </div>
+          </div>
+
+          <div
+            className={`workspace-col col-strategy ${mobileTab === 'strategy' ? 'mobile-visible' : ''}`}
+          >
+            <StrategySuite
               observation={snapshot.observation}
-              curatedRadio={snapshot.curatedRadio}
+              difficulty={snapshot.difficulty}
+              selectedDriverId={selectedDriverId}
+              selectedCompounds={selectedCompounds}
+              dualPrediction={matchedDualPrediction}
+              isPredictionStale={isPredictionStale}
+              crossover={crossover}
+              tyreAnalysis={tyreAnalysis}
+              tyreAnalyses={{
+                [carAId]: tyreAnalysisA,
+                [carBId]: tyreAnalysisB,
+              }}
+              multiStopPlans={{
+                [carAId]: multiStopPlanA,
+                [carBId]: multiStopPlanB,
+              }}
+              onSelectDriver={setSelectedDriverId}
             />
           </div>
-        </div>
+        </main>
 
-        <div
-          className={`workspace-col col-strategy ${mobileTab === 'strategy' ? 'mobile-visible' : ''}`}
-        >
-          <StrategySuite
-            observation={snapshot.observation}
-            difficulty={snapshot.difficulty}
-            selectedDriverId={selectedDriverId}
-            selectedCompounds={selectedCompounds}
-            dualPrediction={matchedDualPrediction}
-            isPredictionStale={isPredictionStale}
-            crossover={crossover}
-            tyreAnalysis={tyreAnalysis}
-            tyreAnalyses={{
-              [carAId]: tyreAnalysisA,
-              [carBId]: tyreAnalysisB,
-            }}
-            multiStopPlans={{
-              [carAId]: multiStopPlanA,
-              [carBId]: multiStopPlanB,
-            }}
-            onSelectDriver={setSelectedDriverId}
-          />
-        </div>
-      </main>
+        <DualCarCommands
+          observation={snapshot.observation}
+          playerDriverIds={bundle.scenario.playerDriverIds}
+          selectedDriverId={selectedDriverId}
+          selectedCompounds={selectedCompounds}
+          lastActionByDriver={snapshot.lastActionByDriver}
+          onSelectDriver={setSelectedDriverId}
+          onSelectCompound={(driverId, comp) =>
+            setSelectedCompounds((prev) => ({ ...prev, [driverId]: comp }))
+          }
+          onBox={handleBox}
+          onCancelPit={handleCancelPit}
+          onSetPace={handleSetPace}
+          onSetErsMode={handleSetErsMode}
+          onSetFuelMode={handleSetFuelMode}
+          onSetTeamOrder={handleSetTeamOrder}
+        />
 
-      <DualCarCommands
-        observation={snapshot.observation}
-        playerDriverIds={bundle.scenario.playerDriverIds}
-        selectedDriverId={selectedDriverId}
-        selectedCompounds={selectedCompounds}
-        lastActionByDriver={snapshot.lastActionByDriver}
-        onSelectDriver={setSelectedDriverId}
-        onSelectCompound={(driverId, comp) =>
-          setSelectedCompounds((prev) => ({ ...prev, [driverId]: comp }))
-        }
-        onBox={handleBox}
-        onCancelPit={handleCancelPit}
-        onSetPace={handleSetPace}
-        onSetErsMode={handleSetErsMode}
-        onSetFuelMode={handleSetFuelMode}
-        onSetTeamOrder={handleSetTeamOrder}
-      />
-
-      <PauseMenuModal
-        open={pauseMenuOpen}
-        observation={snapshot.observation}
-        playerDriverIds={bundle.scenario.playerDriverIds}
-        seed={snapshot.seed}
-        difficulty={snapshot.difficulty}
-        enableSaveLoad={releaseConfig.enableSaveLoad}
-        savingBusy={savingBusy}
-        onResumePlay={handlePauseResumePlay}
-        onCloseKeepPaused={() => setPauseMenuOpen(false)}
-        onRestartSameSeed={handleRestartSameSeed}
-        onRestartNewSeed={handleRestartNewSeed}
-        onSaveAndExit={() => {
-          void handleSaveAndExit();
-        }}
-        onAbandon={() => {
-          void handleAbandonRace();
-        }}
-        onOpenSettings={handleOpenSettings}
-      />
-      {settingsModalEl}
-    </div>
+        <PauseMenuModal
+          open={pauseMenuOpen && !settingsOpen}
+          observation={snapshot.observation}
+          playerDriverIds={bundle.scenario.playerDriverIds}
+          seed={snapshot.seed}
+          difficulty={snapshot.difficulty}
+          enableSaveLoad={releaseConfig.enableSaveLoad}
+          savingBusy={savingBusy}
+          saveFeedback={saveFeedback}
+          onResumePlay={handlePauseResumePlay}
+          onCloseKeepPaused={() => setPauseMenuOpen(false)}
+          onRestartSameSeed={handleRestartSameSeed}
+          onRestartNewSeed={handleRestartNewSeed}
+          onSave={() => void handleManualSave(false)}
+          onSaveAndExit={() => void handleManualSave(true)}
+          onAbandon={() => {
+            void handleAbandonRace();
+          }}
+          onOpenSettings={handleOpenSettings}
+        />
+        {settingsModalEl}
+      </div>
+      {launch && (
+        <RaceLaunchOverlay
+          key={launch.generation}
+          active={isLaunching}
+          mode={launch.mode}
+          title={snapshot.observation.scenarioTitle}
+          lap={snapshot.observation.leaderLap}
+          totalLaps={snapshot.observation.scheduledLaps}
+          workerStatus={workerStatus}
+          workspacePainted={workspacePainted}
+        />
+      )}
+    </>
   );
 }

@@ -33,13 +33,21 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server did not become ready at ${url}`);
 }
 
-async function assertLayout(page, label, aboveFold = []) {
+async function assertLayout(page, label, aboveFold = [], noVerticalScroll = false) {
+  await page.evaluate(async () => {
+    const scene = document.querySelector('.race-entry-wrap');
+    await Promise.allSettled(scene?.getAnimations().map((animation) => animation.finished) ?? []);
+  });
   const viewport = await page.evaluate(() => ({
     width: innerWidth,
     height: innerHeight,
     scrollWidth: document.documentElement.scrollWidth,
+    scrollHeight: document.documentElement.scrollHeight,
   }));
   assert(viewport.width === viewport.scrollWidth, `${label} overflows horizontally: ${JSON.stringify(viewport)}`);
+  if (noVerticalScroll) {
+    assert(viewport.scrollHeight <= viewport.height, `${label} scrolls vertically: ${JSON.stringify(viewport)}`);
+  }
   for (const locator of aboveFold) {
     const box = await locator.boundingBox();
     assert(
@@ -47,6 +55,7 @@ async function assertLayout(page, label, aboveFold = []) {
       `${label} clips a key control: ${JSON.stringify(box)}`,
     );
   }
+  return viewport;
 }
 
 async function captureEntry(page, name) {
@@ -54,9 +63,96 @@ async function captureEntry(page, name) {
     await document.fonts.ready;
     await Promise.all([...document.querySelectorAll('.race-entry-visual img')].map((img) => img.decode()));
   });
-  const file = path.join(OUT_DIR, `redesign-${name}.png`);
+  const file = path.join(OUT_DIR, `ux-${name}.png`);
   await page.screenshot({ path: file, animations: 'disabled' });
   return file;
+}
+
+async function waitForLive(page, worker = 'ready', mode = 'start') {
+  try {
+    await page.waitForFunction(({ worker, mode }) => {
+      const shell = document.querySelector('.pitwall-shell');
+      return shell?.getAttribute('aria-busy') === 'false' &&
+        shell.dataset.launchWorker === worker &&
+        shell.dataset.launchFrame === 'committed' &&
+        shell.dataset.launchMode === mode &&
+        !shell.inert;
+    }, { worker, mode }, { timeout: 8_000, polling: 50 });
+  } catch (error) {
+    const status = await page.locator('.pitwall-shell').evaluate((el) => ({
+      ...el.dataset,
+      busy: el.getAttribute('aria-busy'),
+      inert: el.inert,
+    }));
+    throw new Error(`Handoff stalled (expected ${worker}/${mode}): ${JSON.stringify(status)}`, { cause: error });
+  }
+  await page.getByTestId('race-launch-handoff').waitFor({ state: 'hidden' });
+}
+
+async function assertPitwallLayout(page, label) {
+  const menu = page.getByTestId('pitwall-menu-btn');
+  const viewport = await assertLayout(page, label, [menu, page.getByTestId('lap-counter')], true);
+  const timing = await page.evaluate(() => {
+    const rect = (element) => element.getBoundingClientRect();
+    const table = document.querySelector('.timing-table-wrap');
+    const bounds = rect(table);
+    const rankRows = [...table.querySelectorAll('[data-testid^="timing-row-"]')];
+    const rowsVisible = rankRows.filter((row) => {
+      const box = rect(row);
+      return box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.top + table.clientHeight;
+    });
+    const lap = document.querySelector('[data-testid="lap-counter"]');
+    const menu = document.querySelector('[data-testid="pitwall-menu-btn"]');
+    return {
+      rankOrder: rankRows.map((row) => Number(row.querySelector('.col-pos').textContent)),
+      visibleRows: rowsVisible.length,
+      lastRowBottom: rect(rankRows.at(-1)).bottom,
+      timingClipBottom: bounds.top + table.clientHeight,
+      lapFontPx: parseFloat(getComputedStyle(lap).fontSize),
+      menuHeight: rect(menu).height,
+      oldDriverChips: document.querySelectorAll('.player-rank-mini, [data-testid="top-slot-A"], [data-testid="top-slot-B"]').length,
+      oldSaveButton: document.querySelectorAll('[data-testid="save-race-btn"]').length,
+    };
+  });
+  assert(viewport.scrollHeight === 900, `${label} expected exact 900px document height`);
+  assert(timing.rankOrder.join(',') === Array.from({ length: 20 }, (_, i) => i + 1).join(','), 'Expected all P1–P20 rows');
+  assert(timing.visibleRows === 20, `${label} clips the timing tower: ${JSON.stringify(timing)}`);
+  assert(timing.lapFontPx >= 28 && timing.menuHeight >= 32, 'Expected prominent lap and menu controls');
+  assert(timing.oldDriverChips === 0 && timing.oldSaveButton === 0, 'Old top-bar chrome should be absent');
+  assert(await page.getByTestId('drs-global-badge').isVisible(), 'DRS badge remains visible');
+  return { ...viewport, ...timing };
+}
+
+async function assertLobbyViewports(page, withSave, screenshots) {
+  const sizes = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]];
+  const results = [];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const aboveFold = [
+      lobby(page).locator('.race-entry-header'),
+      lobby(page).getByRole('heading', { level: 1 }),
+      raceCard(page, 'monaco'),
+      raceCard(page, 'hungary'),
+    ];
+    if (withSave) aboveFold.push(page.getByTestId('home-save-card'));
+    results.push({ withSave, ...await assertLayout(page, 'Desktop lobby', aboveFold, true) });
+    const artWidths = await lobby(page).locator('.race-entry-visual').evaluateAll((visuals) =>
+      visuals.map((visual) => [visual.clientWidth, visual.closest('button').clientWidth]),
+    );
+    assert(artWidths.every(([art, card]) => art === card), `Hero artwork should span its card: ${JSON.stringify(artWidths)}`);
+    if (width === 1280 || (width === 1440 && !withSave)) {
+      screenshots.push(await captureEntry(page, `lobby${withSave ? '-save' : ''}-${width}x${height}`));
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  return results;
+}
+
+function monitorErrors(page, consoleErrors, pageErrors) {
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
 }
 
 function lobby(page) {
@@ -107,10 +203,40 @@ async function run() {
 
     const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await desktopCtx.newPage();
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    monitorErrors(page, consoleErrors, pageErrors);
+    const screenshots = [];
+    const lobbyMetrics = [];
+    await page.addInitScript(() => {
+      // Pass every job through to the actual Worker. Hold the first requested ack in the browser
+      // so the test can observe the workspace painted but still blocked on metadata.
+      const OriginalWorker = window.Worker;
+      const probe = { hold: false, posted: [], received: [], release: null };
+      window.__raceLaunchProbe = probe;
+      window.Worker = class extends OriginalWorker {
+        postMessage(message, ...options) {
+          if (message.type === 'INIT_META') {
+            probe.posted.push({
+              scenario: message.scenarioId,
+              generation: message.raceGeneration,
+              hasMeta: Boolean(message.meta?.circuit && message.meta?.ruleset),
+            });
+          }
+          return super.postMessage(message, ...options);
+        }
+        set onmessage(handler) {
+          super.onmessage = (event) => {
+            if (event.data.type === 'META_READY') {
+              probe.received.push(event.data);
+              if (probe.hold) {
+                probe.release = () => handler.call(this, event);
+                return;
+              }
+            }
+            handler.call(this, event);
+          };
+        }
+      };
     });
-    page.on('pageerror', (err) => pageErrors.push(String(err)));
 
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await assertLobby(page);
@@ -122,9 +248,8 @@ async function run() {
     await page.getByTestId('settings-speed-5x').click();
     await page.keyboard.press('Escape');
     await page.getByTestId('settings-modal').waitFor({ state: 'hidden' });
-    await page.mouse.move(0, 0);
-    await assertLayout(page, 'Desktop lobby', [raceCard(page, 'monaco'), raceCard(page, 'hungary')]);
-    const homeShot = await captureEntry(page, 'lobby-desktop');
+    await page.mouse.click(0, 0);
+    lobbyMetrics.push(...await assertLobbyViewports(page, false, screenshots));
 
     // Keyboard entry should move from the lobby straight to the briefing.
     await raceCard(page, 'monaco').focus();
@@ -138,7 +263,7 @@ async function run() {
       assert(monacoBriefing.includes(word), `Monaco briefing is missing ${word}`);
     }
     await assertLayout(page, 'Desktop Monaco briefing', [briefing.locator('.race-briefing-metrics'), page.getByTestId('start-race-btn')]);
-    const monacoShot = await captureEntry(page, 'briefing-monaco-desktop');
+    screenshots.push(await captureEntry(page, 'briefing-1440x900'));
     await page.getByTestId('briefing-back-lobby-btn').click();
     await assertLobby(page);
 
@@ -151,15 +276,47 @@ async function run() {
     }
     await page.getByTestId('mandatory-dry-badge').waitFor();
     await assertLayout(page, 'Desktop Hungary briefing', [briefing.locator('.race-briefing-metrics'), page.getByTestId('start-race-btn')]);
-    const hungaryShot = await captureEntry(page, 'briefing-hungary-desktop');
     const casual = page.getByRole('radio', { name: /休闲/ });
     await casual.focus();
     await page.keyboard.press('ArrowRight');
     assert(await page.getByRole('radio', { name: /专业/ }).isChecked(), 'ArrowRight should select Pro mode');
     await page.keyboard.press('ArrowLeft');
     assert(await casual.isChecked(), 'ArrowLeft should return to Casual mode');
+    await page.evaluate(() => { window.__raceLaunchProbe.hold = true; });
     await page.getByTestId('start-race-btn').click();
-    await page.getByTestId('save-race-btn').waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(() => {
+      const shell = document.querySelector('.pitwall-shell');
+      return window.__raceLaunchProbe.release && shell?.dataset.launchFrame === 'committed';
+    }, null, { timeout: 1_800 });
+    const gated = await page.evaluate(() => {
+      const shell = document.querySelector('.pitwall-shell');
+      const probe = window.__raceLaunchProbe;
+      return {
+        busy: shell.inert,
+        worker: shell.dataset.launchWorker,
+        overlay: document.querySelector('.race-launch').dataset.active,
+        posted: probe.posted,
+        received: probe.received,
+        lap: document.querySelector('[data-testid="lap-counter"]').textContent,
+      };
+    });
+    assert(gated.busy && gated.worker === 'pending' && gated.overlay === 'true', 'Handoff waits for the real ack');
+    assert(gated.lap === '38/70', 'The initialized workspace is already mounted at the takeover lap');
+    assert(gated.posted.length === 1 && gated.posted[0].hasMeta, 'Launch posts static metadata once');
+    assert(gated.received[0].type === 'META_READY' &&
+      gated.received[0].raceGeneration === gated.posted[0].generation &&
+      gated.received[0].scenarioId === gated.posted[0].scenario, 'Ack must match current scenario and generation');
+    await page.evaluate(() => {
+      const probe = window.__raceLaunchProbe;
+      probe.hold = false;
+      probe.release();
+    });
+    await waitForLive(page);
+    await page.getByTestId('pause-toggle-btn').click();
+    await page.waitForFunction(() => window.__pitwallPerf?.completedPredictions > 0);
+    const hungaryPitwall = await assertPitwallLayout(page, 'Hungary Pitwall');
+    screenshots.push(await captureEntry(page, 'pitwall-topbar-1440x900'));
+    await page.getByTestId('pause-toggle-btn').click();
 
     // Run 20x for ~2.8s and verify bounded Worker queue + fast batched ticks + 60fps animation
     await page.getByTestId('speed-20x').click();
@@ -169,7 +326,9 @@ async function run() {
       anim: window.__pitwallAnimStats ?? null,
       lap: document.querySelector('[data-testid="lap-counter"]')?.textContent?.trim(),
     }));
-    assert(perf20x.perf !== null, 'Expected window.__pitwallPerf instrumentation');
+    assert(perf20x.perf?.completedPredictions > 0, 'Expected the real Worker to complete predictions');
+    await page.getByTestId('top-saved-indicator').waitFor();
+    await assertPitwallLayout(page, 'Hungary Pitwall at 20x');
     assert(
       perf20x.perf.maxQueueDepth <= 1,
       `Expected bounded prediction queue depth <= 1, got ${perf20x.perf.maxQueueDepth}`,
@@ -180,18 +339,55 @@ async function run() {
     );
 
     await page.getByTestId('pitwall-menu-btn').click();
+    const pause = page.getByTestId('pause-menu-modal');
+    await pause.waitFor();
+    assert(/L\d+ \/ 70/.test(await pause.innerText()) && /LEC P\d+ · SAI P\d+/.test(await pause.innerText()), 'Pause header shows live lap and both cars');
+    assert(await page.getByTestId('pause-resume-btn').evaluate((el) => el === document.activeElement), 'Pause focuses Resume');
+    await page.getByTestId('pause-save-btn').click();
+    await page.getByTestId('pause-save-status').getByText(/已保存 · \d{2}:\d{2}:\d{2}/).waitFor();
+    await page.mouse.move(0, 0);
+    screenshots.push(await captureEntry(page, 'pause-menu-1440x900'));
     await page.getByTestId('pause-close-keep-paused-btn').click();
-    assert((await page.getByTestId('pause-toggle-btn').innerText()) === '继续', 'Expected stay paused to keep playback paused');
+    assert((await page.getByTestId('pause-toggle-btn').innerText()).trim() === '继续', 'Closing the menu keeps playback paused');
+    assert(await page.getByTestId('pitwall-menu-btn').evaluate((el) => el === document.activeElement), 'Close restores the menu trigger focus');
+
     await page.keyboard.press('Escape');
     await page.getByTestId('pause-settings-btn').click();
     await page.getByTestId('settings-modal').waitFor();
+    const activeDialogs = await page.locator('dialog[open]').evaluateAll((dialogs) => dialogs.map((el) => el.dataset.testid));
+    assert(activeDialogs.join() === 'settings-modal', `Settings replaces Pause as the active dialog: ${activeDialogs}`);
+    assert(await page.getByTestId('settings-close-btn').evaluate((el) => el === document.activeElement), 'Settings receives focus');
+    assert(await page.getByTestId('settings-speed-5x').getAttribute('aria-pressed') === 'true', 'Settings preference persists');
+    screenshots.push(await captureEntry(page, 'settings-modal-1440x900'));
     await page.keyboard.press('Escape');
+    await pause.waitFor();
     await page.getByTestId('pause-resume-btn').click();
-    await page.getByTestId('pause-menu-modal').waitFor({ state: 'hidden' });
+    await pause.waitFor({ state: 'hidden' });
     await page.keyboard.press('Escape');
+    await pause.waitFor();
     const savedLapBefore = await page.getByTestId('lap-counter').innerText();
+    const savedClockBefore = await page.locator('.top-clocks .mono').first().innerText();
 
-    await page.getByTestId('pause-save-exit-scenarios-btn').click();
+    // Deny both storage backends once. Save & Exit must keep the race and show a retryable error.
+    await page.evaluate(() => {
+      const open = indexedDB.open;
+      const setItem = Storage.prototype.setItem;
+      indexedDB.open = () => { throw new DOMException('Storage disabled', 'SecurityError'); };
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'pitwall_save_envelope_v1') throw new DOMException('Storage full', 'QuotaExceededError');
+        return setItem.call(this, key, value);
+      };
+      window.__restoreSaveBackends = () => {
+        indexedDB.open = open;
+        Storage.prototype.setItem = setItem;
+      };
+    });
+    await page.getByTestId('pause-save-exit-home-btn').click();
+    await page.getByTestId('pause-save-status').getByText(/保存失败/).waitFor();
+    assert(await pause.isVisible(), 'Failed save keeps the player in the race menu');
+    await page.evaluate(() => window.__restoreSaveBackends());
+
+    await page.getByTestId('pause-save-exit-home-btn').click();
     await assertLobby(page);
     await page.getByTestId('home-save-card').waitFor({ state: 'visible', timeout: 5000 });
 
@@ -202,29 +398,82 @@ async function run() {
     const saveCopy = await saveBar.innerText();
     assert(saveCopy.includes(savedLapBefore) && saveCopy.includes('LEC') && saveCopy.includes('SAI'), 'Expected save progress and dual-car positions');
     assertCleanEntry(saveCopy);
-    await assertLayout(page, 'Desktop lobby with save', [saveBar, raceCard(page, 'hungary')]);
-    const homeWithSaveShot = await captureEntry(page, 'lobby-save-desktop');
+    lobbyMetrics.push(...await assertLobbyViewports(page, true, screenshots));
 
     // Click Continue Game from Home -> verify exact lap restored & radio notice
     await page.getByTestId('home-continue-btn').click();
-    await page.getByTestId('lap-counter').waitFor({ state: 'visible', timeout: 8000 });
+    await waitForLive(page, 'ready', 'resume');
     const restoredLap = await page.getByTestId('lap-counter').innerText();
     assert(
       restoredLap === savedLapBefore,
       `Expected restored lap ${savedLapBefore}, got ${restoredLap}`,
     );
+    assert(await page.locator('.top-clocks .mono').first().innerText() === savedClockBefore, 'Saved clock is restored exactly');
     const radioAfterResume = await page.getByTestId('radio-list').innerText();
     assert(
       radioAfterResume.includes('已恢复存档'),
       `Expected restore confirmation in radio feed, got "${radioAfterResume}"`,
     );
 
-    // Test Abandon Race flow via Escape key -> confirm abandon to Scenario Select -> save cleared
+    // Complete this exact resumed race with the real controller. Only shorten the
+    // browser interval for the rest of the race to keep this regression practical.
+    await page.evaluate(() => {
+      const schedule = window.setInterval;
+      window.setInterval = function (callback, delay, ...args) {
+        return schedule.call(window, callback, delay === 100 ? 20 : delay, ...args);
+      };
+      window.__restorePlaybackInterval = () => { window.setInterval = schedule; };
+    });
+    await page.getByTestId('auto-pause-toggle').click();
+    await page.getByTestId('speed-20x').click();
+    await page.getByTestId('pause-toggle-btn').click();
+    await page.getByTestId('settlement-screen').waitFor({ timeout: 90_000 });
+    await page.evaluate(() => window.__restorePlaybackInterval());
+
+    await page.getByTestId('share-result-panel').waitFor({ state: 'visible' });
+    await page.getByTestId('copy-share-text-btn').click();
+    await page.getByTestId('share-preview-box').waitFor({ state: 'visible' });
+    const shareText = await page.getByTestId('share-preview-box').innerText();
+    assert(
+      shareText.includes('Pitwall') && shareText.includes('我方总积分') && shareText.includes('历史经典赛事'),
+      `Expected structured licensed battle report text, got "${shareText}"`,
+    );
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download-share-card-btn').click(),
+    ]);
+    assert(download.suggestedFilename().endsWith('.svg'), 'Expected SVG share card download');
+
+    await page.getByTestId('restart-new-seed-btn').click();
+    await waitForLive(page, 'ready', 'restart');
     await page.keyboard.press('Escape');
+    const seed = page.getByTestId('pause-seed');
+    const restartedSeed = await seed.innerText();
+    assert(restartedSeed !== '202604', 'Settlement new-seed restart changes the seed');
+    await page.getByTestId('pause-restart-btn').click();
+    await page.getByTestId('pause-restart-confirm').getByRole('button', { name: '取消' }).click();
+    await pause.waitFor();
+    assert(await page.getByTestId('pause-restart-btn').evaluate((el) => el === document.activeElement), 'Cancel returns focus to Restart');
+    await page.getByTestId('pause-restart-btn').click();
+    await page.getByTestId('pause-confirm-restart-same-btn').click();
+    await waitForLive(page, 'ready', 'restart');
+    assert(await page.getByTestId('lap-counter').innerText() === '38/70', 'Restart resets the lap');
+    await page.keyboard.press('Escape');
+    assert(await seed.innerText() === restartedSeed, 'Pause same-seed restart preserves the seed');
+    await page.getByTestId('pause-restart-btn').click();
+    await page.getByTestId('pause-confirm-restart-new-btn').click();
+    await waitForLive(page, 'ready', 'restart');
+    await page.keyboard.press('Escape');
+    assert(await seed.innerText() !== restartedSeed, 'Pause new-seed restart changes the seed');
+
+    // Abandon the restarted race and verify that its active save is gone after reload.
+    await page.getByTestId('top-saved-indicator').waitFor();
     await page.getByTestId('pause-menu-modal').waitFor({ state: 'visible', timeout: 5000 });
     await page.getByTestId('pause-abandon-btn').click();
     await page.getByTestId('pause-abandon-confirm').waitFor({ state: 'visible', timeout: 5000 });
-    await page.getByTestId('pause-confirm-abandon-scenarios-btn').click();
+    await page.getByTestId('pause-confirm-abandon-home-btn').click();
+    await assertLobby(page);
+    await page.reload({ waitUntil: 'networkidle' });
     await assertLobby(page);
     const residualSaveAfterAbandon = await page.getByTestId('home-save-card').count();
     assert(residualSaveAfterAbandon === 0, 'Expected in-progress save cleared after abandoning race');
@@ -232,7 +481,9 @@ async function run() {
     // Verify 2022 Monaco enters Pitwall cleanly from Scenario Select -> Briefing
     await page.getByTestId('select-scenario-hist-2022-monaco-01').click();
     await page.getByTestId('start-race-btn').click();
-    await page.getByTestId('lap-counter').waitFor({ state: 'visible', timeout: 8000 });
+    await waitForLive(page);
+    const monacoPitwall = await assertPitwallLayout(page, 'Monaco Pitwall');
+    assert(await page.getByTestId('total-clock-countdown').isVisible(), 'Monaco total window is visible');
     const monacoLapText = await page.getByTestId('lap-counter').innerText();
     assert(monacoLapText.endsWith('/78'), `Expected 2022 Monaco 78-lap counter, got "${monacoLapText}"`);
 
@@ -291,50 +542,6 @@ async function run() {
     await page.getByTestId('delete-save-btn').click();
     await page.getByTestId('home-save-incompatible').waitFor({ state: 'hidden', timeout: 5000 });
 
-    // 2. Resume valid L69/70 2022 Hungary save -> cross checkered flag live -> Settlement + Share + New-Seed Restart
-    await page.evaluate(async (env) => {
-      localStorage.setItem('pitwall_save_envelope_v1', JSON.stringify(env));
-      await new Promise((resolve) => {
-        const req = indexedDB.deleteDatabase('pitwall_saves_v1');
-        req.onsuccess = () => resolve();
-        req.onerror = () => resolve();
-        req.onblocked = () => resolve();
-      });
-    }, validNearFinishEnvelope);
-
-    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await page.getByTestId('home-continue-btn').click();
-    await page.getByTestId('auto-pause-toggle').click();
-    await page.getByTestId('speed-20x').click();
-    await page.getByTestId('pause-toggle-btn').click();
-    await page.getByTestId('settlement-screen').waitFor({ state: 'visible', timeout: 30000 });
-
-    await page.getByTestId('share-result-panel').waitFor({ state: 'visible' });
-    await page.getByTestId('copy-share-text-btn').click();
-    await page.getByTestId('share-preview-box').waitFor({ state: 'visible' });
-    const shareText = await page.getByTestId('share-preview-box').innerText();
-    assert(
-      shareText.includes('Pitwall') && shareText.includes('我方总积分') && shareText.includes('历史经典赛事'),
-      `Expected structured licensed battle report text, got "${shareText}"`,
-    );
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByTestId('download-share-card-btn').click(),
-    ]);
-    assert(download.suggestedFilename().endsWith('.svg'), 'Expected SVG share card download');
-
-    // Verify new-seed restart changes seed and enters Pitwall cleanly
-    await page.getByTestId('restart-new-seed-btn').click();
-    await page.getByTestId('lap-counter').waitFor({ state: 'visible', timeout: 8000 });
-    await page.keyboard.press('Escape');
-    await page.getByTestId('pause-restart-btn').click();
-    await page.getByTestId('pause-confirm-restart-same-btn').click();
-    await page.getByTestId('pause-menu-modal').waitFor({ state: 'hidden' });
-    await page.keyboard.press('Escape');
-    await page.getByTestId('pause-restart-btn').click();
-    await page.getByTestId('pause-confirm-restart-new-btn').click();
-    await page.getByTestId('pause-menu-modal').waitFor({ state: 'hidden' });
-
     const funnel = await page.evaluate(() => window.__pitwallFunnel?.() ?? null);
     assert(
       funnel &&
@@ -345,7 +552,7 @@ async function run() {
         funnel.counts.race_start >= 2 &&
         funnel.counts.pause_menu_open >= 2 &&
         funnel.counts.race_save >= 1 &&
-        funnel.counts.race_resume >= 2 &&
+        funnel.counts.race_resume >= 1 &&
         funnel.counts.race_abandon >= 1 &&
         funnel.counts.race_finish >= 1 &&
         funnel.counts.result_share >= 1 &&
@@ -356,10 +563,7 @@ async function run() {
     // A new isolated context makes the injected near-finish save independent of the prior race.
     const flaggedCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const flagged = await flaggedCtx.newPage();
-    flagged.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    flagged.on('pageerror', (err) => pageErrors.push(String(err)));
+    monitorErrors(flagged, consoleErrors, pageErrors);
     await flagged.goto(`${BASE_URL}?ff_save=0&ff_share=0`);
     await flagged.evaluate((env) => localStorage.setItem('pitwall_save_envelope_v1', JSON.stringify(env)), validNearFinishEnvelope);
     await flagged.reload();
@@ -367,11 +571,42 @@ async function run() {
     assert(await flagged.getByTestId('home-continue-btn').count() === 0, 'ff_save hides Continue even with a valid save');
     await flagged.goto(`${BASE_URL}?scenario=hist-2022-hungary-01&ff_20x=0&ff_predict=0&ff_save=0&ff_share=0`);
     await flagged.getByTestId('briefing-screen').waitFor();
-    await flagged.getByTestId('start-race-btn').click();
-    await flagged.getByTestId('speed-10x').waitFor();
+    await flagged.emulateMedia({ reducedMotion: 'reduce' });
+    await flagged.evaluate(() => {
+      // Hold animation callbacks while Chrome continues rendering so we can isolate
+      // the frame gate with prediction disabled.
+      const scheduleFrame = window.requestAnimationFrame.bind(window);
+      const cancelFrame = window.cancelAnimationFrame.bind(window);
+      const held = new Map();
+      let nextId = -1;
+      window.requestAnimationFrame = (callback) => {
+        const id = nextId--;
+        held.set(id, callback);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => id < 0 ? held.delete(id) : cancelFrame(id);
+      window.__releaseLaunchFrames = () => {
+        window.requestAnimationFrame = scheduleFrame;
+        window.cancelAnimationFrame = cancelFrame;
+        for (const callback of held.values()) scheduleFrame(callback);
+        held.clear();
+      };
+      document.querySelector('[data-testid="start-race-btn"]').click();
+    });
+    await flagged.waitForFunction(
+      () => document.querySelector('.pitwall-shell')?.dataset.launchFrame === 'pending',
+      null,
+      { polling: 25 },
+    );
+    assert(await flagged.locator('.pitwall-shell').getAttribute('aria-busy') === 'true', 'No-worker launch still waits for a frame');
+    assert(await flagged.getByTestId('race-launch-handoff').getAttribute('data-active') === 'true', 'Handoff is visible with frames held');
+    await flagged.evaluate(() => window.__releaseLaunchFrames());
+    await waitForLive(flagged, 'disabled');
     assert(await flagged.getByTestId('speed-20x').count() === 0, 'ff_20x hides 20x');
-    assert(await flagged.getByTestId('save-race-btn').count() === 0, 'ff_save hides the in-race save button');
     assert(await flagged.evaluate(() => (window.__pitwallPerf?.completedPredictions ?? 0)) === 0, 'ff_predict prevents prediction work');
+    await flagged.getByTestId('pitwall-menu-btn').click();
+    assert(await flagged.getByTestId('pause-save-btn').count() === 0, 'ff_save hides manual Save in Pause');
+    assert(await flagged.getByTestId('pause-save-exit-home-btn').count() === 0, 'ff_save hides Save & Exit in Pause');
 
     await flagged.goto(`${BASE_URL}?ff_share=0`);
     await flagged.getByTestId('home-continue-btn').click();
@@ -393,6 +628,21 @@ async function run() {
     await flagged.getByTestId('settlement-screen').waitFor({ timeout: 30_000 });
     await flagged.getByTestId('settlement-back-home-btn').click();
     await assertLobby(flagged);
+    // A silent prediction worker should recover through the same handoff.
+    await flagged.addInitScript(() => {
+      const OriginalWorker = window.Worker;
+      window.Worker = class extends OriginalWorker {
+        postMessage(message, ...options) {
+          if (message.type !== 'INIT_META') super.postMessage(message, ...options);
+        }
+      };
+    });
+    await flagged.goto(`${BASE_URL}?scenario=hist-2022-monaco-01&ff_save=0`);
+    await flagged.getByTestId('start-race-btn').click();
+    await flagged.getByTestId('race-launch-handoff').getByText('同步中').waitFor();
+    await waitForLive(flagged, 'fallback');
+    await flagged.getByTestId('pitwall-menu-btn').click();
+    await flagged.getByTestId('pause-menu-modal').waitFor();
     await flaggedCtx.close();
     await desktopCtx.close();
 
@@ -402,25 +652,24 @@ async function run() {
       hasTouch: true,
     });
     const mPage = await mobileCtx.newPage();
-    mPage.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    mPage.on('pageerror', (err) => pageErrors.push(String(err)));
-
+    monitorErrors(mPage, consoleErrors, pageErrors);
     await mPage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await assertLobby(mPage);
-    await assertLayout(mPage, 'Mobile lobby', [raceCard(mPage, 'monaco'), raceCard(mPage, 'hungary')]);
-    const mobileLobbyShot = await captureEntry(mPage, 'lobby-mobile');
+    const mobileLobby = await assertLayout(mPage, 'Mobile lobby');
+    screenshots.push(await captureEntry(mPage, 'lobby-mobile-390x844'));
+    await raceCard(mPage, 'hungary').scrollIntoViewIfNeeded();
+    assert(await raceCard(mPage, 'hungary').locator('.race-card-action').isVisible(), 'Mobile Hungary CTA is reachable');
+    await raceCard(mPage, 'monaco').scrollIntoViewIfNeeded();
     await raceCard(mPage, 'monaco').tap();
     await mPage.getByTestId('briefing-screen').waitFor();
     await assertLayout(mPage, 'Mobile Monaco briefing', [mPage.getByTestId('start-race-btn')]);
-    const mobileBriefingShot = await captureEntry(mPage, 'briefing-mobile');
     await mPage.getByTestId('briefing-back-lobby-btn').tap();
     await raceCard(mPage, 'hungary').tap();
     await mPage.getByTestId('mandatory-dry-badge').waitFor();
     await assertLayout(mPage, 'Mobile Hungary briefing');
     await mPage.getByTestId('start-race-btn').tap();
-    await assertLayout(mPage, 'Mobile live race');
+    await waitForLive(mPage);
+    const mobilePitwall = await assertLayout(mPage, 'Mobile live race');
     await mPage.getByTestId('pitwall-menu-btn').tap();
     await assertLayout(mPage, 'Mobile pause menu');
     await mPage.getByTestId('pause-save-exit-home-btn').tap();
@@ -431,7 +680,7 @@ async function run() {
     await mPage.getByTestId('home-save-card').waitFor();
     await assertLayout(mPage, 'Mobile lobby with save');
     await mPage.getByTestId('home-continue-btn').tap();
-    await mPage.getByTestId('lap-counter').waitFor();
+    await waitForLive(mPage, 'ready', 'resume');
     await mPage.getByTestId('pitwall-menu-btn').tap();
     await mPage.getByTestId('pause-abandon-btn').tap();
     await mPage.getByTestId('pause-confirm-abandon-home-btn').tap();
@@ -439,6 +688,7 @@ async function run() {
     await mPage.getByTestId('home-save-card').waitFor({ state: 'hidden' });
     await mobileCtx.close();
 
+    assert(screenshots.length === 8, 'Expected all eight requested screenshots');
     assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert(pageErrors.length === 0, `Page errors: ${pageErrors.join('; ')}`);
 
@@ -450,15 +700,11 @@ async function run() {
           savedLapBefore,
           restoredLap,
           funnelCounts: funnel.counts,
-          mobileViewport: '390×844',
-          screenshots: [
-            homeShot,
-            homeWithSaveShot,
-            monacoShot,
-            hungaryShot,
-            mobileLobbyShot,
-            mobileBriefingShot,
-          ],
+          lobbyMetrics,
+          pitwallMetrics: { hungary: hungaryPitwall, monaco: monacoPitwall },
+          mobileMetrics: { lobby: mobileLobby, pitwall: mobilePitwall },
+          handoff: { workerAckGate: true, frameGateWithPredictionDisabled: true, unresponsiveWorkerFallback: true },
+          screenshots,
           consoleErrorCount: consoleErrors.length,
           pageErrorCount: pageErrors.length,
         },

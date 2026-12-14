@@ -22,12 +22,11 @@ export function RaceLobby({
   onSelectScenario,
 }: RaceLobbyProps) {
   return (
-    <main className="race-entry" data-testid="race-lobby">
+    <main className="race-entry race-lobby" data-testid="race-lobby">
       <div className="race-entry-wrap">
         <RaceEntryHeader onOpenSettings={onOpenSettings} />
 
         <div className="race-lobby-intro">
-          <span className="race-entry-label">RACE HUB</span>
           <h1>接管维修墙</h1>
           <p>选一场比赛。在胜负转折的一圈，指挥你的双车。</p>
         </div>

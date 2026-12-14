@@ -9,6 +9,7 @@ export type PredictionWorkerMessage =
   | {
       type: 'INIT_META';
       scenarioId: string;
+      raceGeneration: number;
       meta: StaticScenarioMeta;
     }
   | {
@@ -17,13 +18,13 @@ export type PredictionWorkerMessage =
       raceGeneration: number;
       requestKey: string;
       observation: PlayerObservation;
-      meta?: StaticScenarioMeta;
       carA: { driverId: string; targetCompound: TyreCompound };
       carB: { driverId: string; targetCompound: TyreCompound };
       sampleSeed: number;
     };
 
-export interface PredictionWorkerResponse {
+interface PredictionResult {
+  type: 'PREDICTION';
   jobId: number;
   raceGeneration: number;
   requestKey: string;
@@ -31,25 +32,36 @@ export interface PredictionWorkerResponse {
   prediction: DualCarStrategyPrediction;
 }
 
+export type PredictionWorkerResponse =
+  | PredictionResult
+  | { type: 'META_READY'; scenarioId: string; raceGeneration: number };
+
 const workerScope = self as unknown as {
   onmessage: ((ev: MessageEvent<PredictionWorkerMessage>) => void) | null;
   postMessage: (msg: PredictionWorkerResponse) => void;
 };
 
 let cachedScenarioId: string | null = null;
+let cachedGeneration: number | null = null;
 let cachedMeta: StaticScenarioMeta | null = null;
 
 workerScope.onmessage = (event: MessageEvent<PredictionWorkerMessage>) => {
   const payload = event.data;
   if (payload.type === 'INIT_META') {
     cachedScenarioId = payload.scenarioId;
+    cachedGeneration = payload.raceGeneration;
     cachedMeta = payload.meta;
+    workerScope.postMessage({
+      type: 'META_READY',
+      scenarioId: payload.scenarioId,
+      raceGeneration: payload.raceGeneration,
+    });
     return;
   }
 
-  const { jobId, raceGeneration, requestKey, observation, meta, carA, carB, sampleSeed } = payload;
+  const { jobId, raceGeneration, requestKey, observation, carA, carB, sampleSeed } = payload;
   const activeMeta =
-    meta ?? (cachedScenarioId === observation.scenarioId ? cachedMeta : null);
+    cachedScenarioId === observation.scenarioId && cachedGeneration === raceGeneration ? cachedMeta : null;
   if (!activeMeta) return;
 
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -60,5 +72,5 @@ workerScope.onmessage = (event: MessageEvent<PredictionWorkerMessage>) => {
   });
   const computeMs =
     typeof performance !== 'undefined' ? Math.round((performance.now() - t0) * 10) / 10 : 0;
-  workerScope.postMessage({ jobId, raceGeneration, requestKey, computeMs, prediction });
+  workerScope.postMessage({ type: 'PREDICTION', jobId, raceGeneration, requestKey, computeMs, prediction });
 };

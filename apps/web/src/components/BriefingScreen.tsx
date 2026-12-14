@@ -38,7 +38,7 @@ export function BriefingScreen({
   const metrics = getBriefingMetrics(bundle);
 
   return (
-    <main className="race-entry" data-testid="briefing-screen">
+    <main className="race-entry race-briefing" data-testid="briefing-screen">
       <div className="race-entry-wrap">
         <RaceEntryHeader onBack={onBackToLobby} onOpenSettings={onOpenSettings} />
         {loadWarning && <p className="race-entry-notice" role="alert">{loadWarning}</p>}
