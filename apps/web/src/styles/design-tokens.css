@@ -1,24 +1,25 @@
 :root {
   color-scheme: dark;
 
-  /* 1. Ink-blue instruments, cold rim light and indigo stage. */
-  --bg: #050720;
-  --panel-well: #080e2b;
-  --panel: #10183e;
-  --panel-elev: #202d62;
-  --panel-hover: #314192;
-  --text: #f7f9ff;
-  --muted: #bccaf2;
-  --subtle: #9faed8;
-  --border: #96adff3d;
-  --border-strong: #9cbaff73;
-  --border-subtle: #98afff1b;
-  --specular: inset 0 1px 0 #ccd6ff38;
-  --material-panel: linear-gradient(155deg, #1a2758, var(--panel) 38%, #0d1435);
-  --material-metal: linear-gradient(168deg, #293d86, #171f51 48%, #10173a);
-  --material-glass: linear-gradient(153deg, #293e90fa, #111943fa 47%, #090e2cf7);
-  --shadow-panel: 0 5px 20px #01041a66, inset 0 0 0 1px var(--border-subtle);
-  --shadow-float: 0 26px 64px #01011aca, 0 0 32px #4028ec4a, var(--specular), inset 0 0 0 1px var(--border-strong);
+  /* Carbon canvas, recessed instruments, graphite panels and raised controls. */
+  --bg: #090a0c;
+  --panel-well: #101216;
+  --panel: #16191e;
+  --panel-elev: #1f232a;
+  --panel-hover: #282d36;
+  --text: #f7f8fa;
+  --muted: #c2c6cd;
+  --subtle: #a2a8b1;
+  --border: #ffffff24;
+  --border-strong: #ffffff48;
+  --border-subtle: #ffffff14;
+  --specular: inset 0 1px 0 #ffffff12;
+  --material-panel: linear-gradient(180deg, var(--panel-elev), var(--panel) 48px);
+  --material-metal: linear-gradient(175deg, var(--panel-hover), var(--panel-elev) 46%, var(--panel));
+  --material-glass: linear-gradient(160deg, var(--panel-hover), var(--panel-elev) 26%, var(--panel));
+  --shadow-panel: inset 0 0 0 1px var(--border-subtle);
+  --shadow-float: 0 18px 46px #000a, var(--specular), inset 0 0 0 1px var(--border);
+  --scrim: #000a;
   --radius-panel: 6px;
   --radius-control: 4px;
   --radius-float: 9px;
@@ -30,34 +31,30 @@
   --race-overlay: 180ms;
   --race-press: 120ms;
 
-  /* 2. Volt marks actions. Ultraviolet carries the livery behind them. */
-  --brand: #ceff19;
-  --brand-light: #e7ff88;
-  --brand-tint: #ceff191c;
-  --violet: #5034ff;
-  --violet-light: #acaaff;
-  --violet-wash: #5642ff45;
-  --ambient:
-    radial-gradient(ellipse at 84% -6%, #5634ffbf, transparent 49%),
-    radial-gradient(ellipse at 5% 75%, #123df48c, transparent 52%),
-    linear-gradient(125deg, #080f32, var(--bg) 66%);
-  --brand-edge: linear-gradient(112deg, var(--brand) 0 19%, transparent 19% 20%, var(--brand) 20% 21%, transparent 21% 22%, var(--violet) 22%, transparent 90%);
-  --instrument-marks: repeating-linear-gradient(118deg, currentColor 0 4px, transparent 4px 8px);
-  --header-flare: linear-gradient(113deg, #583affb3, #3549f040 52%, transparent 77%);
-  --finish-grid: conic-gradient(#ffffff25 25%, transparent 0 50%, #ffffff25 0 75%, transparent 0);
+  /* Racing red is reserved for identity, primary actions and narrow indicators. */
+  --brand: #e10600;
+  --brand-deep: #b50910;
+  --brand-edge: linear-gradient(115deg, var(--brand) 0 17%, transparent 17% 18%, var(--brand) 18% 19%, transparent 19%);
+  --brand-mark: linear-gradient(90deg, var(--brand) 45%, transparent 45% 60%, var(--brand) 60% 82%, transparent 82%);
+  --finish-grid: conic-gradient(#ffffff0e 25%, transparent 0 50%, #ffffff0e 0 75%, transparent 0);
 
-  /* 3. Dark labels on volt keys, white labels on indigo selectors. */
-  --action-ink: #0a1026;
-  --action-primary: linear-gradient(110deg, #e0ff50, var(--brand) 57%, #aff500);
-  --action-hover: linear-gradient(110deg, #f2ffad, #dfff48 68%, var(--brand));
-  --action-shadow: inset 0 1px 0 #ffffffe0, inset 0 -2px 0 #678d00a1, 0 0 15px #ceff192a;
-  --control-track: #040822d9;
-  --control-secondary: #91a6ff1c;
-  --control-selected: #4731dc;
-  --control-hover: #39499b;
-  --control-focus: #f4ffbf;
+  --action-ink: #fff;
+  --action-primary: linear-gradient(180deg, var(--brand), #d90a14);
+  --action-hover: #eb100a;
+  --action-shadow: inset 0 1px 0 #ffffff38, inset 0 -1px 0 #0003;
+  --control-track: var(--bg);
+  --control-secondary: #ffffff0f;
+  --control-selected: #383e46;
+  --control-hover: #30353d;
+  --control-focus: var(--text);
+  --selection-line: var(--specular), inset 0 -2px var(--brand);
 
-  /* 4. Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
+  /* High-contrast lap and car identifiers are independent of compound colors. */
+  --number-plate: var(--text);
+  --number-ink: var(--bg);
+  --number-secondary: #50545b;
+
+  /* Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
   --red: #ef4444;
   --warn: #eab308;
   --ok: #34d399;
@@ -69,7 +66,11 @@
   --fuel: #fb923c;
   --fuel-text: #ffc18c;
   --danger-text: #fda4af;
-  --chart-grid: #baccdf26;
-  --chart-axis: #a9b5c4;
+  --danger-well: #48181c;
+  --track-rim: #454a51;
+  --track-dry: #d6d9df;
+  --track-wet: #50baff;
+  --chart-grid: #ffffff24;
+  --chart-axis: var(--subtle);
   --chart-cursor: #f2f4f7;
 }

@@ -1,9 +1,7 @@
 .race-entry {
   min-height: 100vh;
   min-height: 100svh;
-  background:
-    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
-    var(--ambient);
+  background: var(--bg);
   color: var(--text);
   padding: 0 clamp(18px, 4.45vw, 70px) 40px;
 }
@@ -29,13 +27,13 @@
   gap: 12px;
   font: italic 900 34px/1 var(--font-display);
   letter-spacing: .03em;
-  color: var(--brand);
+  color: var(--text);
 }
 
 .race-entry-mark {
   width: 23px;
   height: 17px;
-  background: var(--action-primary);
+  background: var(--brand);
   transform: skewX(-23deg);
   clip-path: polygon(0 0, 100% 0, 100% 50%, 79% 71%, 33% 71%, 33% 100%, 0 100%, 0 43%, 67% 43%, 67% 28%, 0 28%);
 }
@@ -95,7 +93,7 @@
 
 .race-entry-label,
 .race-card-category {
-  color: var(--brand);
+  color: var(--text);
   font-size: 12px;
   font-weight: 750;
   letter-spacing: .12em;
@@ -129,33 +127,6 @@
 
 .race-lobby-intro {
   padding: clamp(24px, 4.8vh, 56px) 0 clamp(20px, 2.8vh, 32px);
-  position: relative;
-  isolation: isolate;
-}
-
-.race-lobby-intro::before,
-.race-lobby-intro::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  right: 0;
-  inset-block: 0;
-  pointer-events: none;
-}
-
-.race-lobby-intro::before {
-  width: 68%;
-  background:
-    linear-gradient(118deg, transparent 67%, var(--brand) 67% 68%, transparent 68% 69%, var(--brand) 69% 74%, transparent 74%),
-    var(--finish-grid) right center / 32px 32px,
-    linear-gradient(118deg, transparent 35%, var(--violet) 35% 55%, transparent 55%);
-  mask-image: linear-gradient(105deg, transparent, black 65%, transparent);
-}
-
-.race-lobby-intro::after {
-  width: 63%;
-  background: url('./grid-runner.svg') right center / contain no-repeat;
-  filter: drop-shadow(0 8px 12px #09033980);
 }
 
 .race-lobby-intro h1 span {
@@ -170,7 +141,6 @@
   letter-spacing: -.055em;
   width: fit-content;
   transform: skewX(-9deg);
-  text-shadow: 0 4px 26px #080434a6;
 }
 
 .race-lobby-intro p {
@@ -194,9 +164,7 @@
   justify-content: flex-end;
   overflow: hidden;
   text-align: left;
-  background:
-    linear-gradient(119deg, transparent 76%, #5034ff44 76% 78%, transparent 78% 79%, #5034ff44 79% 85%, transparent 85%),
-    linear-gradient(105deg, #0b1036, #242085);
+  background: var(--panel-well);
   border: 0;
   border-radius: var(--radius-panel);
   padding: 0;
@@ -208,7 +176,7 @@
 .race-lobby-card:hover:not(:disabled),
 .race-lobby-card:focus-visible {
   background-color: var(--panel-well);
-  box-shadow: 0 0 0 2px var(--brand), 0 0 34px #634cffb3;
+  box-shadow: 0 0 0 1px var(--brand);
   transform: translateY(-3px);
 }
 
@@ -231,15 +199,12 @@
 }
 
 .race-lobby-card .race-entry-visual {
-  bottom: auto;
-  width: 100%;
-  aspect-ratio: 1.46;
-  max-height: calc(100% - 50px);
-  mask-image: linear-gradient(black 62%, transparent);
+  bottom: 50px;
+  mask-image: linear-gradient(black 56%, transparent 100%);
 }
 
 .race-lobby-card .race-entry-visual::after {
-  background: linear-gradient(0deg, #0b1036 0%, #0b1036eb 10%, #0b103648 33%, transparent 60%);
+  background: linear-gradient(0deg, var(--panel-well), transparent 42%);
 }
 
 .race-entry-visual img {
@@ -248,7 +213,6 @@
   height: 100%;
   object-fit: cover;
   object-position: center 48%;
-  filter: saturate(1.38) contrast(1.08);
   transition: transform var(--race-scene) var(--race-ease);
 }
 
@@ -279,11 +243,11 @@
   color: var(--action-ink);
   font-weight: 800;
   line-height: 1;
-  background: var(--action-primary);
+  background: var(--scrim);
   padding: 5px 24px 5px 10px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
-  border-radius: var(--radius-control);
-  box-shadow: var(--specular);
+  border-radius: 2px;
+  box-shadow: inset 4px 0 var(--brand);
   backdrop-filter: blur(7px);
 }
 
@@ -306,7 +270,7 @@
   position: absolute;
   inset: -44px 0 0;
   z-index: -1;
-  background: linear-gradient(transparent, #090f39dc 32%, #090f3966);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--panel-well) 82%, transparent) 35%, var(--panel-well));
   mask-image: linear-gradient(90deg, black, transparent 88%);
 }
 
@@ -322,7 +286,7 @@
   height: .8em;
   margin-right: 8px;
   transform: skewX(-23deg);
-  background: linear-gradient(90deg, var(--brand) 45%, transparent 45% 60%, var(--brand) 60% 82%, transparent 82%);
+  background: var(--brand-mark);
 }
 
 .race-card-copy strong {
@@ -345,7 +309,7 @@
   padding: 0 24px;
   color: white;
   border-top: 1px solid var(--border);
-  background: linear-gradient(116deg, #4124e6, var(--violet) 65%, #694fff 65% 72%, var(--violet) 72% 73%, #694fff 73% 75%, var(--violet) 75%);
+  background: var(--panel-elev);
   font-size: 16px;
   font-weight: 750;
   transition: background-color var(--race-press) var(--race-ease), color var(--race-press) var(--race-ease);
@@ -382,7 +346,7 @@
   justify-content: space-between;
   gap: 8px 20px;
   border: 0;
-  background: linear-gradient(100deg, var(--brand-tint), transparent 46%), var(--material-panel);
+  background: var(--material-panel);
   padding: 10px 14px 10px 19px;
   margin-bottom: 16px;
   border-radius: var(--radius-panel);
@@ -474,7 +438,7 @@
 }
 
 .race-briefing-hero .race-entry-visual::after {
-  background: linear-gradient(0deg, #121944 0%, #070834de 19%, transparent 62%);
+  background: linear-gradient(0deg, var(--panel), var(--scrim) 24%, transparent 68%);
 }
 
 .race-briefing-headline {
@@ -488,7 +452,7 @@
   font-weight: 850;
   line-height: 1.13;
   letter-spacing: -.045em;
-  text-shadow: 0 2px 14px #0009;
+  text-shadow: 0 1px 2px var(--scrim);
 }
 
 .race-briefing-headline .race-entry-label span {
@@ -539,7 +503,7 @@
 
 .race-briefing-metrics dd {
   margin: 2px 0;
-  color: var(--brand);
+  color: var(--text);
   font-size: clamp(24px, 3.2vw, 43px);
   line-height: 1.04;
   white-space: nowrap;
@@ -657,19 +621,19 @@
 
 .race-mode-options input {
   margin: 0;
-  accent-color: var(--brand);
+  accent-color: var(--text);
   color-scheme: dark;
 }
 
 .race-mode-options label:has(:checked),
 .race-mode-options label:hover {
-  background: var(--violet-wash);
-  border-color: var(--violet-light);
+  background: var(--control-hover);
+  border-color: var(--border-strong);
 }
 
 .race-mode-options label:has(:checked) {
   box-shadow: inset 0 -2px var(--brand);
-  border-color: var(--brand);
+  border-color: var(--text);
 }
 
 .race-mode-options label > span {
@@ -714,15 +678,6 @@
 
   .race-lobby-intro {
     padding: 25px 0 20px;
-  }
-
-  .race-lobby-intro::after {
-    display: none;
-  }
-
-  .race-lobby-intro::before {
-    width: 39%;
-    opacity: .5;
   }
 
   .race-lobby-intro h1 {
@@ -845,20 +800,16 @@
 }
 
 .race-settlement {
-  background:
-    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
-    var(--ambient);
+  background: var(--bg);
 }
 
 .race-settlement .settlement-card {
   background:
     var(--brand-edge) top / 100% 4px no-repeat,
-    var(--header-flare) top / 100% 180px no-repeat,
     var(--material-panel);
 }
 
-.race-settlement h1 span,
-.race-settlement .briefing-subtitle > strong:first-child {
+.race-settlement h1 span {
   color: var(--brand);
 }
 
@@ -878,12 +829,12 @@
 
 .finish-position {
   display: inline-block;
-  color: var(--brand);
+  color: var(--text);
   font: italic 850 26px/1.1 var(--font-display);
 }
 
 .briefing-car-row > strong {
-  color: var(--brand-light);
+  color: var(--text);
 }
 
 .race-settlement h1 {
@@ -933,9 +884,7 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background:
-    linear-gradient(118deg, transparent 62%, #513aff59 62% 64%, transparent 64% 65%, #5141ff45 65% 76%, transparent 76%),
-    var(--ambient);
+  background: var(--bg);
   color: var(--text);
   transition: opacity var(--race-overlay) var(--race-ease), visibility var(--race-overlay);
 }
@@ -967,7 +916,7 @@
   width: 25px;
   height: 11px;
   background: var(--brand);
-  box-shadow: 0 0 12px #ceff1955;
+  box-shadow: var(--specular);
 }
 
 .race-launch-lights i[data-pending='true'] {
@@ -988,7 +937,7 @@
 .race-launch-lap {
   display: block;
   margin-bottom: 15px;
-  color: var(--brand);
+  color: var(--text);
   font-style: italic;
   font-size: clamp(42px, 9vw, 64px);
   line-height: 1;

@@ -49,27 +49,24 @@
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.3-astra` + `model_reasoning_effort=high` 委派 Codex 调研 F1/McLaren/Aston Martin/VALORANT/Razer/Lamborghini/Lotus 真实官网，自主设计并落地「荧光黄绿 `#CEFF19` × 电光蓝紫 `#5034FF` × 深夜竞速蓝 `#050720`」大胆高对比高饱和竞技视觉体系；Antigravity 完成 10 张关键截图视觉评审、GitHub 同步与新加坡线上服务器部署）。
+- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.3-astra` + `model_reasoning_effort=high` 委派 Codex 正式确立并重构 Pitwall 为 **Racing Red & Carbon Black（竞速红与碳黑）** 视觉体系；Codex 完成全部设计令牌与样式重构、移除紫蓝渐变/荧光黄绿/外发光与卡通矢量车，在收尾前命中配额上限后由 Antigravity 接手完成全量回归验证、10 张真实 Chrome 截图复核、GitHub 同步与新加坡线上服务器部署）。
 - 接收方：用户线上试玩与持续迭代评审。
-- 工作分支/上一代码检查点：main / `3b0f2fd`。
+- 工作分支/上一代码检查点：main / `79bf57e`。
 - 关键代码定位：
-  - 全局高对比高饱和色彩、材质与光效令牌：`apps/web/src/styles/design-tokens.css`
-  - 大厅、简报、发车灯交接、结算与原创赛车矢量插画：`apps/web/src/styles/{race-entry.css,grid-runner.svg}`、`apps/web/src/components/{RaceLobby.tsx,RaceLaunchOverlay.tsx,SettlementScreen.tsx}`
-  - 比赛工作台、转播顶栏、赛道光效、双车控制舱与游戏菜单：`apps/web/src/styles/pitwall.css`、`apps/web/src/components/{TopControlBar.tsx,TrackMap.tsx,DualCarCommands.tsx}`
-  - 调研来源、候选方案取舍与像素饱和度实测报告：`docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md`
+  - Racing Red & Carbon Black 统一设计变量：`apps/web/src/styles/design-tokens.css`（`--brand: #e10600`、`--bg: #090a0c`、`--panel: #16191e`、`--panel-elev: #1f232a`、`--text: #f7f8fa`）
+  - 全站视觉与质感统一：`apps/web/src/styles/{race-entry.css,pitwall.css}`（已删除 `apps/web/src/styles/grid-runner.svg`）
 - 实际变更摘要：
-  - 彻底跳出旧版低饱和碳灰+香槟金极简风格，以 65% 深夜竞速蓝舞台 + 20% 深蓝分层仪表 + 15% 荧光黄绿与电光蓝紫高亮装饰重构全站视觉；引入原创赛车矢量图、方格旗微纹、斜切速度条、赛道光晕、动态圈数进度与发车灯式交接状态。
-  - 实测截图像素统计：高饱和鲜亮色占比在大厅由 `0.1% → 13.6%`、匈牙利工作台 `2.4% → 6.5%`、摩纳哥工作台 `1.8% → 6.1%`、移动端大厅 `0.1% → 16.5%`，同时完整保护车队涂装、真实胎种、旗帜、赛段、DRS 绿线、ERS 蓝与燃油橙/红语义辨识度。
+  - 彻底移除紫蓝渐变（`#5034FF` / `#050720` / `#10183E`）、荧光黄绿（`#CEFF19`）、廉价外发光及大厅卡通矢量插画，改由纯正碳黑与石墨灰分层背景 + 高饱和竞速红（`#E10600`）品牌强调色 + 纯白主文字色驱动全站。
+  - 明确竞速红主次边界：品牌红仅聚焦品牌标识、核心 CTA（`接管策略组` / `继续比赛` / `BOX`）、精炼双斜杠与 2px 选中底线；高对比白底黑字圈数牌与中性面板确保车队涂装、真实胎种（软/中/硬/半雨/全雨）、旗帜、紫/绿/黄赛段、DRS 绿线、ERS 蓝与燃油橙/红清晰独立。
 - 验证（全部实测通过）：
   - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **12 文件 / 89 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
-  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；四桌面分辨率有档/无档 8/8 零纵向滚动、两站计时塔 20/20 行完整、策略面板 736/736px 零溢出、双车控制台等宽 705.5px、`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`、`tableOverflow=0`、移动端 0 横向溢出）。
+  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；四桌面分辨率有档/无档零纵向滚动、两站计时塔 20/20 行完整、右侧策略面板零溢出、`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`、`tableOverflow=0`、移动端零横向溢出）。
   - `node tests/e2e/v05-drs-map-browser.mjs`：通过（两站 DRS 自动开关、检测点与绿线亮标 0 错配）。
-  - `npm run release:check`：通过（公开构建隔离 `leakedPendingIds=[]` / `leakedSyntheticIds=[]`、体积预算与 Python 离线校准全通过）。
-  - 真实 Chrome 截图目视复核：已逐张审阅大厅、简报、匈牙利/摩纳哥工作台、五胎对比、换胎浮层、暂停菜单、完赛结算及移动端大厅/工作台截图。
-  - 已知观察项：全流程测试中曾出现单次 516.6ms 长帧，独立 20x 10 秒复测两站平均帧间隔 `16.86ms / 16.83ms` 未复现（>250ms 长帧为 0）；移动端尚未在实体手机 Safari 实测。
-- 线上部署（新加坡阿里云 `pitwall-sg` / `47.84.122.212`）：
-  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 一键回退备份，不影响 `https://shiyingg.site/`）。
+  - 真实 Chrome 截图目视复核：已逐张审阅大厅、简报、匈牙利/摩纳哥工作台、五胎对比、多停规划、换胎浮层、暂停菜单、系统设置与移动端大厅/工作台，无紫蓝/荧光绿残留与外发光污染。
+- 线上部署与访问统计（新加坡阿里云 `pitwall-sg` / `47.84.122.212`）：
+  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 回退备份，不影响 `https://shiyingg.site/`）。
+  - 服务器已为 Pitwall 开启 Caddy JSON 访问日志（写入 `systemd-journald`）并安装 `/usr/local/bin/pitwall-stats`（通过 `ssh pitwall-sg pitwall-stats` 查看 PV/UV/趋势）。
   - 线上访问地址：`https://pitwall.47-84-122-212.sslip.io/` 与 `http://47.84.122.212/`。
 - 明确下一步：
-  1. 在线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验全新「荧光黄绿 × 电光蓝紫 × 深夜竞速蓝」竞技视觉风格，也可在本地打开新旧对比页审阅差异。
-  2. 根据你的审美偏好继续微调色彩细节或进入下一阶段玩法迭代。
+  1. 刷新线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验正式版 Racing Red & Carbon Black 视觉效果。
+  2. 根据后续实际试玩反馈继续迭代功能或细节。
