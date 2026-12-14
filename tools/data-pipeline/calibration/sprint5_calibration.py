@@ -28,8 +28,6 @@ def evaluate_all_sprint5_scenarios(repo_root: Path) -> List[SplitCalibrationMetr
     results: List[SplitCalibrationMetrics] = []
 
     for scenario_id in (
-        "syn-riviera-gp-01",
-        "syn-danube-gp-01",
         "hist-2022-monaco-01",
         "hist-2022-hungary-01",
     ):

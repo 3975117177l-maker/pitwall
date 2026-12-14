@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { getHist2022Hungary01Bundle, getHist2022Monaco01Bundle } from '@pitwall/scenarios';
 import {
-  getHist2022Hungary01Bundle,
-  getHist2022Monaco01Bundle,
   getSynDanubeGp01Bundle,
   getSynDryHighspeed01Bundle,
   getSynRivieraGp01Bundle,
-} from '@pitwall/scenarios';
+} from '@pitwall/scenarios/fixtures';
 import {
   advanceUntil,
   buildPlayerObservation,

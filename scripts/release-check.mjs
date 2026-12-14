@@ -62,22 +62,22 @@ try {
   }
 
   const leakedPendingIds = pendingIds.filter((pid) => allJs.includes(pid));
-  const hasPublicRiviera = allJs.includes('syn-riviera-gp-01');
-  const hasPublicDanube = allJs.includes('syn-danube-gp-01');
+  const syntheticIds = ['syn-wet-street-01', 'syn-dry-highspeed-01', 'syn-riviera-gp-01', 'syn-danube-gp-01'];
+  const leakedSyntheticIds = syntheticIds.filter((sid) => allJs.includes(sid));
   const hasPublicMonaco = allJs.includes('hist-2022-monaco-01');
   const hasPublicHungary = allJs.includes('hist-2022-hungary-01');
 
   if (leakedPendingIds.length > 0) {
     failures.push(`Pending-license scenario IDs leaked into public dist: ${leakedPendingIds.join(', ')}`);
   }
-  if (!hasPublicRiviera || !hasPublicDanube) {
-    failures.push('Expected public synthetic scenarios (syn-riviera-gp-01, syn-danube-gp-01) missing from public dist');
+  if (leakedSyntheticIds.length > 0) {
+    failures.push(`Removed synthetic test fixtures leaked into public dist: ${leakedSyntheticIds.join(', ')}`);
   }
   if (!hasPublicMonaco || !hasPublicHungary) {
     failures.push('Expected licensed historical scenarios (hist-2022-monaco-01, hist-2022-hungary-01) missing from public dist');
   }
-  if (sizes.mainJsBytes > 1_650_000) {
-    failures.push(`Main JS bundle exceeds 1.65 MB raw budget: ${sizes.mainJsBytes} bytes`);
+  if (sizes.mainJsBytes > 950_000) {
+    failures.push(`Main JS bundle exceeds 950 KB raw budget: ${sizes.mainJsBytes} bytes`);
   }
   if (sizes.mainCssBytes > 100_000) {
     failures.push(`Main CSS bundle exceeds 100 KB raw budget: ${sizes.mainCssBytes} bytes`);
@@ -101,8 +101,7 @@ try {
         publicIsolation: {
           pendingIdsChecked: pendingIds,
           leakedPendingIds,
-          hasPublicRiviera,
-          hasPublicDanube,
+          leakedSyntheticIds,
           hasPublicMonaco,
           hasPublicHungary,
         },

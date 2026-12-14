@@ -31,17 +31,22 @@ import {
   writeSaveSlot,
 } from './app/saveManager.js';
 import { trackFunnelEvent } from './app/telemetryFunnel.js';
+import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
+import { HomeScreen } from './components/HomeScreen.js';
+import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
 import { RivalAnalysisPanel } from './components/RivalAnalysisPanel.js';
+import { ScenarioSelectScreen } from './components/ScenarioSelectScreen.js';
+import { SettingsModal } from './components/SettingsModal.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
 
-type ScreenMode = 'briefing' | 'pitwall';
+type ScreenMode = 'home' | 'scenarios' | 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
 
 declare global {
@@ -57,18 +62,27 @@ declare global {
   }
 }
 
-function readInitialScenarioSelection(): { id: string; warning: string | null } {
+function readInitialScenarioSelection(): {
+  id: string;
+  warning: string | null;
+  initialScreen: ScreenMode;
+} {
   const params = new URLSearchParams(window.location.search);
   const requested = params.get('scenario');
   if (!requested) {
-    return { id: SCENARIO_IDS[0] ?? 'syn-wet-street-01', warning: null };
+    return {
+      id: SCENARIO_IDS[0] ?? 'hist-2022-monaco-01',
+      warning: null,
+      initialScreen: 'home',
+    };
   }
   if (SCENARIO_IDS.includes(requested)) {
-    return { id: requested, warning: null };
+    return { id: requested, warning: null, initialScreen: 'briefing' };
   }
   return {
-    id: SCENARIO_IDS[0] ?? 'syn-wet-street-01',
-    warning: `未找到关卡 "${requested}"，已自动回退到默认验证场景。`,
+    id: SCENARIO_IDS[0] ?? 'hist-2022-monaco-01',
+    warning: `未找到关卡 "${requested}"，已自动回退到默认赛事。`,
+    initialScreen: 'scenarios',
   };
 }
 
@@ -108,6 +122,9 @@ export function App() {
   const releaseConfig = useMemo(() => getReleaseConfig(), []);
   const scenarios = useMemo(() => listScenarios(), []);
   const initialSelection = useMemo(() => readInitialScenarioSelection(), []);
+  const [userSettings, setUserSettings] = useState<UserSettings>(() =>
+    loadUserSettings(releaseConfig.enable20xSpeed),
+  );
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>(initialSelection.id);
   const [loadWarning, setLoadWarning] = useState<string | null>(initialSelection.warning);
 
@@ -115,11 +132,16 @@ export function App() {
 
   const controllerRef = useRef<GameController | null>(null);
   if (!controllerRef.current) {
-    controllerRef.current = new GameController(bundle, 202604, 'casual');
+    controllerRef.current = new GameController(bundle, 202604, userSettings.defaultDifficulty);
+    controllerRef.current.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    controllerRef.current.setSpeed(userSettings.defaultSpeed);
   }
 
-  const [screen, setScreen] = useState<ScreenMode>('briefing');
-  const [difficulty, setDifficulty] = useState<GameDifficulty>('casual');
+  const [screen, setScreen] = useState<ScreenMode>(initialSelection.initialScreen);
+  const [difficulty, setDifficulty] = useState<GameDifficulty>(userSettings.defaultDifficulty);
+  const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savingBusy, setSavingBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<GameControllerSnapshot>(() =>
     controllerRef.current!.getSnapshot(),
   );
@@ -205,9 +227,15 @@ export function App() {
     [bundle],
   );
 
-  // Funnel: track briefing entry + load saved checkpoint on mount
+  // Funnel: track entry + load saved checkpoint on mount
   useEffect(() => {
-    trackFunnelEvent('briefing_view', selectedScenarioId);
+    if (screen === 'home') {
+      trackFunnelEvent('home_view');
+    } else if (screen === 'scenarios') {
+      trackFunnelEvent('scenario_list_view');
+    } else if (screen === 'briefing') {
+      trackFunnelEvent('briefing_view', selectedScenarioId);
+    }
     if (!releaseConfig.enableSaveLoad) return;
     let active = true;
     void readLatestSaveSlot(PRIMARY_SAVE_SLOT_ID).then((slot) => {
@@ -218,6 +246,30 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Global Escape key: close settings, toggle pause menu during live race
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (screen === 'pitwall' && snapshot.observation.phase !== 'finished') {
+        if (pauseMenuOpen) {
+          setPauseMenuOpen(false);
+        } else {
+          if (controllerRef.current) {
+            setSnapshot(controllerRef.current.setPaused(true));
+          }
+          setPauseMenuOpen(true);
+          trackFunnelEvent('pause_menu_open', bundle.scenario.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [settingsOpen, pauseMenuOpen, screen, snapshot.observation.phase, bundle.scenario.id]);
 
   // Compute compatibility of loaded save slot against current catalog
   const savedSlotInfo = useMemo<{
@@ -423,12 +475,22 @@ export function App() {
     if (screen !== 'pitwall') return;
     const obs = snapshot.observation;
     if (obs.phase === 'finished') {
+      setPauseMenuOpen(false);
       if (finishedTrackedGenRef.current !== raceGenerationRef.current) {
         finishedTrackedGenRef.current = raceGenerationRef.current;
         trackFunnelEvent('race_finish', obs.scenarioId, {
           points: obs.summary?.playerPoints ?? 0,
           laps: obs.summary?.completedLeaderLaps ?? obs.leaderLap,
         });
+        // Clear stale in-progress autosave for this completed race so Home "继续比赛" stays accurate
+        if (
+          releaseConfig.enableSaveLoad &&
+          savedEnvelope &&
+          savedEnvelope.summary.scenarioId === obs.scenarioId &&
+          savedEnvelope.summary.seed === snapshot.seed
+        ) {
+          void deleteSaveSlot(PRIMARY_SAVE_SLOT_ID).then(() => setSavedEnvelope(null));
+        }
       }
       return;
     }
@@ -481,6 +543,46 @@ export function App() {
     setDualPredictionState(null);
   };
 
+  const handleUpdateUserSettings = (next: UserSettings) => {
+    const saved = saveUserSettings(next, releaseConfig.enable20xSpeed);
+    setUserSettings(saved);
+    setDifficulty(saved.defaultDifficulty);
+    if (controllerRef.current) {
+      controllerRef.current.setAutoPauseOnCritical(saved.autoPauseOnCritical);
+      controllerRef.current.setDifficulty(saved.defaultDifficulty);
+      if (screen !== 'pitwall') {
+        controllerRef.current.setSpeed(saved.defaultSpeed);
+      }
+      setSnapshot(controllerRef.current.getSnapshot());
+    }
+  };
+
+  const handleOpenSettings = () => {
+    setSettingsOpen(true);
+    trackFunnelEvent('settings_open', selectedScenarioId);
+  };
+
+  const handleOpenScenarioList = () => {
+    setPauseMenuOpen(false);
+    setScreen('scenarios');
+    trackFunnelEvent('scenario_list_view');
+  };
+
+  const clearScenarioUrlParam = () => {
+    const nextUrl = new URL(window.location.href);
+    if (nextUrl.searchParams.has('scenario')) {
+      nextUrl.searchParams.delete('scenario');
+      window.history.replaceState({}, '', nextUrl);
+    }
+  };
+
+  const handleGoHome = () => {
+    setPauseMenuOpen(false);
+    clearScenarioUrlParam();
+    setScreen('home');
+    trackFunnelEvent('home_view');
+  };
+
   const handleSelectScenario = (nextId: string) => {
     if (!SCENARIO_IDS.includes(nextId)) return;
     const nextBundle = getScenarioBundleById(nextId);
@@ -488,19 +590,28 @@ export function App() {
     setSelectedScenarioId(nextId);
     setLoadWarning(null);
     trackFunnelEvent('scenario_select', nextId);
+    trackFunnelEvent('briefing_view', nextId);
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('scenario', nextId);
     window.history.replaceState({}, '', nextUrl);
-    controllerRef.current = new GameController(nextBundle, 202604, difficulty);
-    setSnapshot(controllerRef.current.getSnapshot());
+    const ctl = new GameController(nextBundle, 202604, difficulty);
+    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    ctl.setSpeed(userSettings.defaultSpeed);
+    controllerRef.current = ctl;
+    setSnapshot(ctl.getSnapshot());
     setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(nextBundle));
+    setScreen('briefing');
   };
 
   const handleStartRace = () => {
     bumpRaceGeneration();
-    const next = controllerRef.current!.startNew(bundle, 202604, difficulty);
+    setPauseMenuOpen(false);
+    const ctl = controllerRef.current!;
+    ctl.startNew(bundle, 202604, difficulty);
+    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    const next = ctl.setSpeed(userSettings.defaultSpeed);
     setSnapshot(next);
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
@@ -514,6 +625,7 @@ export function App() {
     const env = savedSlotInfo.envelope;
     const targetBundle = getScenarioBundleById(env.summary.scenarioId);
     bumpRaceGeneration();
+    setPauseMenuOpen(false);
     setSelectedScenarioId(targetBundle.scenario.id);
     setDifficulty(env.summary.difficulty);
     setLoadWarning(null);
@@ -523,8 +635,9 @@ export function App() {
       setLoadWarning(res.reason);
       return;
     }
+    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     controllerRef.current = ctl;
-    setSnapshot(res.snapshot);
+    setSnapshot(ctl.getSnapshot());
     setSelectedDriverId(targetBundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(
@@ -547,7 +660,11 @@ export function App() {
 
   const handleRestartSameSeed = () => {
     bumpRaceGeneration();
-    setSnapshot(controllerRef.current!.restartSameSeed());
+    setPauseMenuOpen(false);
+    const ctl = controllerRef.current!;
+    ctl.restartSameSeed();
+    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    setSnapshot(ctl.setSpeed(userSettings.defaultSpeed));
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
@@ -558,8 +675,11 @@ export function App() {
   const handleRestartNewSeed = () => {
     const newSeed = nextDeterministicSeed(snapshot.seed);
     bumpRaceGeneration();
-    const next = controllerRef.current!.startNew(bundle, newSeed, difficulty);
-    setSnapshot(next);
+    setPauseMenuOpen(false);
+    const ctl = controllerRef.current!;
+    ctl.startNew(bundle, newSeed, difficulty);
+    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    setSnapshot(ctl.setSpeed(userSettings.defaultSpeed));
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
@@ -567,7 +687,66 @@ export function App() {
     trackFunnelEvent('race_restart', bundle.scenario.id, { mode: 'new_seed', seed: newSeed });
   };
 
+  const handleOpenPauseMenu = () => {
+    if (controllerRef.current) {
+      setSnapshot(controllerRef.current.setPaused(true));
+    }
+    setPauseMenuOpen(true);
+    trackFunnelEvent('pause_menu_open', bundle.scenario.id);
+  };
+
+  const handlePauseResumePlay = () => {
+    setPauseMenuOpen(false);
+    if (controllerRef.current && snapshot.observation.phase !== 'finished') {
+      setSnapshot(controllerRef.current.setPaused(false));
+    }
+  };
+
+  const handleSaveAndExit = async (target: 'home' | 'scenarios') => {
+    setSavingBusy(true);
+    try {
+      if (controllerRef.current) {
+        setSnapshot(controllerRef.current.setPaused(true));
+        if (snapshot.observation.phase !== 'finished') {
+          await persistCurrentSave(true);
+        }
+      }
+      setPauseMenuOpen(false);
+      if (target === 'home') clearScenarioUrlParam();
+      setScreen(target);
+      trackFunnelEvent(target === 'home' ? 'home_view' : 'scenario_list_view');
+    } finally {
+      setSavingBusy(false);
+    }
+  };
+
+  const handleAbandonRace = async (target: 'home' | 'scenarios') => {
+    const abandonedId = bundle.scenario.id;
+    const abandonedSeed = snapshot.seed;
+    const abandonedLap = snapshot.observation.leaderLap;
+    setPauseMenuOpen(false);
+    bumpRaceGeneration();
+    if (
+      savedEnvelope &&
+      savedEnvelope.summary.scenarioId === abandonedId &&
+      savedEnvelope.summary.seed === abandonedSeed
+    ) {
+      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
+      setSavedEnvelope(null);
+    }
+    const freshCtl = new GameController(bundle, 202604, difficulty);
+    freshCtl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    freshCtl.setSpeed(userSettings.defaultSpeed);
+    controllerRef.current = freshCtl;
+    setSnapshot(freshCtl.getSnapshot());
+    trackFunnelEvent('race_abandon', abandonedId, { lap: abandonedLap, seed: abandonedSeed });
+    if (target === 'home') clearScenarioUrlParam();
+    setScreen(target);
+    trackFunnelEvent(target === 'home' ? 'home_view' : 'scenario_list_view');
+  };
+
   const handleBackToBriefing = () => {
+    setPauseMenuOpen(false);
     if (controllerRef.current) {
       controllerRef.current.setPaused(true);
       if (snapshot.observation.phase !== 'finished' && snapshot.observation.revision > 0) {
@@ -575,6 +754,7 @@ export function App() {
       }
     }
     setScreen('briefing');
+    trackFunnelEvent('briefing_view', bundle.scenario.id);
   };
 
   const markFirstCommand = () => {
@@ -653,47 +833,111 @@ export function App() {
     [snapshot.observation, bundle.circuit, bundle.season, selectedDriverId, focusedRivalId],
   );
 
+  const savedSlotDisplay = savedSlotInfo
+    ? {
+        summary: savedSlotInfo.envelope.summary,
+        compatibility: savedSlotInfo.compatibility,
+      }
+    : null;
+
+  const settingsModalEl = (
+    <SettingsModal
+      open={settingsOpen}
+      settings={userSettings}
+      releaseConfig={releaseConfig}
+      savedSlot={savedSlotDisplay}
+      onUpdateSettings={handleUpdateUserSettings}
+      onDeleteSave={() => {
+        void handleDeleteSave();
+      }}
+      onClose={() => setSettingsOpen(false)}
+    />
+  );
+
+  if (screen === 'home') {
+    return (
+      <>
+        <HomeScreen
+          scenarios={scenarios}
+          savedSlot={savedSlotDisplay}
+          enableSaveLoad={releaseConfig.enableSaveLoad}
+          loadWarning={loadWarning}
+          onStartGame={handleOpenScenarioList}
+          onContinueGame={handleResumeSave}
+          onDeleteSave={() => {
+            void handleDeleteSave();
+          }}
+          onOpenSettings={handleOpenSettings}
+          onQuickSelectScenario={handleSelectScenario}
+        />
+        {settingsModalEl}
+      </>
+    );
+  }
+
+  if (screen === 'scenarios') {
+    return (
+      <>
+        <ScenarioSelectScreen
+          scenarios={scenarios}
+          selectedScenarioId={selectedScenarioId}
+          loadWarning={loadWarning}
+          savedSlot={savedSlotDisplay}
+          onSelectScenario={handleSelectScenario}
+          onBackHome={handleGoHome}
+          onOpenSettings={handleOpenSettings}
+          onResumeSave={handleResumeSave}
+          onDeleteSave={() => {
+            void handleDeleteSave();
+          }}
+        />
+        {settingsModalEl}
+      </>
+    );
+  }
+
   if (screen === 'briefing') {
     return (
-      <BriefingScreen
-        scenarios={scenarios}
-        selectedScenarioId={selectedScenarioId}
-        loadWarning={loadWarning}
-        bundle={bundle}
-        difficulty={difficulty}
-        savedSlot={
-          savedSlotInfo
-            ? {
-                summary: savedSlotInfo.envelope.summary,
-                compatibility: savedSlotInfo.compatibility,
-              }
-            : null
-        }
-        onSelectScenario={handleSelectScenario}
-        onSelectDifficulty={setDifficulty}
-        onStartRace={handleStartRace}
-        onResumeSave={handleResumeSave}
-        onDeleteSave={() => {
-          void handleDeleteSave();
-        }}
-      />
+      <>
+        <BriefingScreen
+          loadWarning={loadWarning}
+          bundle={bundle}
+          difficulty={difficulty}
+          savedSlot={savedSlotDisplay}
+          onSelectDifficulty={setDifficulty}
+          onStartRace={handleStartRace}
+          onBackToScenarios={handleOpenScenarioList}
+          onBackToHome={handleGoHome}
+          onOpenSettings={handleOpenSettings}
+          onResumeSave={handleResumeSave}
+          onDeleteSave={() => {
+            void handleDeleteSave();
+          }}
+        />
+        {settingsModalEl}
+      </>
     );
   }
 
   if (snapshot.observation.phase === 'finished') {
     return (
-      <SettlementScreen
-        observation={snapshot.observation}
-        seed={snapshot.seed}
-        difficulty={snapshot.difficulty}
-        enableShareCard={releaseConfig.enableShareCard}
-        onRestartSameSeed={handleRestartSameSeed}
-        onRestartNewSeed={handleRestartNewSeed}
-        onShareResult={(method) => {
-          trackFunnelEvent('result_share', snapshot.observation.scenarioId, { method });
-        }}
-        onBackToBriefing={handleBackToBriefing}
-      />
+      <>
+        <SettlementScreen
+          observation={snapshot.observation}
+          seed={snapshot.seed}
+          difficulty={snapshot.difficulty}
+          enableShareCard={releaseConfig.enableShareCard}
+          onRestartSameSeed={handleRestartSameSeed}
+          onRestartNewSeed={handleRestartNewSeed}
+          onShareResult={(method) => {
+            trackFunnelEvent('result_share', snapshot.observation.scenarioId, { method });
+          }}
+          onBackToBriefing={handleBackToBriefing}
+          onSelectOtherScenario={handleOpenScenarioList}
+          onBackToHome={handleGoHome}
+        />
+        {settingsModalEl}
+      </>
     );
   }
 
@@ -742,7 +986,7 @@ export function App() {
         onSaveRace={() => {
           void persistCurrentSave(true);
         }}
-        onBackToBriefing={handleBackToBriefing}
+        onOpenMenu={handleOpenPauseMenu}
       />
 
       <nav className="mobile-tab-bar" aria-label="手机端视图切换">
@@ -864,6 +1108,34 @@ export function App() {
         onSetFuelMode={handleSetFuelMode}
         onSetTeamOrder={handleSetTeamOrder}
       />
+
+      <PauseMenuModal
+        open={pauseMenuOpen}
+        observation={snapshot.observation}
+        playerDriverIds={bundle.scenario.playerDriverIds}
+        seed={snapshot.seed}
+        difficulty={snapshot.difficulty}
+        enableSaveLoad={releaseConfig.enableSaveLoad}
+        savingBusy={savingBusy}
+        onResumePlay={handlePauseResumePlay}
+        onCloseKeepPaused={() => setPauseMenuOpen(false)}
+        onRestartSameSeed={handleRestartSameSeed}
+        onRestartNewSeed={handleRestartNewSeed}
+        onSaveAndExitHome={() => {
+          void handleSaveAndExit('home');
+        }}
+        onSaveAndExitScenarios={() => {
+          void handleSaveAndExit('scenarios');
+        }}
+        onAbandonToHome={() => {
+          void handleAbandonRace('home');
+        }}
+        onAbandonToScenarios={() => {
+          void handleAbandonRace('scenarios');
+        }}
+        onOpenSettings={handleOpenSettings}
+      />
+      {settingsModalEl}
     </div>
   );
 }

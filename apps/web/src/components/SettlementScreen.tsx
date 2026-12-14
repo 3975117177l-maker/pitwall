@@ -13,6 +13,8 @@ interface SettlementScreenProps {
   onRestartNewSeed: () => void;
   onShareResult?: (method: 'copy' | 'download') => void;
   onBackToBriefing: () => void;
+  onSelectOtherScenario: () => void;
+  onBackToHome: () => void;
 }
 
 function formatLimitPrefix(limitMs: number | null): string {
@@ -50,6 +52,8 @@ export function SettlementScreen({
   onRestartNewSeed,
   onShareResult,
   onBackToBriefing,
+  onSelectOtherScenario,
+  onBackToHome,
 }: SettlementScreenProps) {
   const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
   const [shareOpen, setShareOpen] = useState(false);
@@ -625,8 +629,29 @@ export function SettlementScreen({
           >
             新种子重新挑战
           </button>
-          <button type="button" className="btn-control" onClick={onBackToBriefing}>
+          <button
+            type="button"
+            className="btn-control"
+            data-testid="settlement-select-scenarios-btn"
+            onClick={onSelectOtherScenario}
+          >
+            选择其他关卡
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            data-testid="settlement-back-briefing-btn"
+            onClick={onBackToBriefing}
+          >
             返回简报
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            data-testid="settlement-back-home-btn"
+            onClick={onBackToHome}
+          >
+            返回首页
           </button>
         </div>
       </section>

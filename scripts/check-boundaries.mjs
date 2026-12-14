@@ -89,6 +89,15 @@ for (const file of stratFiles) {
   }
 }
 
+// 3c. apps/web non-test source must never import internal synthetic test fixtures
+const webFiles = walkFiles(path.join(rootDir, 'apps/web/src')).filter((f) => !f.endsWith('.test.ts'));
+for (const file of webFiles) {
+  const content = fs.readFileSync(file, 'utf8');
+  if (/@pitwall\/scenarios\/fixtures/.test(content)) {
+    errors.push(`apps/web runtime must not import internal test fixtures: ${path.relative(rootDir, file)}`);
+  }
+}
+
 // 4. PROJECT_STATUS.md sprint links must resolve to existing files
 const statusPath = path.join(rootDir, 'PROJECT_STATUS.md');
 if (fs.existsSync(statusPath)) {

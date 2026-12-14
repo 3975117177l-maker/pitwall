@@ -3,16 +3,18 @@ import {
   getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
   getScenarioBundleById,
+  listScenarios,
+  loadScenarioBundle,
+  ScenarioValidationError,
+} from './index.js';
+import {
   getSynDanubeGp01Bundle,
   getSynDryHighspeed01Bundle,
   getSynRivieraGp01Bundle,
   getSynWetStreet01Bundle,
-  listScenarios,
-  loadScenarioBundle,
-  ScenarioValidationError,
   SYN_DRY_HIGHSPEED_01_RAW,
   SYN_WET_STREET_01_RAW,
-} from './index.js';
+} from './fixtures.js';
 
 describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', () => {
   it('loads and validates wet street, dry high-speed, and 2022 Monaco 20-car scenarios', () => {
@@ -32,15 +34,10 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     expect(monaco.circuit.corners?.length).toBe(10);
 
     expect(catalog.map((c) => c.id)).toEqual([
-      'syn-wet-street-01',
-      'syn-dry-highspeed-01',
-      'syn-riviera-gp-01',
-      'syn-danube-gp-01',
       'hist-2022-monaco-01',
       'hist-2022-hungary-01',
     ]);
     expect(getScenarioBundleById('hist-2022-monaco-01').scenario.id).toBe('hist-2022-monaco-01');
-    expect(getScenarioBundleById('syn-danube-gp-01').scenario.id).toBe('syn-danube-gp-01');
     expect(getScenarioBundleById('hist-2022-hungary-01').scenario.id).toBe('hist-2022-hungary-01');
   });
 

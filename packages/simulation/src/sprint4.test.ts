@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RaceCommand } from '@pitwall/contracts';
-import {
-  getHist2022Monaco01Bundle,
-  getSynRivieraGp01Bundle,
-  getSynWetStreet01Bundle,
-} from '@pitwall/scenarios';
+import { getHist2022Monaco01Bundle } from '@pitwall/scenarios';
+import { getSynRivieraGp01Bundle, getSynWetStreet01Bundle } from '@pitwall/scenarios/fixtures';
 import {
   advanceUntil,
   buildPlayerObservation,

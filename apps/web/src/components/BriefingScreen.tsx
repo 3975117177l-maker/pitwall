@@ -2,35 +2,34 @@ import type {
   GameDifficulty,
   SaveSlotSummary,
   ScenarioBundle,
-  ScenarioCatalogEntry,
 } from '@pitwall/contracts';
 import type { SaveCompatibilityResult } from '../app/saveManager.js';
 import { COMPOUND_META } from './format.js';
 
 interface BriefingScreenProps {
-  scenarios: ScenarioCatalogEntry[];
-  selectedScenarioId: string;
   loadWarning: string | null;
   bundle: ScenarioBundle;
   difficulty: GameDifficulty;
   savedSlot?: { summary: SaveSlotSummary; compatibility: SaveCompatibilityResult } | null;
-  onSelectScenario: (scenarioId: string) => void;
   onSelectDifficulty: (mode: GameDifficulty) => void;
   onStartRace: () => void;
+  onBackToScenarios: () => void;
+  onBackToHome: () => void;
+  onOpenSettings: () => void;
   onResumeSave?: () => void;
   onDeleteSave?: () => void;
 }
 
 export function BriefingScreen({
-  scenarios,
-  selectedScenarioId,
   loadWarning,
   bundle,
   difficulty,
   savedSlot,
-  onSelectScenario,
   onSelectDifficulty,
   onStartRace,
+  onBackToScenarios,
+  onBackToHome,
+  onOpenSettings,
   onResumeSave,
   onDeleteSave,
 }: BriefingScreenProps) {
@@ -51,8 +50,42 @@ export function BriefingScreen({
   const remainingLapsDisplay = Math.max(1, scenario.scheduledLaps - takeoverLapDisplay + 1);
 
   return (
-    <main className="briefing-shell">
+    <main className="briefing-shell" data-testid="briefing-screen">
       <section className="briefing-card">
+        <header className="screen-nav-bar">
+          <div className="screen-nav-left">
+            <button
+              type="button"
+              className="btn-control btn-sm"
+              data-testid="briefing-back-scenarios-btn"
+              onClick={onBackToScenarios}
+            >
+              ← 关卡选择
+            </button>
+            <button
+              type="button"
+              className="btn-ghost-xs"
+              data-testid="briefing-back-home-btn"
+              onClick={onBackToHome}
+            >
+              首页
+            </button>
+            <div className="screen-breadcrumb mono muted-xs">
+              <span>关卡选择</span>
+              <span>/</span>
+              <strong>赛前简报</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-ghost-xs"
+            data-testid="briefing-settings-btn"
+            onClick={onOpenSettings}
+          >
+            设置
+          </button>
+        </header>
+
         {loadWarning && (
           <div className="action-feedback" role="alert">
             {loadWarning}
@@ -106,37 +139,6 @@ export function BriefingScreen({
             </div>
           </div>
         )}
-
-        <div className="scenario-selector" role="tablist" aria-label="选择比赛场景">
-          {scenarios.map((entry) => {
-            const active = entry.id === selectedScenarioId;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`scenario-tab-${entry.id}`}
-                className={`scenario-tab ${active ? 'active' : ''}`}
-                onClick={() => onSelectScenario(entry.id)}
-              >
-                <div className="scenario-tab-top">
-                  <strong>{entry.title}</strong>
-                  <span className={`pill ${entry.synthetic ? 'pill-synthetic-compact' : 'pill-info'}`}>
-                    {entry.synthetic
-                      ? '原创'
-                      : entry.licenseStatus === 'licensed'
-                        ? '历史赛事'
-                        : '历史待审'}
-                  </span>
-                </div>
-                <span className="muted-sm">
-                  {entry.circuitName} · {entry.driverCount} 车 · 至第 {entry.scheduledLaps} 圈
-                </span>
-              </button>
-            );
-          })}
-        </div>
 
         <div className="badge-row">
           <span
@@ -264,6 +266,13 @@ export function BriefingScreen({
             onClick={onStartRace}
           >
             开始接管比赛
+          </button>
+          <button
+            type="button"
+            className="btn-control"
+            onClick={onBackToScenarios}
+          >
+            更换关卡
           </button>
         </div>
       </section>

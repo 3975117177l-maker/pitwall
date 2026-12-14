@@ -1,8 +1,6 @@
 import {
   getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
-  getSynDanubeGp01Bundle,
-  getSynRivieraGp01Bundle,
 } from '../packages/scenarios/dist/index.js';
 import { FIXED_STEP_MS, initialize, step } from '../packages/simulation/dist/index.js';
 
@@ -114,8 +112,6 @@ function runCalibrationRollout(bundle, pitDriverId, targetCompound) {
   };
 }
 
-const riviera = getSynRivieraGp01Bundle();
-const danube = getSynDanubeGp01Bundle();
 const monaco = getHist2022Monaco01Bundle();
 const hungary = getHist2022Hungary01Bundle();
 
@@ -123,8 +119,6 @@ console.log(
   JSON.stringify(
     {
       scenarios: {
-        'syn-riviera-gp-01': runCalibrationRollout(riviera, 'drv-van', 'I'),
-        'syn-danube-gp-01': runCalibrationRollout(danube, 'drv-van', 'S'),
         'hist-2022-monaco-01': runCalibrationRollout(monaco, 'drv-lec', 'I'),
         'hist-2022-hungary-01': runCalibrationRollout(hungary, 'drv-lec', 'S'),
       },

@@ -32,8 +32,8 @@ if (fs.existsSync(targetDir)) {
   process.exit(1);
 }
 
-// Clone clean synthetic template (syn-dry-highspeed-01) and re-version IDs & provenance
-const tplDir = path.join(process.cwd(), 'content/scenarios/syn-dry-highspeed-01');
+// Clone clean baseline template (hist-2022-hungary-01) and re-version IDs & provenance
+const tplDir = path.join(process.cwd(), 'content/scenarios/hist-2022-hungary-01');
 const circuit = JSON.parse(fs.readFileSync(path.join(tplDir, 'circuit.json'), 'utf8'));
 const season = JSON.parse(fs.readFileSync(path.join(tplDir, 'season.json'), 'utf8'));
 const drivers = JSON.parse(fs.readFileSync(path.join(tplDir, 'drivers.json'), 'utf8'));

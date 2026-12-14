@@ -31,9 +31,9 @@ class Sprint4CalibrationTests(unittest.TestCase):
         repo_root = pathlib.Path(__file__).resolve().parents[3]
         results = evaluate_repo_scenarios(repo_root)
         self.assertEqual(len(results), 2)
-        self.assertEqual(results[0].scenario_id, "syn-riviera-gp-01")
-        self.assertEqual(results[0].provenance, "synthetic-only")
-        self.assertEqual(results[1].scenario_id, "hist-2022-monaco-01")
+        self.assertEqual(results[0].scenario_id, "hist-2022-monaco-01")
+        self.assertEqual(results[0].provenance, "public-facts-estimated")
+        self.assertEqual(results[1].scenario_id, "hist-2022-hungary-01")
         self.assertEqual(results[1].provenance, "public-facts-estimated")
         for r in results:
             self.assertEqual(r.train_count, 10)

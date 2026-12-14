@@ -1,11 +1,16 @@
 export type FunnelEventName =
+  | 'home_view'
+  | 'scenario_list_view'
   | 'briefing_view'
   | 'scenario_select'
+  | 'settings_open'
   | 'race_start'
   | 'first_command'
   | 'first_pit_box'
+  | 'pause_menu_open'
   | 'race_save'
   | 'race_resume'
+  | 'race_abandon'
   | 'race_finish'
   | 'result_share'
   | 'race_restart';
@@ -27,13 +32,18 @@ const STORAGE_KEY = 'pitwall_funnel_v1';
 const MAX_RECENT = 50;
 
 const EMPTY_COUNTS: Record<FunnelEventName, number> = {
+  home_view: 0,
+  scenario_list_view: 0,
   briefing_view: 0,
   scenario_select: 0,
+  settings_open: 0,
   race_start: 0,
   first_command: 0,
   first_pit_box: 0,
+  pause_menu_open: 0,
   race_save: 0,
   race_resume: 0,
+  race_abandon: 0,
   race_finish: 0,
   result_share: 0,
   race_restart: 0,

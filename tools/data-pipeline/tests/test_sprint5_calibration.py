@@ -14,13 +14,11 @@ class Sprint5CalibrationTests(unittest.TestCase):
     def test_four_scenario_holdout_calibration_passes_bounds(self) -> None:
         repo_root = pathlib.Path(__file__).resolve().parents[3]
         metrics = evaluate_all_sprint5_scenarios(repo_root)
-        self.assertEqual(len(metrics), 4)
+        self.assertEqual(len(metrics), 2)
         ids = [m.scenario_id for m in metrics]
         self.assertEqual(
             ids,
             [
-                "syn-riviera-gp-01",
-                "syn-danube-gp-01",
                 "hist-2022-monaco-01",
                 "hist-2022-hungary-01",
             ],

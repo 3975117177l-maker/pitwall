@@ -80,7 +80,8 @@ async function run() {
       maxWaitMs,
       beforeRun,
     }) => {
-      await page.getByTestId(`scenario-tab-${scenarioId}`).click();
+      await page.goto(`${BASE_URL}?scenario=${scenarioId}`, { waitUntil: 'networkidle' });
+      await page.getByTestId('start-race-btn').waitFor({ state: 'visible', timeout: 8000 });
       await page.getByTestId('start-race-btn').click();
       await page.getByTestId('drs-global-badge').waitFor({ state: 'visible', timeout: 10000 });
       if (beforeRun) {
@@ -220,10 +221,6 @@ async function run() {
 
       assert(missingBadgeMismatches === 0, `${scenarioId}: active DRS car missing map DRS badge (${missingBadgeMismatches})`);
       assert(outOfZoneMismatches === 0, `${scenarioId}: DRS active outside green map zones (${outOfZoneMismatches})`);
-
-      // Return to briefing screen for next scenario
-      await page.getByRole('button', { name: '简报' }).click();
-      await page.getByTestId(`scenario-tab-${scenarioId}`).waitFor({ state: 'visible', timeout: 5000 });
 
       return {
         scenarioId,

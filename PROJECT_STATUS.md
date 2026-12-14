@@ -32,29 +32,31 @@
        - 定义 `SaveSlotEnvelope`（`ENGINE_VERSION = '0.6.0'`、`SAVE_FORMAT_VERSION = 1`、`contentHash`、权威 `RaceState`），实现 IndexedDB 原子存储 + `localStorage` 降级（[saveManager.ts](apps/web/src/app/saveManager.ts)）；
        - 顶栏增加 `存档` 按钮、每领跑换圈/返回简报自动保存，简报页支持「继续上次比赛 / 删除存档」及版本/哈希不兼容安全拦截提示；
        - 结算页（[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[resultShare.ts](apps/web/src/app/resultShare.ts)）新增「同种子重新挑战 / 新种子重新挑战」及「复制战报文本 / 导出战报图卡 (SVG)」，突出我方策略与参考基准对比并附带数据溯源声明。
-    4. **发布门禁、零隐私漏斗统计与回退保护 + 历史赛事公开授权合入**：
-       - 2022 摩纳哥（`hist-2022-monaco-01`）与 2022 匈牙利（`hist-2022-hungary-01`）已确认授权（`licenseStatus: "licensed"`）并合入公开注册表（[registry.ts](packages/scenarios/src/registry.ts)），简报/顶栏/结算/战报统一展示「历史赛事」标识；保留 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 机制供后续未授权草稿隔离使用；
-       - 新增一键发布门禁 [release-check.mjs](scripts/release-check.mjs)（`npm run release:check`）并接入 [.github/workflows/ci.yml](.github/workflows/ci.yml)，自动校验边界、公开模式构建（6/6 公开关卡完整性与 0 pending 泄漏）、产物体积预算、6 关卡 schema 及 Python 离线校准单测；
-       - 新增零 PII 本地转化漏斗 [telemetryFunnel.ts](apps/web/src/app/telemetryFunnel.ts)（`window.__pitwallFunnel`）、运行时功能回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts)（`?ff_20x=0` / `ff_predict=0` / `ff_save=0` / `ff_share=0`）与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
+    4. **完整网页游戏生命周期、精简双真实赛事与发布准备**：
+       - 落地完整玩家游玩闭环：首页（[HomeScreen.tsx](apps/web/src/components/HomeScreen.tsx)）→ 关卡选择（[ScenarioSelectScreen.tsx](apps/web/src/components/ScenarioSelectScreen.tsx)）→ 赛前简报（[BriefingScreen.tsx](apps/web/src/components/BriefingScreen.tsx)）→ 比赛工作台 & 暂停菜单（[PauseMenuModal.tsx](apps/web/src/components/PauseMenuModal.tsx)，支持 `Esc` / 顶栏菜单进入继续、重开、保存退出首页/选关、设置与放弃比赛）→ 完赛结算 & 战报分享（[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)）+ 本地偏好设置（[SettingsModal.tsx](apps/web/src/components/SettingsModal.tsx)、[userSettings.ts](apps/web/src/app/userSettings.ts)）；
+       - 公开目录与网页产物精简为**仅保留已授权公开的 2022 摩纳哥（`hist-2022-monaco-01`）与 2022 匈牙利（`hist-2022-hungary-01`）两场现实赛事**，4 个虚构合成关卡移出 `content/scenarios/` 与公开注册表（仅保留测试专用夹具 `@pitwall/scenarios/fixtures`，并由边界检查禁止网页代码引用）；保留 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 机制供后续未授权草稿隔离使用；
+       - 新增一键发布门禁 [release-check.mjs](scripts/release-check.mjs)（`npm run release:check`）并接入 [.github/workflows/ci.yml](.github/workflows/ci.yml)，自动校验边界、公开构建隔离（仅含摩纳哥与匈牙利、0 `pending` 泄漏、0 虚构关卡泄漏）、产物体积预算、关卡 schema 及 Python 离线校准单测；
+       - 新增零 PII 本地全链路转化漏斗 [telemetryFunnel.ts](apps/web/src/app/telemetryFunnel.ts)（`window.__pitwallFunnel`）、运行时功能回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts)（`?ff_20x=0` / `ff_predict=0` / `ff_save=0` / `ff_share=0`）与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制保留**：2022 摩纳哥与 2022 匈牙利已授权公开（`licensed`），`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续保留用于后续新增未授权分站草稿。
-  2. **产物体积优化空间**：含全部 6 套关卡后公开主包 JS 为 `1,012 KB`（gzip `224.8 KB`），符合 `< 1.65 MB` 发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
+  2. **产物体积优化空间**：精简为 2 站真实赛事后公开主包 JS 为 `827 KB`（gzip `203.3 KB`），符合 `< 950 KB` 发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（完成 2022 摩纳哥与 2022 匈牙利公开授权切换、界面徽标更新及全量回归验证）。
+- 日期/交出方：2026-12-14 / Antigravity（完成 Pitwall Sprint 6 完整网页游戏生命周期闭环、精简公开关卡为 2022 摩纳哥与 2022 匈牙利两场现实赛事、发布门禁及全流程浏览器实测）。
 - 接收方：用户人工试玩与正式发布审批。
-- 工作分支/上一代码检查点：main / `81dfcab`。
+- 工作分支/上一代码检查点：main / `c7b6faf`。
 - 关键代码定位：
-  - 公开历史关卡元数据与注册表：`content/scenarios/hist-2022-{monaco,hungary}-01/scenario.json`、`packages/scenarios/src/{registry.ts,pendingScenarios.ts,loader.test.ts}`
-  - 界面历史赛事徽标与战报文案：`apps/web/src/components/{BriefingScreen.tsx,TopControlBar.tsx,SettlementScreen.tsx}`、`apps/web/src/app/resultShare.ts`
-  - 发布门禁与浏览器验证：`scripts/release-check.mjs`、`tests/e2e/{sprint6-browser.mjs,sprint5-browser.mjs}`
+  - 完整游戏生命周期页面与设置：`apps/web/src/App.tsx`、`apps/web/src/app/userSettings.ts`、`apps/web/src/components/{HomeScreen.tsx,ScenarioSelectScreen.tsx,BriefingScreen.tsx,PauseMenuModal.tsx,SettingsModal.tsx,TopControlBar.tsx,SettlementScreen.tsx}`、`apps/web/src/styles/pitwall.css`
+  - 精简双真实赛事注册表与测试夹具隔离：`content/scenarios/hist-2022-{monaco,hungary}-01/`、`packages/scenarios/src/{registry.ts,fixtures.ts,pendingScenarios.ts,loader.test.ts}`、`packages/scenarios/package.json`、`vitest.config.ts`
+  - 发布门禁、校准与浏览器验证：`scripts/{check-boundaries.mjs,release-check.mjs,scaffold-scenario.mjs,export-calibration-rollout.mjs,export-sprint5-batch-eval.mjs}`、`tools/data-pipeline/{calibration,tests}/`、`tests/e2e/{sprint6-browser.mjs,v05-drs-map-browser.mjs}`
 - 验证（全部实测通过）：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **11 文件 / 82 测试**全通过、`vite build` 通过、`scenarios:validate` **6/6 关卡**通过，其中摩纳哥与匈牙利均为 `licenseStatus: "licensed"`）。
-  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 完整包含全部 6 套关卡、`pendingIdsChecked=[]`、`leakedPendingIds=[]`；主包 JS `1,012,073 B` / gzip `224.82 KB`、Worker `99,275 B`、CSS `41,786 B`；Python 离线管线 & 4 场景留出校准单测全通过）。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **11 文件 / 84 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
+  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 仅含摩纳哥与匈牙利，`leakedPendingIds=[]`、`leakedSyntheticIds=[]`；主包 JS `826,795 B` / gzip `203.33 KB`、Worker `99,275 B`、CSS `49,643 B`；Python 离线管线 & 摩纳哥/匈牙利留出校准单测全通过）。
   - 真实 Chrome 浏览器实测通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs) 与 [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：公开模式下确认 6 张场景卡（含摩纳哥、匈牙利「历史赛事」标签）完整呈现，20x 队列深度 `1`、帧时 `16.67–16.80 ms`、存档恢复/战报分享/回退开关/移动端零溢出均通过。
-  - 未重新运行的测试：`sprint0`、`sprint4-charts` 与 `v05-drs-map-browser.mjs`（在上一检查点 `81dfcab` 已全量通过，本次仅调整两站公开授权状态与徽标文案）。
+    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs)：完整验证首页（2 站现实赛事）→ 设置弹窗 → 选关页 → 简报页 → 2022 匈牙利 20x 性能（`maxQueueDepth=1`、`lastTickMs=2.5ms`、`avgFrameMs=16.65ms`、`stallsOver250ms=0`）→ 暂停菜单保存退出首页 → 整页重载恢复第 `39/70` 圈 → `Esc` 放弃比赛清除存档 → 2022 摩纳哥开赛 → 不兼容旧档拦截 → 恢复 L69 冲线进入结算与战报分享 → 新种子重开 → 15 项零 PII 漏斗计数 → `?ff_20x=0` 开关回退 → 移动端 `390×844` 全闭环零溢出。
+    - [v05-drs-map-browser.mjs](tests/e2e/v05-drs-map-browser.mjs)：2022 匈牙利（2 段 DRS）与 2022 摩纳哥（1 段 DRS）我方与对手实车自动开关及地图亮标 0 错配。
+  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本（其依赖已移除的虚构关卡或旧直达简报入口；核心引擎/策略/存档/DRS 与完整生命周期已由 84 项单元/集成测试、`sprint6-browser.mjs` 和 `v05-drs-map-browser.mjs` 完整覆盖）。
 - 明确下一步：
   1. 在 `http://localhost:5173/` 人工试玩核验 Sprint 6 存档/恢复、20x 流畅度与战报导出效果，审阅 [SPRINT_6_RELEASE_READINESS.md](docs/reports/SPRINT_6_RELEASE_READINESS.md)。
   2. 获得正式发布审批后再按发布流程部署公开版本（不在本阶段自动对外发布）。

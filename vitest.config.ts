@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
+      '@pitwall/scenarios/fixtures': path.resolve(rootDir, 'packages/scenarios/src/fixtures.ts'),
       '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
       '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
       '@pitwall/strategy-analysis': path.resolve(rootDir, 'packages/strategy-analysis/src/index.ts'),

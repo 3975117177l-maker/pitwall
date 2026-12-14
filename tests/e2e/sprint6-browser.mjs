@@ -2,6 +2,9 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { ENGINE_VERSION, SAVE_FORMAT_VERSION } from '../../packages/contracts/dist/index.js';
+import { computeBundleContentHash, getHist2022Hungary01Bundle } from '../../packages/scenarios/dist/index.js';
+import { advanceBranchUntil, FIXED_STEP_MS, initialize } from '../../packages/simulation/dist/index.js';
 
 const PORT = 4183;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
@@ -55,7 +58,9 @@ async function run() {
   try {
     await waitForServer(BASE_URL);
 
-    // 1. Desktop 1440x900: 20x Performance, Bounded Worker Queue, Save & Reload Resume, Incompatible Save Guard
+    // 1. Desktop 1440x900: Full Game Lifecycle
+    //    Home -> Settings -> Scenario Select -> Briefing -> Pitwall (20x Perf)
+    //    -> Pause Menu (Save & Exit Home) -> Reload -> Continue -> Abandon -> Scenario Select
     const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await desktopCtx.newPage();
     page.on('console', (msg) => {
@@ -64,17 +69,46 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-    // Verify licensed 2022 Monaco & Hungary are publicly visible in standard production build
-    await page.getByTestId('scenario-tab-hist-2022-monaco-01').waitFor({ state: 'visible', timeout: 5000 });
-    await page.getByTestId('scenario-tab-hist-2022-hungary-01').waitFor({ state: 'visible', timeout: 5000 });
-    const monacoTabText = await page.getByTestId('scenario-tab-hist-2022-monaco-01').innerText();
-    const hungaryTabText = await page.getByTestId('scenario-tab-hist-2022-hungary-01').innerText();
-    assert(monacoTabText.includes('历史赛事') && hungaryTabText.includes('历史赛事'), `Expected licensed 历史赛事 pill on Monaco & Hungary tabs`);
-    await page.getByTestId('scenario-tab-syn-danube-gp-01').click();
+    await page.getByTestId('home-screen').waitFor({ state: 'visible', timeout: 8000 });
+
+    // Verify ONLY the 2 licensed real-world races appear on Home
+    const homeChipsCount = await page.locator('[data-testid^="home-quick-scenario-"]').count();
+    assert(homeChipsCount === 2, `Expected exactly 2 real-world race chips on Home, got ${homeChipsCount}`);
+    const continueDisabledInitially = await page.getByTestId('home-continue-btn').isDisabled();
+    assert(continueDisabledInitially, 'Expected home-continue-btn disabled when no local save exists');
+
+    // Open Settings modal from Home, toggle default speed, close
+    await page.getByTestId('home-settings-btn').click();
+    await page.getByTestId('settings-modal').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('settings-speed-5x').click();
+    await page.getByTestId('settings-close-btn').click();
+    await page.getByTestId('settings-modal').waitFor({ state: 'hidden', timeout: 5000 });
+
+    const homeShot = path.join(OUT_DIR, 'sprint6-home.png');
+    await page.screenshot({ path: homeShot, fullPage: false });
+
+    // Navigate to Scenario Select screen and verify rich card details for Monaco & Hungary
+    await page.getByTestId('home-start-btn').click();
+    await page.getByTestId('scenario-select-screen').waitFor({ state: 'visible', timeout: 8000 });
+    const scenarioCardsCount = await page.locator('[data-testid^="scenario-card-"]').count();
+    assert(scenarioCardsCount === 2, `Expected exactly 2 scenario cards, got ${scenarioCardsCount}`);
+    await page.getByTestId('scenario-card-hist-2022-monaco-01').waitFor({ state: 'visible' });
+    await page.getByTestId('scenario-card-hist-2022-hungary-01').waitFor({ state: 'visible' });
+    const hungaryCardText = await page.getByTestId('scenario-card-hist-2022-hungary-01').innerText();
+    assert(
+      hungaryCardText.includes('历史赛事') && hungaryCardText.includes('接管圈数') && hungaryCardText.includes('挑战目标'),
+      `Expected full scenario details on Hungary card, got "${hungaryCardText}"`,
+    );
+    const scenariosShot = path.join(OUT_DIR, 'sprint6-scenarios.png');
+    await page.screenshot({ path: scenariosShot, fullPage: false });
+
+    // Enter Pre-Race Briefing for 2022 Hungary -> Start Race
+    await page.getByTestId('select-scenario-hist-2022-hungary-01').click();
+    await page.getByTestId('start-race-btn').waitFor({ state: 'visible', timeout: 8000 });
     await page.getByTestId('start-race-btn').click();
     await page.getByTestId('save-race-btn').waitFor({ state: 'visible', timeout: 10000 });
 
-    // Run 20x for ~3s and verify worker queue backpressure (maxQueueDepth <= 1) & fast ticks
+    // Run 20x for ~2.8s and verify bounded Worker queue + fast batched ticks + 60fps animation
     await page.getByTestId('speed-20x').click();
     await page.waitForTimeout(2800);
     const perf20x = await page.evaluate(() => ({
@@ -92,19 +126,26 @@ async function run() {
       `Expected batched 20x tick latency < 40ms, got ${perf20x.perf.lastTickMs}ms`,
     );
 
-    // Pause, save manually, capture lap & positions, then RELOAD browser page completely
-    await page.getByTestId('pause-toggle-btn').click();
+    // Open Pause Menu via top-bar button -> inspect menu -> Save & Exit to Home
+    await page.getByTestId('pitwall-menu-btn').click();
+    await page.getByTestId('pause-menu-modal').waitFor({ state: 'visible', timeout: 5000 });
     const savedLapBefore = await page.getByTestId('lap-counter').innerText();
-    await page.getByTestId('save-race-btn').click();
-    await page.waitForTimeout(300);
+    const pauseMenuShot = path.join(OUT_DIR, 'sprint6-pause-menu.png');
+    await page.screenshot({ path: pauseMenuShot, fullPage: false });
 
+    await page.getByTestId('pause-save-exit-home-btn').click();
+    await page.getByTestId('home-screen').waitFor({ state: 'visible', timeout: 8000 });
+    await page.getByTestId('home-save-card').waitFor({ state: 'visible', timeout: 5000 });
+
+    // Full browser RELOAD -> stays on Home with live save card intact!
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByTestId('resume-save-card').waitFor({ state: 'visible', timeout: 8000 });
-    const resumeShot = path.join(OUT_DIR, 'sprint6-briefing-resume-save.png');
-    await page.screenshot({ path: resumeShot, fullPage: false });
+    await page.getByTestId('home-screen').waitFor({ state: 'visible', timeout: 8000 });
+    await page.getByTestId('home-save-card').waitFor({ state: 'visible', timeout: 8000 });
+    const homeWithSaveShot = path.join(OUT_DIR, 'sprint6-home-with-save.png');
+    await page.screenshot({ path: homeWithSaveShot, fullPage: false });
 
-    // Click Resume -> verify exact lap restored & smooth play resumes
-    await page.getByTestId('resume-save-btn').click();
+    // Click Continue Game from Home -> verify exact lap restored & radio notice
+    await page.getByTestId('home-continue-btn').click();
     await page.getByTestId('lap-counter').waitFor({ state: 'visible', timeout: 8000 });
     const restoredLap = await page.getByTestId('lap-counter').innerText();
     assert(
@@ -117,41 +158,101 @@ async function run() {
       `Expected restore confirmation in radio feed, got "${radioAfterResume}"`,
     );
 
-    // Verify incompatible save rejection UX cleanly without crashing
-    await page.evaluate(async () => {
-      const raw = localStorage.getItem('pitwall_save_envelope_v1');
-      if (raw) {
-        const env = JSON.parse(raw);
-        env.summary.engineVersion = '0.0.1-old';
-        localStorage.setItem('pitwall_save_envelope_v1', JSON.stringify(env));
-      }
+    // Test Abandon Race flow via Escape key -> confirm abandon to Scenario Select -> save cleared
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pause-menu-modal').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('pause-abandon-btn').click();
+    await page.getByTestId('pause-abandon-confirm').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('pause-confirm-abandon-scenarios-btn').click();
+    await page.getByTestId('scenario-select-screen').waitFor({ state: 'visible', timeout: 8000 });
+    const residualSaveAfterAbandon = await page.getByTestId('resume-save-card').count();
+    assert(residualSaveAfterAbandon === 0, 'Expected in-progress save cleared after abandoning race');
+
+    // Verify 2022 Monaco enters Pitwall cleanly from Scenario Select -> Briefing
+    await page.getByTestId('select-scenario-hist-2022-monaco-01').click();
+    await page.getByTestId('start-race-btn').click();
+    await page.getByTestId('lap-counter').waitFor({ state: 'visible', timeout: 8000 });
+    const monacoLapText = await page.getByTestId('lap-counter').innerText();
+    assert(monacoLapText.endsWith('/78'), `Expected 2022 Monaco 78-lap counter, got "${monacoLapText}"`);
+
+    // Verify incompatible save rejection UX cleanly on Home without crashing
+    const hungaryBundle = getHist2022Hungary01Bundle();
+    const nearFinishState = advanceBranchUntil(
+      initialize(hungaryBundle, 202606),
+      Date.now() + 9_999_999,
+      { dtMs: FIXED_STEP_MS },
+      (st) => st.cars.some((c) => c.completedLaps >= 69) || st.phase === 'finished',
+    ).state;
+    const validNearFinishEnvelope = {
+      summary: {
+        slotId: 'autosave_latest',
+        saveFormatVersion: SAVE_FORMAT_VERSION,
+        engineVersion: ENGINE_VERSION,
+        scenarioId: hungaryBundle.scenario.id,
+        scenarioVersion: hungaryBundle.scenario.version,
+        rulesetVersion: hungaryBundle.ruleset.version,
+        circuitVersion: hungaryBundle.circuit.version,
+        scenarioTitle: hungaryBundle.scenario.title,
+        contentHash: computeBundleContentHash(hungaryBundle),
+        fixedStepMs: FIXED_STEP_MS,
+        savedAtIso: new Date().toISOString(),
+        seed: 202606,
+        difficulty: 'casual',
+        leaderLap: Math.max(...nearFinishState.cars.map((c) => c.completedLaps + 1)),
+        scheduledLaps: hungaryBundle.scenario.scheduledLaps,
+        elapsedMs: nearFinishState.raceClock.elapsedMs,
+        playerPosSummary: 'LEC / SAI',
+      },
+      state: nearFinishState,
+      recentEvents: [],
+      radioMessages: [],
+      selectedCompounds: { 'drv-lec': 'S', 'drv-sai': 'S' },
+      autoPauseOnCritical: false,
+    };
+    const badEnvelope = structuredClone(validNearFinishEnvelope);
+    badEnvelope.summary.engineVersion = '0.0.1-old';
+
+    await page.evaluate(async (env) => {
+      localStorage.setItem('pitwall_save_envelope_v1', JSON.stringify(env));
       await new Promise((resolve) => {
         const req = indexedDB.deleteDatabase('pitwall_saves_v1');
         req.onsuccess = () => resolve();
         req.onerror = () => resolve();
         req.onblocked = () => resolve();
       });
-    });
-    await page.reload({ waitUntil: 'networkidle' });
+    }, badEnvelope);
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.getByTestId('save-incompatible-notice').waitFor({ state: 'visible', timeout: 8000 });
     const incompatText = await page.getByTestId('save-incompatible-notice').innerText();
     assert(incompatText.includes('模拟引擎已升级'), `Expected clear incompatibility message, got "${incompatText}"`);
     await page.getByTestId('delete-save-btn').click();
-    await page.getByTestId('resume-save-card').waitFor({ state: 'hidden', timeout: 5000 });
+    await page.getByTestId('home-save-incompatible').waitFor({ state: 'hidden', timeout: 5000 });
 
-    // 2. Complete a race on syn-wet-street-01 -> test Result Sharing + New-Seed Restart + Funnel
-    await page.getByTestId('scenario-tab-syn-wet-street-01').click();
-    await page.getByTestId('start-race-btn').click();
+    // 2. Resume valid L69/70 2022 Hungary save -> cross checkered flag live -> Settlement + Share + New-Seed Restart
+    await page.evaluate(async (env) => {
+      localStorage.setItem('pitwall_save_envelope_v1', JSON.stringify(env));
+      await new Promise((resolve) => {
+        const req = indexedDB.deleteDatabase('pitwall_saves_v1');
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      });
+    }, validNearFinishEnvelope);
+
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.getByTestId('home-continue-btn').click();
+    await page.getByTestId('auto-pause-toggle').click();
     await page.getByTestId('speed-20x').click();
-    await page.getByTestId('settlement-screen').waitFor({ state: 'visible', timeout: 65000 });
+    await page.getByTestId('pause-toggle-btn').click();
+    await page.getByTestId('settlement-screen').waitFor({ state: 'visible', timeout: 30000 });
 
     await page.getByTestId('share-result-panel').waitFor({ state: 'visible' });
     await page.getByTestId('copy-share-text-btn').click();
     await page.getByTestId('share-preview-box').waitFor({ state: 'visible' });
     const shareText = await page.getByTestId('share-preview-box').innerText();
     assert(
-      shareText.includes('Pitwall') && shareText.includes('我方总积分'),
-      `Expected structured battle report text, got "${shareText}"`,
+      shareText.includes('Pitwall') && shareText.includes('我方总积分') && shareText.includes('历史经典赛事'),
+      `Expected structured licensed battle report text, got "${shareText}"`,
     );
     const settlementShareShot = path.join(OUT_DIR, 'sprint6-settlement-share.png');
     await page.screenshot({ path: settlementShareShot, fullPage: true });
@@ -164,25 +265,29 @@ async function run() {
     assert(
       funnel &&
         funnel.piiCollected === false &&
-        funnel.counts.briefing_view >= 1 &&
+        funnel.counts.home_view >= 1 &&
+        funnel.counts.scenario_list_view >= 1 &&
+        funnel.counts.settings_open >= 1 &&
         funnel.counts.race_start >= 2 &&
+        funnel.counts.pause_menu_open >= 2 &&
         funnel.counts.race_save >= 1 &&
-        funnel.counts.race_resume >= 1 &&
+        funnel.counts.race_resume >= 2 &&
+        funnel.counts.race_abandon >= 1 &&
         funnel.counts.race_finish >= 1 &&
         funnel.counts.result_share >= 1 &&
         funnel.counts.race_restart >= 1,
-      `Expected complete zero-PII funnel counts, got ${JSON.stringify(funnel)}`,
+      `Expected complete zero-PII lifecycle funnel counts, got ${JSON.stringify(funnel)}`,
     );
 
     // 3. Runtime Rollback Feature Flag Test (?ff_20x=0&ff_predict=0)
-    await page.goto(`${BASE_URL}?ff_20x=0&ff_predict=0`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}?scenario=hist-2022-hungary-01&ff_20x=0&ff_predict=0`, { waitUntil: 'networkidle' });
     await page.getByTestId('start-race-btn').click();
     await page.getByTestId('speed-10x').waitFor({ state: 'visible', timeout: 8000 });
     const has20xFlaggedOff = await page.getByTestId('speed-20x').count();
     assert(has20xFlaggedOff === 0, 'Expected speed-20x hidden when ?ff_20x=0 kill-switch active');
     await desktopCtx.close();
 
-    // 4. Mobile 390x844 check (Save button, resume card, zero overflow)
+    // 4. Mobile 390x844 full lifecycle check (Home -> Scenarios -> Briefing -> Pitwall -> Save & Exit Home -> Reload)
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mPage = await mobileCtx.newPage();
     mPage.on('console', (msg) => {
@@ -191,21 +296,25 @@ async function run() {
     mPage.on('pageerror', (err) => pageErrors.push(String(err)));
 
     await mPage.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await mPage.getByTestId('scenario-tab-syn-danube-gp-01').click();
+    await mPage.getByTestId('home-screen').waitFor({ state: 'visible', timeout: 8000 });
+    await mPage.getByTestId('home-quick-scenario-hist-2022-monaco-01').click();
+    await mPage.getByTestId('start-race-btn').waitFor({ state: 'visible', timeout: 8000 });
     await mPage.getByTestId('start-race-btn').click();
-    await mPage.getByTestId('save-race-btn').waitFor({ state: 'visible', timeout: 8000 });
-    await mPage.getByTestId('save-race-btn').click();
-    await mPage.waitForTimeout(250);
-    await mPage.reload({ waitUntil: 'networkidle' });
-    await mPage.getByTestId('resume-save-card').waitFor({ state: 'visible', timeout: 8000 });
+    await mPage.getByTestId('pitwall-menu-btn').waitFor({ state: 'visible', timeout: 8000 });
+    await mPage.getByTestId('pitwall-menu-btn').click();
+    await mPage.getByTestId('pause-save-exit-home-btn').click();
+    await mPage.getByTestId('home-save-card').waitFor({ state: 'visible', timeout: 8000 });
 
-    const mobileBriefingDim = await mPage.evaluate(() => ({
+    await mPage.reload({ waitUntil: 'networkidle' });
+    await mPage.getByTestId('home-save-card').waitFor({ state: 'visible', timeout: 8000 });
+
+    const mobileHomeDim = await mPage.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }));
     assert(
-      mobileBriefingDim.scrollWidth === mobileBriefingDim.innerWidth,
-      `Mobile briefing save card overflow: ${JSON.stringify(mobileBriefingDim)}`,
+      mobileHomeDim.scrollWidth === mobileHomeDim.innerWidth,
+      `Mobile home save card overflow: ${JSON.stringify(mobileHomeDim)}`,
     );
     const mobileResumeShot = path.join(OUT_DIR, 'sprint6-mobile-resume.png');
     await mPage.screenshot({ path: mobileResumeShot, fullPage: false });
@@ -222,8 +331,15 @@ async function run() {
           savedLapBefore,
           restoredLap,
           funnelCounts: funnel.counts,
-          mobileBriefingDim,
-          screenshots: [resumeShot, settlementShareShot, mobileResumeShot],
+          mobileHomeDim,
+          screenshots: [
+            homeShot,
+            scenariosShot,
+            pauseMenuShot,
+            homeWithSaveShot,
+            settlementShareShot,
+            mobileResumeShot,
+          ],
           consoleErrorCount: consoleErrors.length,
           pageErrorCount: pageErrors.length,
         },

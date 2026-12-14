@@ -98,7 +98,7 @@ def evaluate_repo_scenarios(repo_root: Path) -> List[SplitCalibrationMetrics]:
     rollout = load_simulation_rollout(repo_root)
     results: List[SplitCalibrationMetrics] = []
 
-    for scenario_id in ("syn-riviera-gp-01", "hist-2022-monaco-01"):
+    for scenario_id in ("hist-2022-monaco-01", "hist-2022-hungary-01"):
         scen_path = repo_root / "content" / "scenarios" / scenario_id / "scenario.json"
         scen = json.loads(scen_path.read_text(encoding="utf-8"))
         obs_laps = [c["lastLapMs"] for c in scen["initialCars"]]

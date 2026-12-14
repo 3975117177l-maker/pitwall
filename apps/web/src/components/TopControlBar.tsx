@@ -17,7 +17,7 @@ interface TopControlBarProps {
   onToggleAutoPause: () => void;
   onToggleDifficulty: () => void;
   onSaveRace?: () => void;
-  onBackToBriefing: () => void;
+  onOpenMenu: () => void;
 }
 
 const ALL_SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
@@ -37,7 +37,7 @@ export function TopControlBar({
   onToggleAutoPause,
   onToggleDifficulty,
   onSaveRace,
-  onBackToBriefing,
+  onOpenMenu,
 }: TopControlBarProps) {
   const speeds = enable20xSpeed ? ALL_SPEEDS : ALL_SPEEDS.filter((s) => s < 20);
   const flagInfo = FLAG_LABELS[observation.globalFlag] ?? {
@@ -68,8 +68,14 @@ export function TopControlBar({
                 : '历史赛事原型'}
           </span>
           <strong className="top-scenario-name">{observation.scenarioTitle}</strong>
-          <button type="button" className="btn-ghost-xs" onClick={onBackToBriefing}>
-            简报
+          <button
+            type="button"
+            className="btn-ghost-xs"
+            data-testid="pitwall-menu-btn"
+            onClick={onOpenMenu}
+            title="打开比赛暂停菜单（快捷键 Esc）：继续、重开、保存退出或放弃比赛"
+          >
+            菜单
           </button>
           {enableSaveLoad && onSaveRace && (
             <button

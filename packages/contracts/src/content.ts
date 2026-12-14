@@ -382,10 +382,18 @@ export interface ScenarioCatalogEntry {
   version: string;
   title: string;
   subtitle: string;
+  briefing: string;
+  difficultyLabel: string;
   synthetic: boolean;
   licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
   tags: string[];
   circuitName: string;
+  circuitLengthM: number;
+  takeoverLap: number;
   scheduledLaps: number;
   driverCount: number;
+  initialAvgWetnessPct: number;
+  pitLossApproxSec: number;
+  mandatoryDryCompounds: number;
+  objectives: Array<{ id: string; label: string; description: string }>;
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getSynDanubeGp01Bundle,
-  getSynRivieraGp01Bundle,
-  getSynWetStreet01Bundle,
+  getHist2022Hungary01Bundle,
+  getHist2022Monaco01Bundle,
+  listScenarios,
 } from '@pitwall/scenarios';
 import { advanceUntil, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import { buildRaceTraceData } from '@pitwall/strategy-analysis';
@@ -10,17 +10,17 @@ import { GameController } from './gameController.js';
 import { buildShareReport } from './resultShare.js';
 import { checkSaveCompatibility, PRIMARY_SAVE_SLOT_ID } from './saveManager.js';
 import { getFunnelSnapshot, trackFunnelEvent } from './telemetryFunnel.js';
+import { DEFAULT_USER_SETTINGS, sanitizeUserSettings } from './userSettings.js';
 
 describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing & Funnel', () => {
-  const rivieraBundle = getSynRivieraGp01Bundle();
-  const danubeBundle = getSynDanubeGp01Bundle();
-  const wetBundle = getSynWetStreet01Bundle();
+  const monacoBundle = getHist2022Monaco01Bundle();
+  const hungaryBundle = getHist2022Hungary01Bundle();
 
-  it('produces bit-for-bit identical authoritative state after save & deterministic resume on both Riviera (wet) and Danube (dry)', () => {
-    for (const bundle of [rivieraBundle, danubeBundle]) {
+  it('produces bit-for-bit identical authoritative state after save & deterministic resume on both 2022 Monaco (wet) and 2022 Hungary (dry)', () => {
+    for (const bundle of [monacoBundle, hungaryBundle]) {
       const pA = bundle.scenario.playerDriverIds[0];
       const pB = bundle.scenario.playerDriverIds[1];
-      const compA = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
+      const compA = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'S' : 'I';
       const compB = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'S' : 'I';
 
       const ctlContinuous = new GameController(bundle, 202606, 'casual');
@@ -89,36 +89,36 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing &
   });
 
   it('rejects incompatible save format, engine version, scenario version, step size, or content hash explicitly', () => {
-    const ctl = new GameController(danubeBundle, 202606, 'casual');
+    const ctl = new GameController(hungaryBundle, 202606, 'casual');
     const baseEnv = ctl.exportSaveEnvelope(PRIMARY_SAVE_SLOT_ID, {});
 
     const badFormat = structuredClone(baseEnv);
     badFormat.summary.saveFormatVersion = 999;
-    expect(checkSaveCompatibility(badFormat.summary, danubeBundle).compatible).toBe(false);
-    expect(ctl.restoreFromSaveEnvelope(danubeBundle, badFormat).ok).toBe(false);
+    expect(checkSaveCompatibility(badFormat.summary, hungaryBundle).compatible).toBe(false);
+    expect(ctl.restoreFromSaveEnvelope(hungaryBundle, badFormat).ok).toBe(false);
 
     const badEngine = structuredClone(baseEnv);
     badEngine.summary.engineVersion = '0.1.0';
-    expect(checkSaveCompatibility(badEngine.summary, danubeBundle).compatible).toBe(false);
-    expect(ctl.restoreFromSaveEnvelope(danubeBundle, badEngine).ok).toBe(false);
+    expect(checkSaveCompatibility(badEngine.summary, hungaryBundle).compatible).toBe(false);
+    expect(ctl.restoreFromSaveEnvelope(hungaryBundle, badEngine).ok).toBe(false);
 
     const badHash = structuredClone(baseEnv);
     badHash.summary.contentHash = '0000000000000000';
-    expect(checkSaveCompatibility(badHash.summary, danubeBundle).compatible).toBe(false);
-    expect(ctl.restoreFromSaveEnvelope(danubeBundle, badHash).ok).toBe(false);
+    expect(checkSaveCompatibility(badHash.summary, hungaryBundle).compatible).toBe(false);
+    expect(ctl.restoreFromSaveEnvelope(hungaryBundle, badHash).ok).toBe(false);
 
     const badStep = structuredClone(baseEnv);
     badStep.summary.fixedStepMs = 500;
-    expect(checkSaveCompatibility(badStep.summary, danubeBundle).compatible).toBe(false);
+    expect(checkSaveCompatibility(badStep.summary, hungaryBundle).compatible).toBe(false);
   });
 
   it('keeps batched tick(8) identical to 8 individual step() calls while reducing clone overhead', () => {
-    const ctl = new GameController(danubeBundle, 202604, 'casual');
+    const ctl = new GameController(hungaryBundle, 202604, 'casual');
     ctl.setSpeed(20);
     ctl.tick(8);
     const batched = ctl.getAuthoritativeStateForTests();
 
-    let manual = initialize(danubeBundle, 202604);
+    let manual = initialize(hungaryBundle, 202604);
     for (let i = 0; i < 8; i += 1) {
       manual = step(manual, { dtMs: FIXED_STEP_MS }).state;
     }
@@ -130,42 +130,103 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing &
   });
 
   it('keeps RaceTrace carA/carB reference locked to stable playerDriverIds even if Car B overtakes Car A', () => {
-    const ctl = new GameController(danubeBundle, 202604, 'casual');
+    const ctl = new GameController(hungaryBundle, 202604, 'casual');
     const obs = ctl.getSnapshot().observation;
     const orig = buildRaceTraceData(obs, 'carA').referenceLabel;
     const flipped = buildRaceTraceData({ ...obs, cars: [...obs.cars].reverse() }, 'carA').referenceLabel;
-    expect(orig).toBe('VAN 车');
-    expect(flipped).toBe('VAN 车');
+    expect(orig).toBe('LEC 车');
+    expect(flipped).toBe('LEC 车');
   });
 
-  it('generates permission-safe plain-text and SVG share reports with strategy vs reference delta', () => {
-    let st = initialize(wetBundle, 202606);
-    st = advanceUntil(st, st.simulationTimeMs + 30 * 60_000).state;
-    const ctl = new GameController(wetBundle, 202606, 'pro');
+  it('generates permission-safe plain-text and SVG share reports with strategy vs historical reference delta', () => {
+    const shortHungary = structuredClone(hungaryBundle);
+    shortHungary.scenario.scheduledLaps = 39;
+    let st = initialize(shortHungary, 202606);
+    st = advanceUntil(st, st.simulationTimeMs + 10 * 60_000).state;
+    const ctl = new GameController(shortHungary, 202606, 'pro');
     const env = ctl.exportSaveEnvelope(PRIMARY_SAVE_SLOT_ID, {});
     env.state = st;
-    ctl.restoreFromSaveEnvelope(wetBundle, env);
+    ctl.restoreFromSaveEnvelope(shortHungary, env);
     const obs = ctl.getSnapshot().observation;
 
     const report = buildShareReport(obs, 202606, 'pro');
-    expect(report.plainText).toContain(wetBundle.scenario.title);
+    expect(report.plainText).toContain(shortHungary.scenario.title);
     expect(report.plainText).toContain('专业模式');
     expect(report.plainText).toContain('#202606');
-    expect(report.plainText).toContain('原创合成赛事');
+    expect(report.plainText).toContain('历史经典赛事');
     expect(report.svgCard).toContain('<svg');
     expect(report.svgCard).toContain('PITWALL');
-    expect(report.fileName).toMatch(/^pitwall-syn-wet-street-01-seed202606\.svg$/);
+    expect(report.fileName).toMatch(/^pitwall-hist-2022-hungary-01-seed202606\.svg$/);
   });
 
   it('records privacy-safe local funnel milestones without collecting PII', () => {
-    const before = getFunnelSnapshot().counts.race_start;
-    trackFunnelEvent('race_start', 'syn-danube-gp-01', { difficulty: 'casual' });
-    trackFunnelEvent('race_save', 'syn-danube-gp-01', { lap: 37 });
-    trackFunnelEvent('result_share', 'syn-danube-gp-01', { method: 'copy' });
+    const before = getFunnelSnapshot().counts;
+    trackFunnelEvent('home_view');
+    trackFunnelEvent('scenario_list_view');
+    trackFunnelEvent('settings_open', undefined, { source: 'home' });
+    trackFunnelEvent('race_start', 'hist-2022-hungary-01', { difficulty: 'casual' });
+    trackFunnelEvent('pause_menu_open', 'hist-2022-hungary-01', { lap: 38 });
+    trackFunnelEvent('race_save', 'hist-2022-hungary-01', { lap: 38 });
+    trackFunnelEvent('race_abandon', 'hist-2022-hungary-01', { lap: 39 });
+    trackFunnelEvent('result_share', 'hist-2022-hungary-01', { method: 'copy' });
     const after = getFunnelSnapshot();
-    expect(after.counts.race_start).toBe(before + 1);
+    expect(after.counts.home_view).toBe(before.home_view + 1);
+    expect(after.counts.scenario_list_view).toBe(before.scenario_list_view + 1);
+    expect(after.counts.settings_open).toBe(before.settings_open + 1);
+    expect(after.counts.race_start).toBe(before.race_start + 1);
+    expect(after.counts.pause_menu_open).toBe(before.pause_menu_open + 1);
     expect(after.counts.race_save).toBeGreaterThanOrEqual(1);
+    expect(after.counts.race_abandon).toBe(before.race_abandon + 1);
     expect(after.counts.result_share).toBeGreaterThanOrEqual(1);
     expect(after.piiCollected).toBe(false);
+  });
+
+  it('sanitizes persisted user settings safely and caps 20x speed when ff_20x is disabled', () => {
+    expect(sanitizeUserSettings(null, true)).toEqual(DEFAULT_USER_SETTINGS);
+    expect(
+      sanitizeUserSettings(
+        { defaultDifficulty: 'pro', autoPauseOnCritical: false, defaultSpeed: 20 },
+        true,
+      ),
+    ).toEqual({
+      defaultDifficulty: 'pro',
+      autoPauseOnCritical: false,
+      defaultSpeed: 20,
+    });
+    expect(
+      sanitizeUserSettings(
+        { defaultDifficulty: 'pro', autoPauseOnCritical: false, defaultSpeed: 20 },
+        false,
+      ).defaultSpeed,
+    ).toBe(10);
+    expect(
+      sanitizeUserSettings(
+        { defaultDifficulty: 'invalid', autoPauseOnCritical: 'yes', defaultSpeed: 99 } as unknown as Partial<typeof DEFAULT_USER_SETTINGS>,
+        true,
+      ),
+    ).toEqual(DEFAULT_USER_SETTINGS);
+  });
+
+  it('exposes complete catalog metadata for scenario selection cards across licensed historical races', () => {
+    const scenarios = listScenarios();
+    expect(scenarios.map((s) => s.id)).toEqual([
+      'hist-2022-monaco-01',
+      'hist-2022-hungary-01',
+    ]);
+    for (const entry of scenarios) {
+      expect(entry.briefing.length).toBeGreaterThan(20);
+      expect(entry.difficultyLabel.length).toBeGreaterThan(0);
+      expect(entry.takeoverLap).toBeGreaterThanOrEqual(1);
+      expect(entry.takeoverLap).toBeLessThan(entry.scheduledLaps);
+      expect(entry.circuitLengthM).toBeGreaterThan(2000);
+      expect(entry.pitLossApproxSec).toBeGreaterThan(10);
+      expect(entry.objectives.length).toBeGreaterThanOrEqual(2);
+    }
+    const monaco = scenarios.find((s) => s.id === 'hist-2022-monaco-01')!;
+    const hungary = scenarios.find((s) => s.id === 'hist-2022-hungary-01')!;
+    expect(monaco.takeoverLap).toBe(16);
+    expect(monaco.initialAvgWetnessPct).toBeGreaterThan(0);
+    expect(hungary.takeoverLap).toBe(38);
+    expect(hungary.mandatoryDryCompounds).toBe(2);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RaceCommand } from '@pitwall/contracts';
-import { getSynWetStreet01Bundle } from '@pitwall/scenarios';
+import { getSynWetStreet01Bundle } from '@pitwall/scenarios/fixtures';
 import {
   advanceUntil,
   buildPlayerObservation,

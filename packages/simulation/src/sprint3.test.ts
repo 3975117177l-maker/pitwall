@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getHist2022Monaco01Bundle,
-  getSynDryHighspeed01Bundle,
-  getSynWetStreet01Bundle,
-} from '@pitwall/scenarios';
+import { getHist2022Monaco01Bundle } from '@pitwall/scenarios';
+import { getSynDryHighspeed01Bundle, getSynWetStreet01Bundle } from '@pitwall/scenarios/fixtures';
 import {
   advanceTyreState,
   advanceUntil,

@@ -1,8 +1,6 @@
 import {
   getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
-  getSynDanubeGp01Bundle,
-  getSynRivieraGp01Bundle,
 } from '../packages/scenarios/dist/index.js';
 import {
   advanceUntil,
@@ -25,8 +23,8 @@ function percentile(sorted, p) {
 }
 
 function measurePitExecutionDistribution() {
-  const danube = getSynDanubeGp01Bundle();
-  const s0 = initialize(danube, 202605);
+  const hungary = getHist2022Hungary01Bundle();
+  const s0 = initialize(hungary, 202605);
   const car = structuredClone(s0.cars[0]);
   const services = [];
   let slowCount = 0;
@@ -249,8 +247,6 @@ function measureRivalCounterStrategyResponse() {
   };
 }
 
-const riviera = getSynRivieraGp01Bundle();
-const danube = getSynDanubeGp01Bundle();
 const monaco = getHist2022Monaco01Bundle();
 const hungary = getHist2022Hungary01Bundle();
 
@@ -259,14 +255,11 @@ console.log(
     {
       pitExecution: measurePitExecutionDistribution(),
       incidentsByCircuit: {
-        'syn-riviera-gp-01': measureBatchIncidents(riviera, 680_000),
-        'syn-danube-gp-01': measureBatchIncidents(danube, 1_400_000),
         'hist-2022-monaco-01': measureBatchIncidents(monaco, 1_400_000),
         'hist-2022-hungary-01': measureBatchIncidents(hungary, 1_600_000),
       },
       coldHardComparison: {
         'hist-2022-hungary-01': measureColdHardComparison(hungary, 'drv-lec', 'S'),
-        'syn-danube-gp-01': measureColdHardComparison(danube, 'drv-van', 'M'),
       },
       monacoRedFlagVerification: measureMonacoRedFlagVerification(),
       rivalCounterStrategyHungary: measureRivalCounterStrategyResponse(),
