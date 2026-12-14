@@ -147,7 +147,7 @@ export function BriefingScreen({
             </fieldset>
 
             <button type="button" className="race-entry-primary race-takeover-btn" data-testid="start-race-btn" onClick={onStartRace}>
-              接管维修墙 <span aria-hidden="true">→</span>
+              接管策略组 <span aria-hidden="true">→</span>
             </button>
           </section>
         </div>
