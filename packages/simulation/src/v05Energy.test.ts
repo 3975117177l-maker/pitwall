@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { getSynDanubeGp01Bundle, getSynDryHighspeed01Bundle } from '@pitwall/scenarios';
+import {
+  getHist2022Hungary01Bundle,
+  getHist2022Monaco01Bundle,
+  getSynDanubeGp01Bundle,
+  getSynDryHighspeed01Bundle,
+} from '@pitwall/scenarios';
 import {
   advanceUntil,
+  buildPlayerObservation,
   FIXED_STEP_MS,
   getCircuitDrsZones,
   initialize,
+  isInSpecificDrsZone,
   step,
 } from './index.js';
 
@@ -228,5 +235,178 @@ describe('V0.5 Stage 1 — Checkpoint Auto-DRS & ERS Energy Closure', () => {
     dryFuelState.cars.find((c) => c.driverId === pId)!.fuelRemainingKg = 0;
     const starved = advanceUntil(dryFuelState, dryFuelState.simulationTimeMs + 10_000).state.cars.find((c) => c.driverId === pId)!;
     expect(starved.totalDistanceM).toBeLessThan(greenAfter.totalDistanceM - 10);
+  });
+
+  it('calibrates FIA 2022 Hungary (2 zones, shared detection before T14, Zone 1 crossing S/F) and matches open/close for player and rival with zero input', () => {
+    const hun = structuredClone(getHist2022Hungary01Bundle());
+    const s0 = initialize(hun, 20220731);
+    const zones = getCircuitDrsZones(s0.circuit);
+    const obs0 = buildPlayerObservation(s0);
+
+    // Engine & map share the exact same 2 DRS zones (oz-hun-turn12 excluded via drs: false)
+    expect(zones).toHaveLength(2);
+    expect(obs0.track.drsZones).toEqual(zones);
+    const [z1, z2] = zones as [typeof zones[0], typeof zones[0]];
+    expect(z1.detectionPointM).toBe(z2.detectionPointM);
+    expect(z1.startM).toBeGreaterThan(z1.endM); // Zone 1 crosses S/F line (T14 exit -> S/F -> T1)
+    expect(z2.startM).toBeGreaterThan(z1.endM); // Turn 1 gap between Zone 1 end and Zone 2 start
+    expect(z2.startM).toBeLessThan(z2.endM);
+
+    const playerCar = s0.cars.find((c) => c.isPlayer)!;
+    const rivalCar = s0.cars.find((c) => !c.isPlayer && c.driverId !== playerCar.driverId)!;
+    const leadP = s0.cars.find((c) => !c.isPlayer && c.driverId !== rivalCar.driverId)!;
+    const leadR = s0.cars.find(
+      (c) => !c.isPlayer && c.driverId !== rivalCar.driverId && c.driverId !== leadP.driverId,
+    )!;
+
+    const placePair = (chase: typeof playerCar, lead: typeof playerCar, baseM: number) => {
+      const laps = Math.max(40, s0.leaderCompletedLaps);
+      lead.completedLaps = laps;
+      chase.completedLaps = laps;
+      lead.lapDistanceM = baseM + 34; // ~0.55s ahead
+      chase.lapDistanceM = baseM;
+      lead.totalDistanceM = laps * s0.circuit.lengthM + lead.lapDistanceM;
+      chase.totalDistanceM = laps * s0.circuit.lengthM + chase.lapDistanceM;
+      chase.drsEligibleZoneIds = [];
+      chase.drsEligible = false;
+      chase.drsActive = false;
+      lead.drsEligibleZoneIds = [];
+      lead.drsEligible = false;
+      lead.drsActive = false;
+    };
+
+    placePair(playerCar, leadP, z1.detectionPointM - 30);
+    placePair(rivalCar, leadR, z1.detectionPointM - 130);
+    for (const c of s0.cars) {
+      if (![playerCar.driverId, rivalCar.driverId, leadP.driverId, leadR.driverId].includes(c.driverId)) {
+        c.completedLaps = 38;
+        c.lapDistanceM = 1800;
+        c.totalDistanceM = 38 * s0.circuit.lengthM + 1800;
+      }
+    }
+
+    const track = {
+      player: { z1PreSf: false, z1PostSf: false, t1Closed: false, z2Open: false, z2Closed: false, mismatches: 0 },
+      rival: { z1PreSf: false, z1PostSf: false, t1Closed: false, z2Open: false, z2Closed: false, mismatches: 0 },
+    };
+
+    let state = s0;
+    for (let i = 0; i < 160; i += 1) {
+      state = step(state, { dtMs: FIXED_STEP_MS, commands: [] }).state;
+      for (const [key, id] of [
+        ['player', playerCar.driverId],
+        ['rival', rivalCar.driverId],
+      ] as const) {
+        const c = state.cars.find((x) => x.driverId === id)!;
+        const inZ1 = isInSpecificDrsZone(z1, c.lapDistanceM);
+        const inZ2 = isInSpecificDrsZone(z2, c.lapDistanceM);
+        if (c.drsActive && !inZ1 && !inZ2) track[key].mismatches += 1;
+
+        if (inZ1 && c.lapDistanceM >= z1.startM && c.drsActive) track[key].z1PreSf = true;
+        if (inZ1 && c.lapDistanceM <= z1.endM && c.drsActive) track[key].z1PostSf = true;
+        if (track[key].z1PostSf && c.lapDistanceM > z1.endM && c.lapDistanceM < z2.startM && !c.drsActive && c.drsEligible) {
+          track[key].t1Closed = true;
+        }
+        if (inZ2 && c.drsActive) track[key].z2Open = true;
+        if (track[key].z2Open && c.lapDistanceM > z2.endM && c.lapDistanceM < 2500 && !c.drsActive && !c.drsEligible) {
+          track[key].z2Closed = true;
+        }
+      }
+    }
+
+    for (const key of ['player', 'rival'] as const) {
+      expect(track[key].mismatches).toBe(0);
+      expect(track[key].z1PreSf).toBe(true);
+      expect(track[key].z1PostSf).toBe(true);
+      expect(track[key].t1Closed).toBe(true);
+      expect(track[key].z2Open).toBe(true);
+      expect(track[key].z2Closed).toBe(true);
+    }
+  });
+
+  it('calibrates FIA 2022 Monaco (1 zone after T19 crossing S/F, detection after T16) and matches open/close for player and rival with zero input', () => {
+    const mon = structuredClone(getHist2022Monaco01Bundle());
+    const s0 = initialize(mon, 20220529);
+    // Dry surface so global DRS is enabled on Monaco
+    s0.track.sectorWetness = [0.05, 0.05, 0.05];
+    s0.weather.rainIntensity = 0;
+
+    const zones = getCircuitDrsZones(s0.circuit);
+    const obs0 = buildPlayerObservation(s0);
+
+    // Engine & map share the exact same 1 DRS zone (oz-nouvelle-chicane excluded via drs: false)
+    expect(zones).toHaveLength(1);
+    expect(obs0.track.drsZones).toEqual(zones);
+    const z1 = zones[0]!;
+    expect(z1.detectionPointM).toBeLessThan(z1.startM);
+    expect(z1.startM).toBeGreaterThan(z1.endM); // Crosses S/F line (T19 exit -> S/F -> Sainte Devote)
+
+    const playerCar = s0.cars.find((c) => c.isPlayer)!;
+    const rivalCar = s0.cars.find((c) => !c.isPlayer && c.driverId !== playerCar.driverId)!;
+    const leadP = s0.cars.find((c) => !c.isPlayer && c.driverId !== rivalCar.driverId)!;
+    const leadR = s0.cars.find(
+      (c) => !c.isPlayer && c.driverId !== rivalCar.driverId && c.driverId !== leadP.driverId,
+    )!;
+
+    const placePair = (chase: typeof playerCar, lead: typeof playerCar, baseM: number) => {
+      const laps = Math.max(20, s0.leaderCompletedLaps);
+      lead.completedLaps = laps;
+      chase.completedLaps = laps;
+      lead.lapDistanceM = baseM + 30;
+      chase.lapDistanceM = baseM;
+      lead.totalDistanceM = laps * s0.circuit.lengthM + lead.lapDistanceM;
+      chase.totalDistanceM = laps * s0.circuit.lengthM + chase.lapDistanceM;
+      chase.drsEligibleZoneIds = [];
+      chase.drsEligible = false;
+      chase.drsActive = false;
+      lead.drsEligibleZoneIds = [];
+      lead.drsEligible = false;
+      lead.drsActive = false;
+    };
+
+    placePair(playerCar, leadP, z1.detectionPointM - 25);
+    placePair(rivalCar, leadR, z1.detectionPointM - 120);
+    for (const c of s0.cars) {
+      if (![playerCar.driverId, rivalCar.driverId, leadP.driverId, leadR.driverId].includes(c.driverId)) {
+        c.completedLaps = 18;
+        c.lapDistanceM = 1400;
+        c.totalDistanceM = 18 * s0.circuit.lengthM + 1400;
+      }
+    }
+
+    const track = {
+      player: { eligibleBeforeStart: false, openPreSf: false, openPostSf: false, closedAfterEnd: false, mismatches: 0 },
+      rival: { eligibleBeforeStart: false, openPreSf: false, openPostSf: false, closedAfterEnd: false, mismatches: 0 },
+    };
+
+    let state = s0;
+    for (let i = 0; i < 110; i += 1) {
+      state = step(state, { dtMs: FIXED_STEP_MS, commands: [] }).state;
+      for (const [key, id] of [
+        ['player', playerCar.driverId],
+        ['rival', rivalCar.driverId],
+      ] as const) {
+        const c = state.cars.find((x) => x.driverId === id)!;
+        const inZ1 = isInSpecificDrsZone(z1, c.lapDistanceM);
+        if (c.drsActive && !inZ1) track[key].mismatches += 1;
+
+        if (c.drsEligible && !c.drsActive && c.lapDistanceM >= z1.detectionPointM && c.lapDistanceM < z1.startM) {
+          track[key].eligibleBeforeStart = true;
+        }
+        if (inZ1 && c.lapDistanceM >= z1.startM && c.drsActive) track[key].openPreSf = true;
+        if (inZ1 && c.lapDistanceM <= z1.endM && c.drsActive) track[key].openPostSf = true;
+        if (track[key].openPostSf && c.lapDistanceM > z1.endM && c.lapDistanceM < 2000 && !c.drsActive && !c.drsEligible) {
+          track[key].closedAfterEnd = true;
+        }
+      }
+    }
+
+    for (const key of ['player', 'rival'] as const) {
+      expect(track[key].mismatches).toBe(0);
+      expect(track[key].eligibleBeforeStart).toBe(true);
+      expect(track[key].openPreSf).toBe(true);
+      expect(track[key].openPostSf).toBe(true);
+      expect(track[key].closedAfterEnd).toBe(true);
+    }
   });
 });

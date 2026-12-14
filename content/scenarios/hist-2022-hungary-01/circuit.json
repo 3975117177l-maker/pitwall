@@ -57,18 +57,25 @@
   "overtakingZones": [
     {
       "id": "oz-hun-turn1",
-      "startM": 80,
-      "endM": 480,
+      "drs": true,
+      "drsLabel": "DRS 1",
+      "detectionPointM": 3720,
+      "startM": 3940,
+      "endM": 325,
       "difficulty": 0.42
     },
     {
       "id": "oz-hun-turn2",
-      "startM": 680,
-      "endM": 1020,
+      "drs": true,
+      "drsLabel": "DRS 2",
+      "detectionPointM": 3720,
+      "startM": 445,
+      "endM": 795,
       "difficulty": 0.64
     },
     {
       "id": "oz-hun-turn12",
+      "drs": false,
       "startM": 3180,
       "endM": 3520,
       "difficulty": 0.72
@@ -78,42 +85,42 @@
     {
       "number": 1,
       "name": "Turn 1",
-      "distanceM": 440
+      "distanceM": 360
     },
     {
       "number": 2,
       "name": "Turn 2",
-      "distanceM": 920
+      "distanceM": 850
     },
     {
       "number": 4,
       "name": "Mansell",
-      "distanceM": 1580
+      "distanceM": 1540
     },
     {
       "number": 6,
       "name": "Chicane",
-      "distanceM": 2080
+      "distanceM": 2110
     },
     {
       "number": 11,
       "name": "Fast Right",
-      "distanceM": 2920
+      "distanceM": 2840
     },
     {
       "number": 12,
       "name": "Right Hairpin",
-      "distanceM": 3420
+      "distanceM": 3250
     },
     {
       "number": 13,
       "name": "Hairpin",
-      "distanceM": 3740
+      "distanceM": 3525
     },
     {
       "number": 14,
       "name": "Final Bend",
-      "distanceM": 4090
+      "distanceM": 3805
     }
   ],
   "drainageRatePerMin": 0.11,

@@ -587,6 +587,7 @@ export interface PlayerObservation {
     drsDisabledReason: string | null;
     drsZones: Array<{
       id: string;
+      label: string;
       startM: number;
       endM: number;
       detectionPointM: number;

@@ -46,7 +46,11 @@ function findOvertakingZone(
   lapDistanceM: number,
 ): { id: string; difficulty: number } {
   for (const zone of state.circuit.overtakingZones) {
-    if (lapDistanceM >= zone.startM && lapDistanceM <= zone.endM) {
+    const inZone =
+      zone.startM <= zone.endM
+        ? lapDistanceM >= zone.startM && lapDistanceM <= zone.endM
+        : lapDistanceM >= zone.startM || lapDistanceM <= zone.endM;
+    if (inZone) {
       return { id: zone.id, difficulty: zone.difficulty };
     }
   }

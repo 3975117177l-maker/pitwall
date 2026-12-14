@@ -5,6 +5,7 @@ export interface PolylineSampler {
   totalLength: number;
   svgPathData: string;
   sampleAt: (progress01: number) => Point2D;
+  sampleTangentAt: (progress01: number) => Point2D;
   sampleNormalAt: (progress01: number) => Point2D;
   sliceSvgPath: (startNorm: number, endNorm: number) => string;
 }
@@ -53,6 +54,7 @@ export function buildSmoothPolyline(
       totalLength: 0,
       svgPathData: '',
       sampleAt: () => ({ ...pt }),
+      sampleTangentAt: () => ({ x: 1, y: 0 }),
       sampleNormalAt: () => ({ x: 0, y: -1 }),
       sliceSvgPath: () => '',
     };
@@ -126,6 +128,11 @@ export function buildSmoothPolyline(
 
   const sampleAt = (progress01: number): Point2D => sampleWithIndex(progress01).pt;
 
+  const sampleTangentAt = (progress01: number): Point2D => {
+    const { tx, ty } = sampleWithIndex(progress01);
+    return { x: tx, y: ty };
+  };
+
   const sampleNormalAt = (progress01: number): Point2D => {
     const { tx, ty } = sampleWithIndex(progress01);
     return { x: -ty, y: tx };
@@ -137,10 +144,28 @@ export function buildSmoothPolyline(
       : '';
 
   const sliceSvgPath = (startNorm: number, endNorm: number): string => {
-    const steps = 28;
+    if (!closed) {
+      const s = Math.max(0, Math.min(1, startNorm));
+      const e = Math.max(0, Math.min(1, endNorm));
+      const steps = 28;
+      const pts: Point2D[] = [];
+      for (let i = 0; i <= steps; i += 1) {
+        pts.push(sampleAt(s + ((e - s) * i) / steps));
+      }
+      return `M ${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')}`;
+    }
+    // Closed loop: always trace forward in driving direction, wrapping across S/F (1.0 -> 0.0)
+    // when endNorm < startNorm.
+    const s = ((startNorm % 1) + 1) % 1;
+    let e = endNorm === 1 ? 1 : ((endNorm % 1) + 1) % 1;
+    if (e < s) {
+      e += 1;
+    }
+    const span = Math.max(0, e - s);
+    const steps = Math.max(28, Math.ceil(span * 140));
     const pts: Point2D[] = [];
     for (let i = 0; i <= steps; i += 1) {
-      const p = startNorm + ((endNorm - startNorm) * i) / steps;
+      const p = s + (span * i) / steps;
       pts.push(sampleAt(p));
     }
     return `M ${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')}`;
@@ -151,6 +176,7 @@ export function buildSmoothPolyline(
     totalLength,
     svgPathData,
     sampleAt,
+    sampleTangentAt,
     sampleNormalAt,
     sliceSvgPath,
   };

@@ -45,12 +45,16 @@
   "overtakingZones": [
     {
       "id": "oz-sainte-devote",
-      "startM": 90,
-      "endM": 380,
+      "drs": true,
+      "drsLabel": "DRS 1",
+      "detectionPointM": 2930,
+      "startM": 3135,
+      "endM": 295,
       "difficulty": 0.84
     },
     {
       "id": "oz-nouvelle-chicane",
+      "drs": false,
       "startM": 1920,
       "endM": 2230,
       "difficulty": 0.82
@@ -60,7 +64,7 @@
     {
       "number": 1,
       "name": "Sainte Devote",
-      "distanceM": 280
+      "distanceM": 312
     },
     {
       "number": 3,
@@ -95,17 +99,17 @@
     {
       "number": 15,
       "name": "Swimming Pool",
-      "distanceM": 2780
+      "distanceM": 2820
     },
     {
       "number": 18,
       "name": "La Rascasse",
-      "distanceM": 3080
+      "distanceM": 3020
     },
     {
       "number": 19,
       "name": "Anthony Noghes",
-      "distanceM": 3210
+      "distanceM": 3085
     }
   ],
   "drainageRatePerMin": 0.09,

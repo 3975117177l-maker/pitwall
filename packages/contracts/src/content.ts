@@ -66,6 +66,8 @@ export interface OvertakingZoneDef {
   difficulty: number;
   /** Whether this overtaking zone acts as a DRS zone (defaults to true unless explicitly false) */
   drs?: boolean;
+  /** Optional display label for the DRS zone (e.g. "DRS 1", "DRS 2") */
+  drsLabel?: string;
   /** Optional DRS detection point distance in meters (defaults to startM - 180m) */
   detectionPointM?: number;
 }

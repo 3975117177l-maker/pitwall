@@ -9,6 +9,7 @@ import type {
 
 export interface CircuitDrsZone {
   id: string;
+  label: string;
   startM: number;
   endM: number;
   detectionPointM: number;
@@ -29,8 +30,9 @@ export function getCircuitDrsZones(circuit: CircuitSchema): CircuitDrsZone[] {
   const len = Math.max(1, circuit.lengthM);
   return circuit.overtakingZones
     .filter((z) => z.drs !== false)
-    .map((z) => ({
+    .map((z, idx) => ({
       id: z.id,
+      label: z.drsLabel ?? `DRS ${idx + 1}`,
       startM: z.startM,
       endM: z.endM,
       detectionPointM: z.detectionPointM ?? ((z.startM - 180 + len) % len),
