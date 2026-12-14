@@ -9,14 +9,18 @@ interface TopControlBarProps {
   speed: PlaybackSpeed;
   difficulty: GameDifficulty;
   autoPauseOnCritical: boolean;
+  enable20xSpeed?: boolean;
+  enableSaveLoad?: boolean;
+  saveNotice?: string | null;
   onTogglePause: () => void;
   onSetSpeed: (speed: PlaybackSpeed) => void;
   onToggleAutoPause: () => void;
   onToggleDifficulty: () => void;
+  onSaveRace?: () => void;
   onBackToBriefing: () => void;
 }
 
-const SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
+const ALL_SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
 
 export function TopControlBar({
   observation,
@@ -25,12 +29,17 @@ export function TopControlBar({
   speed,
   difficulty,
   autoPauseOnCritical,
+  enable20xSpeed = true,
+  enableSaveLoad = true,
+  saveNotice,
   onTogglePause,
   onSetSpeed,
   onToggleAutoPause,
   onToggleDifficulty,
+  onSaveRace,
   onBackToBriefing,
 }: TopControlBarProps) {
+  const speeds = enable20xSpeed ? ALL_SPEEDS : ALL_SPEEDS.filter((s) => s < 20);
   const flagInfo = FLAG_LABELS[observation.globalFlag] ?? {
     label: observation.globalFlag.toUpperCase(),
     tone: 'info',
@@ -54,6 +63,17 @@ export function TopControlBar({
           <button type="button" className="btn-ghost-xs" onClick={onBackToBriefing}>
             简报
           </button>
+          {enableSaveLoad && onSaveRace && (
+            <button
+              type="button"
+              className={`btn-ghost-xs ${saveNotice ? 'is-saved' : ''}`}
+              data-testid="save-race-btn"
+              onClick={onSaveRace}
+              title="保存当前比赛进度到本地存档（每圈也会自动存档）"
+            >
+              {saveNotice ?? '存档'}
+            </button>
+          )}
         </div>
 
         <div className="top-telemetry-strip">
@@ -130,7 +150,7 @@ export function TopControlBar({
             {paused ? '继续' : '暂停'}
           </button>
           <div className="speed-group" role="group" aria-label="时间倍速">
-            {SPEEDS.map((s) => (
+            {speeds.map((s) => (
               <button
                 key={s}
                 type="button"

@@ -8,6 +8,7 @@ import type {
   TyreCompound,
 } from '@pitwall/contracts';
 import { buildRivalObservation } from '../core/observation.js';
+import { computeStandings } from '../core/ranking.js';
 import { emitDiagnostic } from '../core/scheduler.js';
 import { canPitNow } from '../race-control/rulesEngine.js';
 import { advanceTyreState, evaluateCompoundLapTimeMs } from '../tyres/tyreModel.js';
@@ -522,6 +523,7 @@ export function evaluateRivalCommands(
   const teamMap = new Map(state.season.teams.map((t) => [t.id, t]));
   const commands: RaceCommand[] = [];
   const decisionCooldownMs = 12_000;
+  let cachedStandings: ReturnType<typeof computeStandings> | null = null;
 
   for (let idx = 0; idx < state.cars.length; idx += 1) {
     const car = state.cars[idx]!;
@@ -542,7 +544,10 @@ export function evaluateRivalCommands(
       continue;
     }
 
-    const obs = buildRivalObservation(state, car.driverId);
+    if (!cachedStandings) {
+      cachedStandings = computeStandings(state);
+    }
+    const obs = buildRivalObservation(state, car.driverId, cachedStandings);
 
     // Opportunistic red-flag free swap onto best available compound for current wetness
     if (canRedFlagFreeSwap) {

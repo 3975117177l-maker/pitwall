@@ -1,4 +1,10 @@
-import type { GameDifficulty, ScenarioBundle, ScenarioCatalogEntry } from '@pitwall/contracts';
+import type {
+  GameDifficulty,
+  SaveSlotSummary,
+  ScenarioBundle,
+  ScenarioCatalogEntry,
+} from '@pitwall/contracts';
+import type { SaveCompatibilityResult } from '../app/saveManager.js';
 import { COMPOUND_META } from './format.js';
 
 interface BriefingScreenProps {
@@ -7,9 +13,12 @@ interface BriefingScreenProps {
   loadWarning: string | null;
   bundle: ScenarioBundle;
   difficulty: GameDifficulty;
+  savedSlot?: { summary: SaveSlotSummary; compatibility: SaveCompatibilityResult } | null;
   onSelectScenario: (scenarioId: string) => void;
   onSelectDifficulty: (mode: GameDifficulty) => void;
   onStartRace: () => void;
+  onResumeSave?: () => void;
+  onDeleteSave?: () => void;
 }
 
 export function BriefingScreen({
@@ -18,9 +27,12 @@ export function BriefingScreen({
   loadWarning,
   bundle,
   difficulty,
+  savedSlot,
   onSelectScenario,
   onSelectDifficulty,
   onStartRace,
+  onResumeSave,
+  onDeleteSave,
 }: BriefingScreenProps) {
   const { scenario, circuit, drivers, ruleset } = bundle;
   const driverMap = new Map(drivers.drivers.map((d) => [d.id, d]));
@@ -44,6 +56,54 @@ export function BriefingScreen({
         {loadWarning && (
           <div className="action-feedback" role="alert">
             {loadWarning}
+          </div>
+        )}
+
+        {savedSlot && (
+          <div
+            className={`save-resume-banner ${savedSlot.compatibility.compatible ? '' : 'is-incompatible'}`}
+            data-testid="resume-save-card"
+          >
+            <div className="save-resume-info">
+              <div className="save-resume-head">
+                <span className={`pill ${savedSlot.compatibility.compatible ? 'pill-ok' : 'pill-warn'}`}>
+                  {savedSlot.compatibility.compatible ? '本地存档可恢复' : '旧版存档不兼容'}
+                </span>
+                <strong>{savedSlot.summary.scenarioTitle}</strong>
+                <span className="mono muted-sm">
+                  第 {savedSlot.summary.leaderLap}/{savedSlot.summary.scheduledLaps} 圈 ·{' '}
+                  {savedSlot.summary.playerPosSummary} ·{' '}
+                  {savedSlot.summary.difficulty === 'pro' ? '专业' : '休闲'} · Seed #{savedSlot.summary.seed}
+                </span>
+              </div>
+              {!savedSlot.compatibility.compatible && (
+                <div className="save-incompat-reason" data-testid="save-incompatible-notice">
+                  {savedSlot.compatibility.reason}
+                </div>
+              )}
+            </div>
+            <div className="save-resume-actions">
+              {savedSlot.compatibility.compatible && onResumeSave && (
+                <button
+                  type="button"
+                  className="btn-primary btn-sm"
+                  data-testid="resume-save-btn"
+                  onClick={onResumeSave}
+                >
+                  继续上次比赛
+                </button>
+              )}
+              {onDeleteSave && (
+                <button
+                  type="button"
+                  className="btn-control btn-sm"
+                  data-testid="delete-save-btn"
+                  onClick={onDeleteSave}
+                >
+                  {savedSlot.compatibility.compatible ? '删除存档' : '清除旧存档'}
+                </button>
+              )}
+            </div>
           </div>
         )}
 

@@ -12,7 +12,7 @@ import {
   buildRaceTraceData,
   buildStintHistoryData,
 } from '@pitwall/strategy-analysis';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { COMPOUND_META, formatLapTime } from './format.js';
 
 export function RaceTraceChart({
@@ -30,7 +30,16 @@ export function RaceTraceChart({
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
-  const data: RaceTraceData = buildRaceTraceData(observation, referenceMode, dualPrediction);
+  const completedLapCount = observation.liveTelemetry.completedLaps.length;
+  const predRev = dualPrediction?.observationRevision ?? -1;
+  const predCompSig = dualPrediction
+    ? `${dualPrediction.carA.targetCompound}:${dualPrediction.carB.targetCompound}`
+    : '';
+  const data: RaceTraceData = useMemo(
+    () => buildRaceTraceData(observation, referenceMode, dualPrediction),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [observation.scenarioId, observation.leaderLap, completedLapCount, referenceMode, predRev, predCompSig],
+  );
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 128 : 225;
   const padL = compact ? 38 : 44;
@@ -54,7 +63,10 @@ export function RaceTraceChart({
   const toY = (val: number) => svgH - padB - ((val - minVal) / spanVal) * plotH;
   const yZero = toY(0);
 
-  const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const playerIds =
+    observation.playerDriverIds && observation.playerDriverIds.length >= 2
+      ? observation.playerDriverIds
+      : observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
   const activeInspectLap = hoverLap ?? pinnedLap;
   const effectiveHoverLap =
     activeInspectLap !== null && activeInspectLap >= data.minLap && activeInspectLap <= data.maxLap
@@ -483,7 +495,12 @@ export function RacePaceChart({
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
-  const data: RacePaceData = buildRacePaceData(observation);
+  const completedLapCount = observation.liveTelemetry.completedLaps.length;
+  const data: RacePaceData = useMemo(
+    () => buildRacePaceData(observation),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [observation.scenarioId, observation.leaderLap, completedLapCount],
+  );
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 128 : 225;
   const padL = compact ? 42 : 48;
@@ -512,7 +529,10 @@ export function RacePaceChart({
   const toY = (sec: number) =>
     svgH - padB - ((Math.min(maxSec, Math.max(minSec, sec)) - minSec) / secSpan) * plotH;
 
-  const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const playerIds =
+    observation.playerDriverIds && observation.playerDriverIds.length >= 2
+      ? observation.playerDriverIds
+      : observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
   const inspectLap = hoverLap ?? pinnedLap;
   const effectivePaceLap =
     inspectLap !== null && inspectLap >= minLap && inspectLap <= maxLap ? inspectLap : null;
@@ -739,7 +759,21 @@ export function StintHistoryChart({
 }) {
   const [hoverDetail, setHoverDetail] = useState<string | null>(null);
   const [pinnedDetail, setPinnedDetail] = useState<string | null>(null);
-  const data: StintHistoryData = buildStintHistoryData(observation, multiStopPlans);
+  const stintCount = observation.liveTelemetry.stints.length;
+  const pendingPitSig = observation.cars
+    .filter((c) => c.isPlayer)
+    .map((c) => `${c.driverId}:${c.pendingPitCompound ?? ''}:${c.pitStops}`)
+    .join('|');
+  const multiStopSig = multiStopPlans
+    ? Object.entries(multiStopPlans)
+        .map(([k, v]) => `${k}:${v.plans.find((p) => p.isRecommended)?.planId ?? ''}:${v.plans[0]?.deltaVsBestMs ?? 0}`)
+        .join('|')
+    : '';
+  const data: StintHistoryData = useMemo(
+    () => buildStintHistoryData(observation, multiStopPlans),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [observation.scenarioId, observation.leaderLap, observation.phase, stintCount, pendingPitSig, multiStopSig],
+  );
   const rowsToShow = data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
   const takeoverBoundary = data.takeoverLap && data.takeoverLap > 1 ? data.takeoverLap : null;

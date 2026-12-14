@@ -1,24 +1,35 @@
-import type {
-  DiagnosticLogEntry,
-  DualCarStrategyPrediction,
-  ErsMode,
-  FuelMode,
-  GameDifficulty,
-  MultiStopStrategySummary,
-  PaceMode,
-  PitRejoinPrediction,
-  PlayerObservation,
-  RaceCommand,
-  RaceEvent,
-  RaceState,
-  ScenarioBundle,
-  TeamOrderMode,
-  TyreCompound,
-  TyreCrossoverSummary,
-  TyreDegCurvePoint,
-  TyreStrategyAnalysis,
+import {
+  ENGINE_VERSION,
+  SAVE_FORMAT_VERSION,
+  type DiagnosticLogEntry,
+  type DualCarStrategyPrediction,
+  type ErsMode,
+  type FuelMode,
+  type GameDifficulty,
+  type MultiStopStrategySummary,
+  type PaceMode,
+  type PitRejoinPrediction,
+  type PlayerObservation,
+  type RaceCommand,
+  type RaceEvent,
+  type RaceState,
+  type SaveSlotEnvelope,
+  type ScenarioBundle,
+  type TeamOrderMode,
+  type TyreCompound,
+  type TyreCrossoverSummary,
+  type TyreDegCurvePoint,
+  type TyreStrategyAnalysis,
 } from '@pitwall/contracts';
-import { buildPlayerObservation, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
+import { computeBundleContentHash } from '@pitwall/scenarios';
+import {
+  advanceBranchUntil,
+  buildPlayerObservation,
+  computeStandings,
+  FIXED_STEP_MS,
+  initialize,
+  step,
+} from '@pitwall/simulation';
 import {
   computeMultiStopPlans,
   computeTyreCrossover,
@@ -90,6 +101,8 @@ export class GameController {
   private lastActionNotice: string | null = null;
   private lastActionByDriver: Record<string, DriverActionFeedback> = {};
   private prevObservation: PlayerObservation | null = null;
+  private lastObservation: PlayerObservation | null = null;
+  private lastObservationRevision = -1;
   private lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
   private pitPredCache = new Map<string, PitRejoinPrediction>();
@@ -131,6 +144,8 @@ export class GameController {
     this.diagnosticLogs = [];
     this.commandCounter = 0;
     this.prevObservation = null;
+    this.lastObservation = null;
+    this.lastObservationRevision = -1;
     this.pitPredCache.clear();
     this.dualPredCache.clear();
     this.crossoverCache = null;
@@ -195,16 +210,22 @@ export class GameController {
     if (this.paused || this.state.phase === 'finished') {
       return this.getSnapshot();
     }
-    this.prevObservation = buildPlayerObservation(this.state, this.recentEvents);
+    this.prevObservation =
+      this.lastObservation ?? buildPlayerObservation(this.state, this.recentEvents);
     const schedule = getTickSchedule(this.speed);
     const totalSteps = Math.max(1, Math.floor(stepsCount ?? schedule.stepsPerTick));
-    for (let i = 0; i < totalSteps; i += 1) {
-      if (this.state.phase === 'finished') break;
-      const res = step(this.state, { dtMs: FIXED_STEP_MS });
-      this.state = res.state;
-      this.appendLogs(res.events, res.diagnostics);
-      if (this.autoPauseOnCritical) {
-        const criticalEvt = res.events.find(
+    const targetTimeMs = this.state.simulationTimeMs + totalSteps * FIXED_STEP_MS;
+    const playerIds = this.state.playerDriverIds;
+    let criticalEvt: RaceEvent | undefined;
+
+    // Batch multiple fixed steps with a single clone via the unified simulation kernel
+    const res = advanceBranchUntil(
+      this.state,
+      targetTimeMs,
+      {},
+      (_curState, stepEvents) => {
+        if (!this.autoPauseOnCritical) return false;
+        const found = stepEvents.find(
           (e) =>
             (e.type === 'GLOBAL_PHASE_CHANGED' &&
               (e.payload.phase === 'vsc' ||
@@ -213,16 +234,23 @@ export class GameController {
             e.type === 'WEATHER_CHANGED' ||
             e.type === 'PIT_STOP_ISSUE' ||
             (e.type === 'CAR_RETIRED' &&
-              Boolean(e.driverId && this.state.playerDriverIds.includes(e.driverId))),
+              Boolean(e.driverId && playerIds.includes(e.driverId))),
         );
-        if (criticalEvt) {
-          this.paused = true;
-          const notice = `关键事件已自动暂停：${criticalEvt.message}`;
-          this.lastActionNotice = notice;
-          this.radioCurator.pushRaceControlNotice(notice, this.state.simulationTimeMs, 'critical');
-          break;
+        if (found) {
+          criticalEvt = found;
+          return true;
         }
-      }
+        return false;
+      },
+    );
+
+    this.state = res.state;
+    this.appendLogs(res.events, res.diagnostics);
+    if (criticalEvt) {
+      this.paused = true;
+      const notice = `关键事件已自动暂停：${criticalEvt.message}`;
+      this.lastActionNotice = notice;
+      this.radioCurator.pushRaceControlNotice(notice, this.state.simulationTimeMs, 'critical');
     }
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
     return this.getSnapshot();
@@ -275,7 +303,8 @@ export class GameController {
       };
       return this.getSnapshot();
     }
-    this.prevObservation = buildPlayerObservation(this.state, this.recentEvents);
+    this.prevObservation =
+      this.lastObservation ?? buildPlayerObservation(this.state, this.recentEvents);
     const res = step(this.state, {
       dtMs: FIXED_STEP_MS,
       commands: [cmd],
@@ -452,10 +481,12 @@ export class GameController {
     driverId: string,
     candidateCompound: TyreCompound,
   ): TyreStrategyAnalysis {
-    const key = `${observation.revision}:${driverId}:${candidateCompound}`;
+    const bucket = Math.floor(observation.revision / 4);
+    const car = observation.cars.find((c) => c.driverId === driverId);
+    const key = `${bucket}:${driverId}:${candidateCompound}:${car?.tyreCompound ?? ''}:${car?.pitStops ?? 0}:${observation.phase}`;
     const cached = this.tyreAnalysisCache.get(key);
     if (cached) return cached;
-    if (this.tyreAnalysisCache.size > 24) {
+    if (this.tyreAnalysisCache.size > 32) {
       this.tyreAnalysisCache.clear();
     }
     const analysis = computeTyreStrategyAnalysis(
@@ -472,9 +503,10 @@ export class GameController {
   }
 
   getMultiStopPlans(observation: PlayerObservation, driverId: string): MultiStopStrategySummary {
-    const bucket = Math.floor(observation.revision / 8);
-    const carComp = observation.cars.find((c) => c.driverId === driverId)?.tyreCompound ?? 'M';
-    const key = `${bucket}:${driverId}:${carComp}`;
+    const bucket = Math.floor(observation.revision / 16);
+    const car = observation.cars.find((c) => c.driverId === driverId);
+    const carComp = car?.tyreCompound ?? 'M';
+    const key = `${bucket}:${observation.leaderLap}:${driverId}:${carComp}:${car?.pitStops ?? 0}:${observation.phase}`;
     const cached = this.multiStopCache.get(key);
     if (cached) return cached;
     if (this.multiStopCache.size > 24) {
@@ -485,10 +517,135 @@ export class GameController {
     return plans;
   }
 
+  exportSaveEnvelope(
+    slotId: string,
+    selectedCompounds: Record<string, TyreCompound>,
+  ): SaveSlotEnvelope {
+    const standings = computeStandings(this.state);
+    const pIds = this.state.playerDriverIds;
+    const posStr = pIds
+      .map((id) => {
+        const entry = standings.find((s) => s.car.driverId === id);
+        const code = this.state.drivers[id]?.code ?? id;
+        return `${code} P${entry?.position ?? '-'}`;
+      })
+      .join(' / ');
+
+    return {
+      summary: {
+        slotId,
+        saveFormatVersion: SAVE_FORMAT_VERSION,
+        engineVersion: ENGINE_VERSION,
+        scenarioId: this.bundle.scenario.id,
+        scenarioTitle: this.bundle.scenario.title,
+        scenarioVersion: this.bundle.scenario.version,
+        rulesetVersion: this.bundle.ruleset.version,
+        circuitVersion: this.bundle.circuit.version,
+        contentHash: computeBundleContentHash(this.bundle),
+        fixedStepMs: FIXED_STEP_MS,
+        seed: this.seed,
+        difficulty: this.difficulty,
+        leaderLap: Math.min(this.state.scheduledLaps, this.state.leaderCompletedLaps + 1),
+        scheduledLaps: this.state.scheduledLaps,
+        playerPosSummary: posStr,
+        phase: this.state.phase,
+        savedAtIso: new Date().toISOString(),
+        synthetic: this.bundle.scenario.synthetic,
+      },
+      state: structuredClone(this.state),
+      commandCounter: this.commandCounter,
+      autoPauseOnCritical: this.autoPauseOnCritical,
+      selectedCompounds: { ...selectedCompounds },
+      radioMessages: this.radioCurator.getMessages().map((m) => ({ ...m })),
+      lastActionByDriver: structuredClone(this.lastActionByDriver),
+    };
+  }
+
+  restoreFromSaveEnvelope(
+    bundle: ScenarioBundle,
+    envelope: SaveSlotEnvelope,
+  ): { ok: true; snapshot: GameControllerSnapshot } | { ok: false; reason: string } {
+    const s = envelope.summary;
+    if (s.saveFormatVersion !== SAVE_FORMAT_VERSION) {
+      return {
+        ok: false,
+        reason: `存档格式版本不兼容（存档 v${s.saveFormatVersion}，当前支持 v${SAVE_FORMAT_VERSION}），请重新开始挑战。`,
+      };
+    }
+    if (s.engineVersion !== ENGINE_VERSION) {
+      return {
+        ok: false,
+        reason: `模拟引擎版本已升级（存档 v${s.engineVersion}，当前 v${ENGINE_VERSION}），为避免状态偏差请重新开始挑战。`,
+      };
+    }
+    if (s.fixedStepMs !== FIXED_STEP_MS) {
+      return {
+        ok: false,
+        reason: `模拟步长不兼容（存档 ${s.fixedStepMs}ms，当前 ${FIXED_STEP_MS}ms），请重新开始挑战。`,
+      };
+    }
+    if (
+      s.scenarioId !== bundle.scenario.id ||
+      s.scenarioVersion !== bundle.scenario.version ||
+      s.rulesetVersion !== bundle.ruleset.version ||
+      s.circuitVersion !== bundle.circuit.version
+    ) {
+      return {
+        ok: false,
+        reason: `关卡或规则版本已更新（存档 ${s.scenarioId}@v${s.scenarioVersion}），请重新开始挑战。`,
+      };
+    }
+    const expectedHash = computeBundleContentHash(bundle);
+    if (s.contentHash !== expectedHash) {
+      return {
+        ok: false,
+        reason: '关卡内容校准参数已发生变更，旧存档无法确定性恢复，请重新开始挑战。',
+      };
+    }
+
+    this.bundle = bundle;
+    this.seed = s.seed;
+    this.difficulty = s.difficulty;
+    this.autoPauseOnCritical = envelope.autoPauseOnCritical;
+    this.paused = true;
+    this.speed = 2;
+    this.recentEvents = [];
+    this.diagnosticLogs = [];
+    this.commandCounter = envelope.commandCounter;
+    this.state = structuredClone(envelope.state);
+    this.prevObservation = null;
+    this.lastObservation = null;
+    this.lastObservationRevision = -1;
+    this.pitPredCache.clear();
+    this.dualPredCache.clear();
+    this.crossoverCache = null;
+    this.degCurveCache.clear();
+    this.tyreAnalysisCache.clear();
+    this.multiStopCache.clear();
+    this.lastActionByDriver = structuredClone(envelope.lastActionByDriver ?? {});
+    this.lastActionNotice = null;
+    this.radioCurator.restoreMessages(envelope.radioMessages ?? []);
+    this.radioCurator.pushRaceControlNotice(
+      `已恢复存档：第 ${s.leaderLap}/${s.scheduledLaps} 圈（${s.playerPosSummary}），点击「继续」恢复比赛。`,
+      this.state.simulationTimeMs,
+      'strategic',
+    );
+    this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    return { ok: true, snapshot: this.getSnapshot() };
+  }
+
+  getAuthoritativeStateForTests(): RaceState {
+    return this.state;
+  }
+
   getSnapshot(): GameControllerSnapshot {
     const schedule = getTickSchedule(this.speed);
+    if (!this.lastObservation || this.lastObservationRevision !== this.state.revision) {
+      this.lastObservation = buildPlayerObservation(this.state, this.recentEvents);
+      this.lastObservationRevision = this.state.revision;
+    }
     return {
-      observation: buildPlayerObservation(this.state, this.recentEvents),
+      observation: this.lastObservation,
       prevObservation: this.prevObservation,
       lastTickWallMs: this.lastTickWallMs,
       tickIntervalMs: schedule.wallIntervalMs,

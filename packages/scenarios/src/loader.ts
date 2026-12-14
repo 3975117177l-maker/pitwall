@@ -183,6 +183,29 @@ export function validateScenarioBundle(
   ) {
     throw new ScenarioValidationError('INVALID_GEOMETRY', 'Pit lane geometry bounds are invalid');
   }
+  for (const zone of circuit.overtakingZones) {
+    if (
+      zone.startM < 0 ||
+      zone.startM >= circuit.lengthM ||
+      zone.endM < 0 ||
+      zone.endM > circuit.lengthM ||
+      zone.startM === zone.endM
+    ) {
+      throw new ScenarioValidationError(
+        'INVALID_GEOMETRY',
+        `Overtaking/DRS zone "${zone.id}" bounds (${zone.startM}..${zone.endM}) out of circuit length ${circuit.lengthM}`,
+      );
+    }
+    if (
+      zone.detectionPointM !== undefined &&
+      (zone.detectionPointM < 0 || zone.detectionPointM >= circuit.lengthM)
+    ) {
+      throw new ScenarioValidationError(
+        'INVALID_GEOMETRY',
+        `DRS detectionPointM (${zone.detectionPointM}) on zone "${zone.id}" out of bounds [0, ${circuit.lengthM})`,
+      );
+    }
+  }
 
   // Verify participants & player cars
   const teamIds = new Set(season.teams.map((t) => t.id));
@@ -260,4 +283,30 @@ export function loadScenarioBundle(
   supportedCapabilities?: ReadonlySet<RuleCapability>,
 ): ScenarioBundle {
   return validateScenarioBundle(raw, supportedCapabilities);
+}
+
+/**
+ * Deterministic cross-environment content hash (dual FNV-1a 32-bit -> 16 hex chars)
+ * binding saves and calibration reports to the exact 5-file scenario content.
+ */
+export function computeBundleContentHash(bundle: ScenarioBundle): string {
+  const canonical = JSON.stringify({
+    circuit: bundle.circuit,
+    season: bundle.season,
+    drivers: bundle.drivers,
+    ruleset: bundle.ruleset,
+    scenario: bundle.scenario,
+  });
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const ch = canonical.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch ^ ((i & 0xff) + 1);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const hex1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const hex2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `${hex1}${hex2}`;
 }

@@ -13,7 +13,10 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "verify": "npm run typecheck && npm run check:boundaries && npm test && npm run build"
+    "scenarios:validate": "node scripts/validate-scenarios.mjs",
+    "scenarios:scaffold": "node scripts/scaffold-scenario.mjs",
+    "release:check": "node scripts/release-check.mjs",
+    "verify": "npm run typecheck && npm run check:boundaries && npm test && npm run build && npm run scenarios:validate"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

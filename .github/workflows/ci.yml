@@ -33,8 +33,10 @@ jobs:
       - name: Run Core Unit & Invariant Tests
         run: npm test
 
-      - name: Build Workspaces
+      - name: Build Workspaces (Public Mode)
+        env:
+          VITE_ENABLE_PENDING_SCENARIOS: 'false'
         run: npm run build
 
-      - name: Verify Isolated Python Pipeline Boundary
-        run: python3 -m unittest discover -s tools/data-pipeline/tests
+      - name: Validate All Scenarios & Release Isolation Gate
+        run: npm run release:check

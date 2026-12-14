@@ -70,6 +70,16 @@ export class RadioFeedCurator {
     this.messages = [...this.messages, entry].slice(-MAX_CURATED_MESSAGES);
   }
 
+  restoreMessages(messages: CuratedRadioMessage[]): void {
+    this.messages = messages.slice(-MAX_CURATED_MESSAGES).map((m) => ({ ...m }));
+    this.dedupeLastSeen.clear();
+    for (const m of this.messages) {
+      this.dedupeLastSeen.set(m.dedupeKey, m.simulationTimeMs);
+    }
+    const last = this.messages[this.messages.length - 1];
+    this.alertBanner = last ? `${last.tag} · ${last.message}` : null;
+  }
+
   getMessages(): CuratedRadioMessage[] {
     return this.messages;
   }

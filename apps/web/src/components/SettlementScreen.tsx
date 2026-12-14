@@ -1,12 +1,17 @@
-import type { PlayerObservation, RaceTraceReferenceMode } from '@pitwall/contracts';
-import { useState } from 'react';
+import type { GameDifficulty, PlayerObservation, RaceTraceReferenceMode } from '@pitwall/contracts';
+import { useMemo, useState } from 'react';
+import { buildShareReport } from '../app/resultShare.js';
 import { RacePaceChart, RaceTraceChart, StintHistoryChart } from './StrategyCharts.js';
 import { COMPOUND_META, formatDelta, formatGap, formatLapTime, formatRaceClock } from './format.js';
 
 interface SettlementScreenProps {
   observation: PlayerObservation;
   seed: number;
+  difficulty: GameDifficulty;
+  enableShareCard?: boolean;
   onRestartSameSeed: () => void;
+  onRestartNewSeed: () => void;
+  onShareResult?: (method: 'copy' | 'download') => void;
   onBackToBriefing: () => void;
 }
 
@@ -39,10 +44,68 @@ function getFinishReasonLabel(
 export function SettlementScreen({
   observation,
   seed,
+  difficulty,
+  enableShareCard = true,
   onRestartSameSeed,
+  onRestartNewSeed,
+  onShareResult,
   onBackToBriefing,
 }: SettlementScreenProps) {
   const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const shareReport = useMemo(
+    () => buildShareReport(observation, seed, difficulty),
+    [observation, seed, difficulty],
+  );
+
+  const handleCopyShareText = async () => {
+    setShareOpen(true);
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareReport.plainText);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareReport.plainText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    setCopyStatus(copied ? '战报已复制到剪贴板' : '已生成战报，请手动复制下方文本');
+    onShareResult?.('copy');
+  };
+
+  const handleDownloadShareCard = () => {
+    setShareOpen(true);
+    try {
+      const blob = new Blob([shareReport.svgCard], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = shareReport.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setCopyStatus(`已导出战报图卡：${shareReport.fileName}`);
+    } catch {
+      setCopyStatus('导出失败，请使用文本复制');
+    }
+    onShareResult?.('download');
+  };
   const summary = observation.summary;
   const codeOf = (id: string) =>
     observation.cars.find((c) => c.driverId === id)?.driverCode ?? id;
@@ -496,6 +559,53 @@ export function SettlementScreen({
           </div>
         </div>
 
+        {enableShareCard && (
+          <div className="briefing-panel share-result-panel" data-testid="share-result-panel">
+            <div className="share-panel-head">
+              <div>
+                <h2>成绩分享与策略战报</h2>
+                <span className="muted-sm">突出我方策略与历史/参考基准对比（不含未授权原始数据或个人隐私）</span>
+              </div>
+              <div className="share-btn-row">
+                <button
+                  type="button"
+                  className="btn-control"
+                  data-testid="copy-share-text-btn"
+                  onClick={handleCopyShareText}
+                >
+                  复制战报文本
+                </button>
+                <button
+                  type="button"
+                  className="btn-control"
+                  data-testid="download-share-card-btn"
+                  onClick={handleDownloadShareCard}
+                >
+                  导出战报图卡 (SVG)
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  data-testid="toggle-share-preview-btn"
+                  onClick={() => setShareOpen((v) => !v)}
+                >
+                  {shareOpen ? '收起预览' : '预览战报'}
+                </button>
+              </div>
+            </div>
+            {copyStatus && (
+              <div className="share-status-note" data-testid="share-copy-status">
+                {copyStatus}
+              </div>
+            )}
+            {shareOpen && (
+              <pre className="share-preview-box mono" data-testid="share-preview-box">
+                {shareReport.plainText}
+              </pre>
+            )}
+          </div>
+        )}
+
         <div className="briefing-actions">
           <button
             type="button"
@@ -504,6 +614,14 @@ export function SettlementScreen({
             onClick={onRestartSameSeed}
           >
             同种子重新挑战
+          </button>
+          <button
+            type="button"
+            className="btn-control"
+            data-testid="restart-new-seed-btn"
+            onClick={onRestartNewSeed}
+          >
+            新种子重新挑战
           </button>
           <button type="button" className="btn-control" onClick={onBackToBriefing}>
             返回简报

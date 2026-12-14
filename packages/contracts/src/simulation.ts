@@ -536,6 +536,48 @@ export interface RaceSummaryView {
   referenceComparison?: ScenarioSchema['historicalReference'];
 }
 
+export const ENGINE_VERSION = '0.6.0';
+export const SAVE_FORMAT_VERSION = 1;
+
+export interface SaveSlotSummary {
+  slotId: string;
+  saveFormatVersion: number;
+  engineVersion: string;
+  scenarioId: string;
+  scenarioTitle: string;
+  scenarioVersion: string;
+  rulesetVersion: string;
+  circuitVersion: string;
+  contentHash: string;
+  fixedStepMs: number;
+  seed: number;
+  difficulty: GameDifficulty;
+  leaderLap: number;
+  scheduledLaps: number;
+  playerPosSummary: string;
+  phase: RacePhase;
+  savedAtIso: string;
+  synthetic: boolean;
+}
+
+export interface SaveSlotEnvelope {
+  summary: SaveSlotSummary;
+  state: RaceState;
+  commandCounter: number;
+  autoPauseOnCritical: boolean;
+  selectedCompounds: Record<string, TyreCompound>;
+  radioMessages: Array<{
+    id: string;
+    simulationTimeMs: number;
+    severity: 'critical' | 'high' | 'strategic';
+    category: 'race_control' | 'player' | 'rival';
+    tag: string;
+    message: string;
+    dedupeKey: string;
+  }>;
+  lastActionByDriver: Record<string, { text: string; tone: 'ok' | 'warn'; atMs: number }>;
+}
+
 /**
  * Strictly isolated read-only player view.
  * Excludes rngState, future weatherSchedule, future raceControlSchedule, rivalPendingCommands, and historicalReference.
@@ -547,6 +589,7 @@ export interface PlayerObservation {
   scenarioId: string;
   scenarioVersion: string;
   scenarioTitle: string;
+  playerDriverIds: [string, string];
   synthetic: boolean;
   licenseStatus: 'synthetic-internal' | 'licensed' | 'pending';
   provenanceNote: string;

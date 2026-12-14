@@ -286,6 +286,22 @@ export function TrackMap({
       const prevObs = snap.prevObservation;
       const isFrozen = snap.paused || obs.phase === 'finished';
 
+      // Fast-path: skip per-car DOM/Map work while paused at the exact same revision after initial draw
+      if (isFrozen && wasFrozen && obs.revision === frozenAtRevision && lastRenderedCoords.size === obs.cars.length) {
+        window.__pitwallAnimStats = {
+          rafFrames: frameCount,
+          interpolatedMoves,
+          perCarMoves:
+            obs.cars.length > 0 ? Math.min(...obs.cars.map((c) => perCarMoveCount.get(c.driverId) ?? 0)) : 0,
+          avgFrameMs: frameCount > 0 ? Math.round((totalFrameMs / frameCount) * 100) / 100 : 0,
+          maxFrameMs: Math.round(maxFrameMs * 100) / 100,
+          stallsOver250ms,
+          pausedFrozen: true,
+        };
+        rafId = window.requestAnimationFrame(animate);
+        return;
+      }
+
       let alpha = 1;
       if (isFrozen) {
         if (!wasFrozen) {

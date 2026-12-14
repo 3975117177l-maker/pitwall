@@ -2713,6 +2713,104 @@ tr.is-exhausted-comp {
   gap: 4px;
 }
 
+/* Sprint 6: Save / Resume Banner & Result Share Panel */
+.btn-ghost-xs.is-saved {
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #6ee7b7;
+}
+
+.save-resume-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+}
+
+.save-resume-banner.is-incompatible {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.save-resume-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.save-resume-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.save-incompat-reason {
+  font-size: 11.5px;
+  color: #fcd34d;
+}
+
+.save-resume-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.share-result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-panel-head h2 {
+  margin: 0 0 2px;
+}
+
+.share-btn-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.share-status-note {
+  font-size: 11.5px;
+  color: #6ee7b7;
+}
+
+.share-preview-box {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0b0e14;
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #e2e8f0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .review-lap-svg {
   width: 100%;
   height: 150px;

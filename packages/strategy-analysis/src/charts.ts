@@ -22,8 +22,15 @@ function median(values: number[]): number | null {
     : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
+function getStablePlayerIds(observation: PlayerObservation): string[] {
+  if (observation.playerDriverIds && observation.playerDriverIds.length >= 2) {
+    return [observation.playerDriverIds[0], observation.playerDriverIds[1]];
+  }
+  return observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+}
+
 function selectFeaturedDriverIds(observation: PlayerObservation, maxRivals = 3): string[] {
-  const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const playerIds = getStablePlayerIds(observation);
   const rivals = observation.cars
     .filter((c) => !c.isPlayer && c.status !== 'retired')
     .slice(0, maxRivals)
@@ -37,7 +44,7 @@ export function buildRaceTraceData(
   dualPrediction?: DualCarStrategyPrediction | null,
 ): RaceTraceData {
   const lt = observation.liveTelemetry;
-  const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const playerIds = getStablePlayerIds(observation);
   const carAId = playerIds[0];
   const carBId = playerIds[1];
   const featuredIds = selectFeaturedDriverIds(observation, 3);

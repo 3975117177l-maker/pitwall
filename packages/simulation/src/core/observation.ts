@@ -13,22 +13,43 @@ import { isMandatoryDryRuleSatisfied } from '../race-control/rulesEngine.js';
 import { evaluateGlobalDrs, getCircuitDrsZones } from '../energy/energyModel.js';
 import { computeTyreCliffRisk } from '../tyres/tyreModel.js';
 
+const polylineLengthCache = new WeakMap<
+  Point2D[],
+  { closedLengths?: { lengths: number[]; totalLen: number }; openLengths?: { lengths: number[]; totalLen: number } }
+>();
+
+function getPolylineLengths(points: Point2D[], closed: boolean): { lengths: number[]; totalLen: number } {
+  let entry = polylineLengthCache.get(points);
+  if (!entry) {
+    entry = {};
+    polylineLengthCache.set(points, entry);
+  }
+  const existing = closed ? entry.closedLengths : entry.openLengths;
+  if (existing) return existing;
+
+  const segCount = closed ? points.length : points.length - 1;
+  const lengths: number[] = new Array(segCount);
+  let totalLen = 0;
+  for (let i = 0; i < segCount; i += 1) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    lengths[i] = len;
+    totalLen += len;
+  }
+  const computed = { lengths, totalLen };
+  if (closed) entry.closedLengths = computed;
+  else entry.openLengths = computed;
+  return computed;
+}
+
 function interpolatePolyline(points: Point2D[], progress01: number, closed: boolean): Point2D {
   if (points.length === 0) return { x: 0, y: 0 };
   if (points.length === 1) return { ...points[0]! };
 
   const wrapped = closed ? ((progress01 % 1) + 1) % 1 : Math.max(0, Math.min(1, progress01));
   const segCount = closed ? points.length : points.length - 1;
-
-  const lengths: number[] = [];
-  let totalLen = 0;
-  for (let i = 0; i < segCount; i += 1) {
-    const a = points[i]!;
-    const b = points[(i + 1) % points.length]!;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    lengths.push(len);
-    totalLen += len;
-  }
+  const { lengths, totalLen } = getPolylineLengths(points, closed);
 
   if (totalLen <= 1e-6) return { ...points[0]! };
 
@@ -276,6 +297,7 @@ export function buildPlayerObservation(
     scenarioId: state.scenarioId,
     scenarioVersion: state.scenarioVersion,
     scenarioTitle: state.scenarioTitle,
+    playerDriverIds: [state.playerDriverIds[0], state.playerDriverIds[1]],
     synthetic: state.synthetic,
     licenseStatus: state.licenseStatus,
     provenanceNote: state.provenanceNote,
@@ -324,8 +346,12 @@ export function buildPlayerObservation(
   };
 }
 
-export function buildRivalObservation(state: RaceState, driverId: string): RivalObservation {
-  const standings = computeStandings(state);
+export function buildRivalObservation(
+  state: RaceState,
+  driverId: string,
+  precomputedStandings?: ReturnType<typeof computeStandings>,
+): RivalObservation {
+  const standings = precomputedStandings ?? computeStandings(state);
   const ownStanding = standings.find((s) => s.car.driverId === driverId);
   if (!ownStanding) {
     throw new Error(`Driver "${driverId}" not found in race state`);
