@@ -2121,7 +2121,7 @@ tr.is-exhausted-comp {
 
 .desktop-dual-commands {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -2130,20 +2130,22 @@ tr.is-exhausted-comp {
 }
 
 .car-cmd-card {
+  min-width: 0;
   background: var(--panel-well);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 8px;
+  padding: 6px 9px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .car-cmd-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 26px;
 }
 
 .car-cmd-identity {
@@ -2152,14 +2154,29 @@ tr.is-exhausted-comp {
   gap: 5px;
   font-size: 11.5px;
   min-width: 0;
+  flex: 1;
   flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.car-driver-tag {
+  min-width: 50px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cmd-status-pill {
-  font-size: 10.5px;
-  color: var(--warn);
+  font-size: 10px;
+  color: #94a3b8;
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cmd-status-pill.is-pending {
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .ers-status-chip {
@@ -2262,28 +2279,104 @@ tr.is-exhausted-comp {
 }
 
 .car-cmd-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 3fr 4fr 3fr;
+  gap: 8px;
+  align-items: stretch;
 }
 
 .pit-action-cluster {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
+.order-dropdown-wrap,
 .tyre-dropdown-wrap {
   position: relative;
+}
+
+.order-dropdown-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 11px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.order-dropdown-btn.open {
+  border-color: #ffffff;
+  background: var(--panel-elev);
+}
+
+.order-dropdown-btn.is-active-order {
+  border-color: rgba(56, 189, 248, 0.68);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.order-popover-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 65;
+  width: 148px;
+  background: #121620;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.order-pick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 11px;
+  background: var(--panel);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #cbd5e1;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.order-pick-btn:hover:not(:disabled) {
+  background: var(--panel-elev);
+  color: #ffffff;
+}
+
+.order-pick-btn.active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.order-pick-mark {
+  font-size: 9.5px;
+  color: #38bdf8;
 }
 
 .tyre-dropdown-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 6px;
+  padding: 4px 7px;
   font-size: 11px;
   background: var(--panel);
   border: 1px solid var(--border-strong);
@@ -2309,7 +2402,7 @@ tr.is-exhausted-comp {
 .tyre-popover-menu {
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 60;
   width: 268px;
   background: #121620;
@@ -2372,23 +2465,23 @@ tr.is-exhausted-comp {
   color: var(--muted);
 }
 
-.action-btn-row {
-  display: flex;
+.mode-group-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 5px;
-  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.control-chip-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.ctrl-prefix {
-  font-size: 10px;
-  color: var(--muted);
+.mode-group-label {
+  font-size: 10.5px;
+  color: #94a3b8;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .btn-box {
@@ -2396,7 +2489,7 @@ tr.is-exhausted-comp {
   border-color: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 4px 10px;
   font-size: 11px;
   white-space: nowrap;
 }
@@ -2407,79 +2500,122 @@ tr.is-exhausted-comp {
 }
 
 .btn-cancel-pit {
-  padding: 4px 6px;
+  padding: 4px 7px;
   font-size: 10.5px;
   white-space: nowrap;
 }
 
 .pace-group,
 .ers-group,
-.fuel-group,
-.order-group {
-  display: inline-flex;
+.fuel-group {
+  display: grid;
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 5px;
   overflow: hidden;
-  background: var(--panel);
+  background: #10141c;
+}
+
+.pace-group,
+.fuel-group {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ers-group {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .btn-pace,
 .btn-ers,
-.btn-fuel,
-.btn-order {
+.btn-fuel {
   border: none;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 0;
-  padding: 4px 5px;
-  font-size: 10px;
+  padding: 4px 4px;
+  font-size: 11px;
+  line-height: 1.2;
   background: transparent;
-  color: var(--muted);
+  color: #94a3b8;
+  white-space: nowrap;
+  text-align: center;
+  min-height: 24px;
+}
+
+.btn-pace:hover:not(:disabled):not(.active),
+.btn-ers:hover:not(:disabled):not(.active),
+.btn-fuel:hover:not(:disabled):not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
 }
 
 .btn-pace:last-child,
 .btn-ers:last-child,
-.btn-fuel:last-child,
-.btn-order:last-child {
+.btn-fuel:last-child {
   border-right: none;
 }
 
 .btn-pace.active {
-  background: rgba(52, 211, 153, 0.16);
+  background: rgba(226, 232, 240, 0.16);
+  color: #f8fafc;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.48);
+}
+
+.btn-pace.mode-save.active {
+  background: rgba(16, 185, 129, 0.24);
   color: #6ee7b7;
-  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.68);
+}
+
+.btn-pace.mode-push.active {
+  background: rgba(249, 115, 22, 0.26);
+  color: #fdba74;
+  box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.72);
 }
 
 .btn-ers.active {
-  background: rgba(245, 185, 66, 0.2);
-  color: #fde047;
-  font-weight: 700;
+  background: rgba(226, 232, 240, 0.16);
+  color: #f8fafc;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.48);
 }
 
 .btn-ers.mode-harvest.active {
-  background: rgba(34, 197, 94, 0.18);
+  background: rgba(34, 197, 94, 0.24);
   color: #86efac;
+  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.68);
+}
+
+.btn-ers.mode-overtake.active {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.7);
+}
+
+.btn-ers.mode-deploy.active {
+  background: rgba(234, 179, 8, 0.32);
+  color: #fef08a;
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.82);
 }
 
 .btn-fuel.active {
-  background: rgba(56, 189, 248, 0.18);
+  background: rgba(56, 189, 248, 0.22);
   color: #7dd3fc;
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.65);
 }
 
 .btn-fuel.mode-save.active {
-  background: rgba(34, 197, 94, 0.18);
+  background: rgba(34, 197, 94, 0.24);
   color: #86efac;
+  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.68);
 }
 
 .btn-fuel.mode-push.active {
-  background: rgba(245, 158, 11, 0.2);
-  color: #fcd34d;
-}
-
-.btn-order.active {
-  background: rgba(56, 189, 248, 0.18);
-  color: #7dd3fc;
-  font-weight: 700;
+  background: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.78);
 }
 
 .dry-rule-pill {
@@ -2719,59 +2855,46 @@ tr.is-exhausted-comp {
   }
 
   .car-cmd-head {
-    flex-wrap: wrap;
-  }
-
-  .car-cmd-identity {
-    flex-wrap: wrap;
-  }
-
-  .car-cmd-controls {
     flex-direction: column;
     align-items: stretch;
     gap: 5px;
   }
 
+  .car-cmd-identity {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
   .pit-action-cluster {
     justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+
+  .order-popover-menu {
+    left: 0;
+    right: auto;
   }
 
   .tyre-popover-menu {
+    left: 0;
+    right: auto;
     width: min(300px, calc(100vw - 24px));
   }
 
-  .action-btn-row {
-    flex-wrap: wrap;
-    justify-content: space-between;
+  .car-cmd-controls {
+    grid-template-columns: 1fr;
+    gap: 5px;
   }
 
   .btn-box,
   .btn-cancel-pit {
-    min-height: 34px;
-  }
-
-  .pace-group,
-  .ers-group,
-  .fuel-group,
-  .order-group {
-    display: inline-grid;
-  }
-
-  .pace-group,
-  .fuel-group,
-  .order-group {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .ers-group {
-    grid-template-columns: repeat(4, 1fr);
+    min-height: 32px;
   }
 
   .btn-pace,
   .btn-ers,
-  .btn-fuel,
-  .btn-order {
-    min-height: 32px;
+  .btn-fuel {
+    min-height: 30px;
   }
 
   .multi-stop-grid {

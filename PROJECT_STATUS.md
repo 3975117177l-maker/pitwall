@@ -17,8 +17,12 @@
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
   - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
   - **Sprint 5 完整交付**：
-    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963`
-    - **V0.5 FIA 2022 DRS 地图校准、跨起终点绘制与实车亮标对齐（随本交接提交）**：
+    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963` / `9990220e92563893f3ed34edecade6b30ce0a547`
+    - **底部 A/B 车手控制栏等宽双排重构与直白模式名升级（随本交接提交）**：
+      - [DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx) 与 [pitwall.css](apps/web/src/styles/pitwall.css) 将底部 A/B 控制区改为严格等宽（`minmax(0, 1fr) minmax(0, 1fr)`）、上下两排同组对齐：
+        - 上排：左侧车手排名/缩写、实时 ERS 电量条、燃油余量、DRS 与进站状态，右侧统一对齐「队内指令单一入口（`队内·自由/保持/换位 ▾` 向上浮层）」「`下次用胎 ▾` 下拉」「独立 `BOX`」及「`取消`」；
+        - 下排：按 `3fr 4fr 3fr` 等比网格分为「轮胎（`省胎/标准/推进`）」「ERS（`回收/常规/进攻/放电`）」「燃油（`省油/标准/推进`）」三组，充分利用原先中间空白显著加宽按钮，去除单字缩写并以高亮填充+内描边明确标出当前选中项；移动端自动折叠为三行全宽大按钮组。
+    - **V0.5 FIA 2022 DRS 地图校准、跨起终点绘制与实车亮标对齐（检查点 `9990220e92563893f3ed34edecade6b30ce0a547`）**：
       - 按 FIA 2022 赛道图完成两场历史原型校准并共用同一份关卡 `overtakingZones` 数据源：
         - **2022 匈牙利（[hist-2022-hungary-01/circuit.json](content/scenarios/hist-2022-hungary-01/circuit.json)）**：保留 2 段 DRS（1 个共用检测点 `3720m` 位于 T14 前 5m；`DRS 1` `3940m → 325m` 跨起终点线直抵 T1 制动区；`DRS 2` `445m → 795m` 位于 T1→T2 短直道），非 DRS 超车区 `oz-hun-turn12` 显式 `drs: false`，并校准 T1–T14 弯道标点与几何顶点对齐；
         - **2022 摩纳哥（[hist-2022-monaco-01/circuit.json](content/scenarios/hist-2022-monaco-01/circuit.json)）**：保留 1 段 DRS（检测点 `2930m` 位于 T16 泳池出口后 80m；`DRS 1` `3135m → 295m` 自 T19 出口跨起终点线直抵 T1 圣德沃特制动区），`oz-nouvelle-chicane` 显式 `drs: false`，并校准 T1/T18/T19 弯道标点；
@@ -56,21 +60,19 @@
   2. **工程估算与后续阶段范围**：换胎故障尾翼、低温硬胎连续曲线、事故权重及 V0.5 DRS/ERS/燃油倍率仍在公开事实锚点外保留 `[ENGINEERING-ESTIMATE]`；**赛车碰撞损伤与前翼维修机制仍列入后续阶段**，本阶段保持域外隔离。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（按 FIA 2022 赛道图校准匈牙利两段与摩纳哥一段 DRS 检测点/启用区，修复闭合赛道跨起终点线绘制与超车区判定，升级绿色中心线启用区、`DET` 检测点、方向指示与实车亮绿 `DRS` 标识，并完成我方与对手双车实测核对）。
+- 日期/交出方：2026-12-14 / Antigravity（完成底部 A/B 车手控制栏等宽双排重构：上排车手/油电/队内指令单入口/选胎/BOX，下排等比三组轮胎节奏、ERS、燃油加宽直白模式名并强化选中态高亮，通过桌面端与移动端浏览器实测核验）。
 - 接收方：用户人工试玩与阶段评审。
-- 工作分支/上一代码检查点：main / `4b813d4d9cc01db9caab18ef6277f6096095e963`。
+- 工作分支/上一代码检查点：main / `9990220e92563893f3ed34edecade6b30ce0a547`。
 - 关键代码定位：
-  - 关卡共享 DRS 区段与弯道校准：`content/scenarios/hist-2022-hungary-01/circuit.json`、`content/scenarios/hist-2022-monaco-01/circuit.json`
-  - 契约与模拟内核：`packages/contracts/src/{content.ts,simulation.ts}`、`packages/simulation/src/energy/energyModel.ts`、`packages/simulation/src/traffic/trafficModel.ts`、`packages/simulation/src/v05Energy.test.ts`
-  - 闭合赛道正向跨线切片与 DRS 地图绘制：`apps/web/src/app/trackGeometry.ts`、`apps/web/src/components/TrackMap.tsx`、`apps/web/src/styles/pitwall.css`
-  - 浏览器专项验证脚本：`tests/e2e/v05-drs-map-browser.mjs`
+  - 底部双车控制栏与样式：`apps/web/src/components/DualCarCommands.tsx`、`apps/web/src/styles/pitwall.css`
+  - 浏览器等宽对齐/防裁切/双车实点断言：`tests/e2e/sprint5-browser.mjs`
 - 验证（本次改动完成后实测通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 75 测试**全通过，含新增匈牙利双段共用检测点与摩纳哥单段跨起终点线敌我双车全步长核对单测、`vite build` 通过）。
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 75 测试**全通过、`vite build` 通过）。
   - 真实 Chrome 浏览器实测与回归全通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [v05-drs-map-browser.mjs](tests/e2e/v05-drs-map-browser.mjs)：2022 匈牙利（2 段绿色区段 + 1 个共用 `DET`）与 2022 摩纳哥（1 段绿色区段 + 1 个 `DET`）实跑我方车与对手车，`sawPlayerOpen/Close=true`、`sawRivalOpen/Close=true`、`outOfZoneMismatches=0`、`missingBadgeMismatches=0`；
-    - [sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：桌面 `1440×900` 零滚动、移动端 `390×844` 零溢出。
+    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：桌面 `1440×900` 实测 A/B 卡等宽（宽度差 `<=1px`）、下排 3 组同宽对齐、所有按钮文字完整（`省胎/标准/推进`、`回收/常规/进攻/放电`、`省油/标准/推进`、`BOX(...)`）、无裁切无溢出，A/B 两边均直接点通 `BOX`、`ERS 放电` 与 `燃油推进` 且 `aria-pressed="true"` 高亮正常，队内指令单入口展开/选择/自动收起通过；移动端 `390×844` 零横向溢出；
+    - [sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)：通过。
   - 公开构建隔离与本地服务校验：`apps/web/dist/assets/*.js` 仅含 `syn-riviera-gp-01` 与 `syn-danube-gp-01`，严格排除 `hist-2022-monaco-01`、`hist-2022-hungary-01` 及 `jolpica` 数据；本地 `http://localhost:5173/` 返回 HTTP `200`。
-  - 未重新运行的测试：`sprint0`–`sprint4` 基础浏览器脚本与离线 Python 校准单测（`tools/data-pipeline/tests`）本次聚焦 DRS 地图与模拟区段校准，未重复运行。
+  - 未重新运行的测试：`sprint1`–`sprint4` 基础浏览器脚本、`v05-drs-map-browser.mjs` 及离线 Python 校准单测本次仅修改底部 A/B 控制栏组件与样式，未重复运行。
 - 明确下一步：
-  1. 人工在 `http://localhost:5173/` 试玩复核匈牙利、摩纳哥及原创赛道的 DRS 绿线、检测点与实车 `DRS` 亮标效果。
+  1. 在 `http://localhost:5173/` 人工试玩复核底部 A/B 等宽双排操作手感与可读性。
   2. 评审通过后按 `ROADMAP.md` 决定下一阶段（如赛车损伤与前翼维修机制或新赛道扩展）。

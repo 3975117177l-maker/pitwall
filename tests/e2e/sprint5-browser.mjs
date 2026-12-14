@@ -171,9 +171,91 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   const thermalPausedShot = path.join(OUT_DIR, 'sprint5-thermal-diff-paused.png');
   await page.screenshot({ path: thermalPausedShot, fullPage: false });
 
-  // Test ERS deploy & Fuel push/save active commands + verify real engine battery drain & fuel divergence
+  // Verify equal-width, group-aligned A/B bottom dock layout, readable full labels, no clipping, and direct A/B clicks
+  const dockLayout = await page.evaluate(() => {
+    const dock = document.querySelector('.command-dock');
+    const cardA = document.querySelector('.desktop-dual-commands [data-testid="car-card-drv-van"]');
+    const cardB = document.querySelector('.desktop-dual-commands [data-testid="car-card-drv-sat"]');
+    const rDock = dock.getBoundingClientRect();
+    const rA = cardA.getBoundingClientRect();
+    const rB = cardB.getBoundingClientRect();
+
+    const groupsA = Array.from(cardA.querySelectorAll('.mode-group-box')).map((el) => el.getBoundingClientRect());
+    const groupsB = Array.from(cardB.querySelectorAll('.mode-group-box')).map((el) => el.getBoundingClientRect());
+
+    const checkButtons = (card) =>
+      Array.from(card.querySelectorAll('button')).map((btn) => {
+        const br = btn.getBoundingClientRect();
+        return {
+          testid: btn.getAttribute('data-testid'),
+          text: (btn.textContent ?? '').trim(),
+          width: Math.round(br.width),
+          clippedX: btn.scrollWidth > btn.clientWidth + 1,
+          outsideViewport: br.right > window.innerWidth + 0.5 || br.bottom > window.innerHeight + 0.5 || br.left < -0.5,
+          outsideCard: br.right > card.getBoundingClientRect().right + 1 || br.left < card.getBoundingClientRect().left - 1,
+        };
+      });
+
+    return {
+      dockBottom: Math.round(rDock.bottom),
+      dockRight: Math.round(rDock.right),
+      widthA: Math.round(rA.width),
+      widthB: Math.round(rB.width),
+      topDiff: Math.round(Math.abs(rA.top - rB.top)),
+      groupCountA: groupsA.length,
+      groupCountB: groupsB.length,
+      groupWidthDiffs: groupsA.map((g, idx) => Math.round(Math.abs(g.width - (groupsB[idx]?.width ?? 0)))),
+      groupTopDiffs: groupsA.map((g, idx) => Math.round(Math.abs(g.top - (groupsB[idx]?.top ?? 0)))),
+      btnsA: checkButtons(cardA),
+      btnsB: checkButtons(cardB),
+    };
+  });
+  assert(
+    Math.abs(dockLayout.widthA - dockLayout.widthB) <= 1 && dockLayout.topDiff <= 1,
+    `Expected equal-width A/B command cards, got ${JSON.stringify(dockLayout)}`,
+  );
+  assert(
+    dockLayout.groupCountA === 3 &&
+      dockLayout.groupCountB === 3 &&
+      dockLayout.groupWidthDiffs.every((d) => d <= 2) &&
+      dockLayout.groupTopDiffs.every((d) => d <= 1),
+    `Expected 3 equal-aligned mode groups (轮胎/ERS/燃油) on A & B, got ${JSON.stringify(dockLayout)}`,
+  );
+  assert(
+    dockLayout.dockBottom <= 900 && dockLayout.dockRight <= 1440,
+    `Bottom command dock clipped outside 1440x900 viewport: ${JSON.stringify(dockLayout)}`,
+  );
+  for (const b of [...dockLayout.btnsA, ...dockLayout.btnsB]) {
+    assert(!b.clippedX && !b.outsideViewport && !b.outsideCard, `Clipped button in bottom dock: ${JSON.stringify(b)}`);
+  }
+  const btnTextMapA = Object.fromEntries(dockLayout.btnsA.map((b) => [b.testid, b.text]));
+  const btnTextMapB = Object.fromEntries(dockLayout.btnsB.map((b) => [b.testid, b.text]));
+  assert(
+    btnTextMapA['pace-drv-van-save'] === '省胎' &&
+      btnTextMapA['pace-drv-van-push'] === '推进' &&
+      btnTextMapA['ers-drv-van-harvest'] === '回收' &&
+      btnTextMapA['ers-drv-van-deploy'] === '放电' &&
+      btnTextMapA['fuel-drv-van-save'] === '省油' &&
+      btnTextMapA['fuel-drv-van-push'] === '推进' &&
+      btnTextMapB['ers-drv-sat-deploy'] === '放电' &&
+      btnTextMapB['fuel-drv-sat-push'] === '推进',
+    `Expected full readable mode button labels on A & B, got A=${JSON.stringify(btnTextMapA)} B=${JSON.stringify(btnTextMapB)}`,
+  );
+
+  // Verify A/B BOTH directly click BOX, ERS 放电, and 燃油推进 cleanly
   await cmdArea.locator('[data-testid="ers-drv-van-deploy"]').click();
   await cmdArea.locator('[data-testid="fuel-drv-van-push"]').click();
+  await cmdArea.locator('[data-testid="box-btn-drv-van"]').click();
+  await cmdArea.locator('[data-testid="cancel-btn-drv-van"]').click();
+  await cmdArea.locator('[data-testid="ers-drv-sat-deploy"]').click();
+  await cmdArea.locator('[data-testid="fuel-drv-sat-push"]').click();
+  assert(
+    (await cmdArea.locator('[data-testid="ers-drv-sat-deploy"]').getAttribute('aria-pressed')) === 'true' &&
+      (await cmdArea.locator('[data-testid="fuel-drv-sat-push"]').getAttribute('aria-pressed')) === 'true',
+    'Expected Car B ERS 放电 & 燃油推进 to clearly show selected state',
+  );
+  // Restore Car B to balanced ERS & save fuel so fuel divergence test runs cleanly
+  await cmdArea.locator('[data-testid="ers-drv-sat-balanced"]').click();
   await cmdArea.locator('[data-testid="fuel-drv-sat-save"]').click();
 
   // Resume, pit Car B (SAT) via "下次用胎 ▾" dropdown menu & independent BOX button -> verify A=过热 vs B=升温中 live!
@@ -217,16 +299,20 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   assert(trackMeta.includes('橡胶'), `Missing W02 rubber readout: ${trackMeta}`);
   await page.locator('[data-testid="total-clock-countdown"]').waitFor({ state: 'visible' });
 
-  // Verify S02 team orders (HOLD + SWAP)
+  // Verify S02 team orders via single collapsed entry (HOLD + SWAP)
+  await cmdArea.locator('[data-testid="order-picker-toggle-drv-sat"]').click();
+  await cmdArea.locator('[data-testid="order-picker-menu-drv-sat"]').waitFor({ state: 'visible' });
   await cmdArea.locator('[data-testid="order-drv-sat-hold"]').click();
-  await page.waitForTimeout(250);
-  const satHoldActive = await cmdArea.locator('[data-testid="order-drv-sat-hold"]').evaluate((el) =>
-    el.classList.contains('active'),
-  );
-  assert(satHoldActive, 'SAT hold order button did not activate');
+  await cmdArea.locator('[data-testid="order-picker-menu-drv-sat"]').waitFor({ state: 'hidden' });
+  const satOrderLabel = (await cmdArea.locator('[data-testid="order-picker-toggle-drv-sat"]').textContent()) ?? '';
+  assert(satOrderLabel.includes('保持'), `Expected SAT single team-order entry to display 保持, got ${satOrderLabel}`);
 
+  await cmdArea.locator('[data-testid="order-picker-toggle-drv-van"]').click();
+  await cmdArea.locator('[data-testid="order-picker-menu-drv-van"]').waitFor({ state: 'visible' });
   await cmdArea.locator('[data-testid="order-drv-van-swap"]').click();
-  await page.waitForTimeout(250);
+  await cmdArea.locator('[data-testid="order-picker-menu-drv-van"]').waitFor({ state: 'hidden' });
+  const vanOrderLabel = (await cmdArea.locator('[data-testid="order-picker-toggle-drv-van"]').textContent()) ?? '';
+  assert(vanOrderLabel.includes('换位'), `Expected VAN single team-order entry to display 换位, got ${vanOrderLabel}`);
 
   // Verify Danube synthetic L1-L35 pre-takeover stints, L36 boundary & planned/predicted future bars
   await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });

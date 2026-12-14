@@ -28,26 +28,26 @@ interface DualCarCommandsProps {
 }
 
 const COMPOUNDS: TyreCompound[] = ['S', 'M', 'H', 'I', 'W'];
-const PACE_OPTIONS: Array<{ mode: PaceMode; label: string; shortLabel: string; title: string }> = [
-  { mode: 'save', label: '省胎', shortLabel: '省', title: '省胎模式：降温减磨（+0.65s/圈）' },
-  { mode: 'normal', label: '标准', shortLabel: '标', title: '标准胎耗节奏' },
-  { mode: 'push', label: '推进', shortLabel: '推', title: '推进进攻：升温提速（-0.42s/圈，加剧磨损）' },
+const PACE_OPTIONS: Array<{ mode: PaceMode; label: string; title: string }> = [
+  { mode: 'save', label: '省胎', title: '省胎模式：降温减磨（+0.65s/圈）' },
+  { mode: 'normal', label: '标准', title: '标准胎耗节奏' },
+  { mode: 'push', label: '推进', title: '推进进攻：升温提速（-0.42s/圈，加剧磨损）' },
 ];
-const ERS_OPTIONS: Array<{ mode: ErsMode; label: string; shortLabel: string; title: string }> = [
-  { mode: 'harvest', label: '回收', shortLabel: '充', title: 'ERS 回收充电（+18%/圈，圈速 +0.34s）' },
-  { mode: 'balanced', label: '常规', shortLabel: '平', title: '车手常规 ERS 管理（维持可持续电量）' },
-  { mode: 'overtake', label: '进攻', shortLabel: '攻', title: 'ERS 进攻超车（-20%/圈，提速 0.52s/圈）' },
-  { mode: 'deploy', label: '放电', shortLabel: '放', title: 'ERS 全力放电（-38%/圈，提速 0.95s/圈）' },
+const ERS_OPTIONS: Array<{ mode: ErsMode; label: string; title: string }> = [
+  { mode: 'harvest', label: '回收', title: 'ERS 回收充电（+18%/圈，圈速 +0.34s）' },
+  { mode: 'balanced', label: '常规', title: '车手常规 ERS 管理（维持可持续电量）' },
+  { mode: 'overtake', label: '进攻', title: 'ERS 进攻超车（-20%/圈，提速 0.52s/圈）' },
+  { mode: 'deploy', label: '放电', title: 'ERS 全力放电（-38%/圈，提速 0.95s/圈）' },
 ];
-const FUEL_OPTIONS: Array<{ mode: FuelMode; label: string; shortLabel: string; title: string }> = [
-  { mode: 'save', label: '省油', shortLabel: '省', title: '省油模式：低耗油（0.85x，+0.34s/圈）' },
-  { mode: 'normal', label: '标准', shortLabel: '标', title: '标准燃油模式（1.0x 耗油）' },
-  { mode: 'push', label: '推油', shortLabel: '推', title: '富油进攻：加浓动力（1.15x 耗油，-0.26s/圈）' },
+const FUEL_OPTIONS: Array<{ mode: FuelMode; label: string; title: string }> = [
+  { mode: 'save', label: '省油', title: '省油模式：低耗油（0.85x，+0.34s/圈）' },
+  { mode: 'normal', label: '标准', title: '标准燃油模式（1.0x 耗油）' },
+  { mode: 'push', label: '推进', title: '燃油推进：加浓动力（1.15x 耗油，-0.26s/圈）' },
 ];
-const ORDER_OPTIONS: Array<{ mode: TeamOrderMode; label: string; shortLabel: string; title: string }> = [
-  { mode: 'free', label: '自由', shortLabel: '自', title: '允许队友间正常竞争' },
-  { mode: 'hold', label: '保持', shortLabel: '保', title: '保持当前位置，不主动超越前方队友' },
-  { mode: 'swap', label: '换位', shortLabel: '换', title: '绿旗下安全窗口主动与相邻队友交换位置' },
+const ORDER_OPTIONS: Array<{ mode: TeamOrderMode; label: string; fullLabel: string; title: string }> = [
+  { mode: 'free', label: '自由', fullLabel: '自由竞争', title: '允许队友间正常竞争' },
+  { mode: 'hold', label: '保持', fullLabel: '保持位置', title: '保持当前位置，不主动超越前方队友' },
+  { mode: 'swap', label: '换位', fullLabel: '主动换位', title: '绿旗下安全窗口主动与相邻队友交换位置' },
 ];
 
 function getLatestCarCommand(
@@ -90,17 +90,25 @@ function CarCommandCard({
   compact?: boolean;
 }) {
   const [tyreMenuOpen, setTyreMenuOpen] = useState(false);
+  const [orderMenuOpen, setOrderMenuOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const orderRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!tyreMenuOpen) return;
+    if (!tyreMenuOpen && !orderMenuOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+      if (tyreMenuOpen && pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
         setTyreMenuOpen(false);
+      }
+      if (orderMenuOpen && orderRef.current && !orderRef.current.contains(e.target as Node)) {
+        setOrderMenuOpen(false);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTyreMenuOpen(false);
+      if (e.key === 'Escape') {
+        setTyreMenuOpen(false);
+        setOrderMenuOpen(false);
+      }
     };
     window.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKey);
@@ -108,7 +116,7 @@ function CarCommandCard({
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [tyreMenuOpen]);
+  }, [tyreMenuOpen, orderMenuOpen]);
 
   const selectedTyreMeta = COMPOUND_META[selectedCompound];
   const latestPitCmd = getLatestCarCommand(car, observation.playerCommands);
@@ -127,20 +135,22 @@ function CarCommandCard({
 
   let pitStatusLabel = '未计划进站';
   if (car.path !== 'track') {
-    pitStatusLabel = '维修区换胎中';
+    pitStatusLabel = '换胎中';
   } else if (latestPitCmd && car.activePitCommandId) {
     if (latestPitCmd.status === 'accepted') {
-      pitStatusLabel = `已排定进站换 ${car.pendingPitCompound} 胎（可取消）`;
+      pitStatusLabel = `已排定进站换${car.pendingPitCompound}`;
     } else if (latestPitCmd.status === 'committed') {
-      pitStatusLabel = `已过锁定点，本圈进站换 ${car.pendingPitCompound}`;
+      pitStatusLabel = `锁定进站换${car.pendingPitCompound}`;
     } else {
-      pitStatusLabel = `${latestPitCmd.status} (${car.pendingPitCompound ?? ''})`;
+      pitStatusLabel = `${latestPitCmd.status}(${car.pendingPitCompound ?? ''})`;
     }
   } else if (latestPitCmd?.status === 'cancelled') {
     pitStatusLabel = '已取消进站';
   } else if (latestPitCmd?.status === 'completed') {
     pitStatusLabel = `已完成 ${car.pitStops} 停`;
   }
+
+  const currentOrder = ORDER_OPTIONS.find((o) => o.mode === car.teamOrder) ?? ORDER_OPTIONS[0]!;
 
   const ersTone =
     car.ersEnergyPct <= 18 ? 'low' : car.ersDeploying ? 'deploying' : car.ersMode === 'harvest' ? 'harvest' : 'normal';
@@ -158,11 +168,12 @@ function CarCommandCard({
       data-testid={`car-card-${car.driverId}`}
       onClick={() => onSelectDriver(car.driverId)}
     >
+      {/* Row 1: Driver + ERS/Fuel Status + Single Team Order Entry + Next Tyre Picker + BOX / Cancel */}
       <div className="car-cmd-head">
         <div className="car-cmd-identity">
           <span className="slot-badge">{slotLabel}</span>
           <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
-          <strong>
+          <strong className="car-driver-tag mono">
             P{car.position} {car.driverCode}
           </strong>
 
@@ -192,7 +203,7 @@ function CarCommandCard({
           {/* Live DRS Eligibility & Active State */}
           {car.drsActive ? (
             <span className="drs-car-badge is-active" data-testid={`drs-badge-${car.driverId}`}>
-              DRS 开
+              DRS开
             </span>
           ) : car.drsEligible ? (
             <span className="drs-car-badge is-eligible" data-testid={`drs-badge-${car.driverId}`}>
@@ -202,18 +213,78 @@ function CarCommandCard({
 
           {observation.mandatoryDryCompounds > 0 && (
             <span className="dry-rule-pill mono" data-testid={`dry-rule-${car.driverId}`}>
-              干胎{car.usedDryCompounds.length}/{observation.mandatoryDryCompounds}
+              干{car.usedDryCompounds.length}/{observation.mandatoryDryCompounds}
             </span>
           )}
-        </div>
-        <span className="cmd-status-pill" data-testid={`pit-status-${car.driverId}`}>
-          {pitStatusLabel}
-        </span>
-      </div>
 
-      <div className="car-cmd-controls">
-        {/* Compact "Next Tyre ▾" Popover Picker + Independent BOX / Cancel */}
+          <span
+            className={`cmd-status-pill ${car.activePitCommandId ? 'is-pending' : ''}`}
+            data-testid={`pit-status-${car.driverId}`}
+            title={pitStatusLabel}
+          >
+            {pitStatusLabel}
+          </span>
+        </div>
+
         <div className="pit-action-cluster">
+          {/* Single Team Order Entry */}
+          <div className="order-dropdown-wrap" ref={orderRef}>
+            <button
+              type="button"
+              disabled={car.status !== 'running'}
+              className={`order-dropdown-btn ${orderMenuOpen ? 'open' : ''} ${car.teamOrder !== 'free' ? 'is-active-order' : ''}`}
+              data-testid={`order-picker-toggle-${car.driverId}`}
+              aria-expanded={orderMenuOpen}
+              aria-haspopup="listbox"
+              title={`队内指令：${currentOrder.fullLabel}（点击切换）`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectDriver(car.driverId);
+                setTyreMenuOpen(false);
+                setOrderMenuOpen((v) => !v);
+              }}
+            >
+              <span>队内·{currentOrder.label}</span>
+              <span className="dropdown-caret">▾</span>
+            </button>
+
+            {orderMenuOpen && (
+              <div
+                className="order-popover-menu"
+                role="listbox"
+                aria-label={`${car.driverCode} 队内指令`}
+                data-testid={`order-picker-menu-${car.driverId}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="tyre-popover-head muted-xs">队内指令</div>
+                {ORDER_OPTIONS.map((opt) => {
+                  const isSelected = car.teamOrder === opt.mode;
+                  return (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={car.status !== 'running'}
+                      data-testid={`order-${car.driverId}-${opt.mode}`}
+                      className={`order-pick-btn ${isSelected ? 'active' : ''}`}
+                      title={opt.title}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSetTeamOrder(car.driverId, opt.mode);
+                        setOrderMenuOpen(false);
+                      }}
+                    >
+                      <span className="order-pick-title">{opt.fullLabel}</span>
+                      <span className="order-pick-mark">{isSelected ? '当前' : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Next Tyre Popover Picker */}
           <div className="tyre-dropdown-wrap" ref={pickerRef}>
             <button
               type="button"
@@ -224,6 +295,7 @@ function CarCommandCard({
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectDriver(car.driverId);
+                setOrderMenuOpen(false);
                 setTyreMenuOpen((v) => !v);
               }}
               title={`下次进站目标胎：${selectedTyreMeta.shortLabel}（剩余 ${selectedCount} 套），点击展开更换`}
@@ -311,95 +383,85 @@ function CarCommandCard({
             取消
           </button>
         </div>
+      </div>
 
-        {/* High-Frequency Controls in Same Field of View: Tyre Pace + ERS + Fuel + Team Order */}
-        <div className="action-btn-row">
-          <div className="control-chip-group" role="group" aria-label={`${car.driverCode} 轮胎节奏`}>
-            <span className="ctrl-prefix">胎</span>
-            <div className="pace-group">
-              {PACE_OPTIONS.map((opt) => (
+      {/* Row 2: Three Equal-Aligned Mode Groups — Tyre Pace | ERS | Fuel */}
+      <div className="car-cmd-controls car-cmd-modes-grid" data-testid={`mode-groups-${car.driverId}`}>
+        <div className="mode-group-box mode-box-pace" role="group" aria-label={`${car.driverCode} 轮胎节奏`}>
+          <span className="mode-group-label">轮胎</span>
+          <div className="pace-group">
+            {PACE_OPTIONS.map((opt) => {
+              const isActive = car.paceMode === opt.mode;
+              return (
                 <button
                   key={opt.mode}
                   type="button"
                   disabled={car.status !== 'running'}
+                  aria-pressed={isActive}
                   title={opt.title}
                   data-testid={`pace-${car.driverId}-${opt.mode}`}
-                  className={`btn-pace ${car.paceMode === opt.mode ? 'active' : ''}`}
+                  className={`btn-pace mode-${opt.mode} ${isActive ? 'active' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSetPace(car.driverId, opt.mode);
                   }}
                 >
-                  {opt.shortLabel}
+                  {opt.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
+        </div>
 
-          <div className="control-chip-group" role="group" aria-label={`${car.driverCode} ERS 能量模式`}>
-            <span className="ctrl-prefix">⚡</span>
-            <div className="ers-group">
-              {ERS_OPTIONS.map((opt) => (
+        <div className="mode-group-box mode-box-ers" role="group" aria-label={`${car.driverCode} ERS 能量模式`}>
+          <span className="mode-group-label">ERS</span>
+          <div className="ers-group">
+            {ERS_OPTIONS.map((opt) => {
+              const isActive = car.ersMode === opt.mode;
+              return (
                 <button
                   key={opt.mode}
                   type="button"
                   disabled={car.status !== 'running'}
+                  aria-pressed={isActive}
                   title={opt.title}
                   data-testid={`ers-${car.driverId}-${opt.mode}`}
-                  className={`btn-ers mode-${opt.mode} ${car.ersMode === opt.mode ? 'active' : ''}`}
+                  className={`btn-ers mode-${opt.mode} ${isActive ? 'active' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSetErsMode(car.driverId, opt.mode);
                   }}
                 >
-                  {opt.shortLabel}
+                  {opt.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
+        </div>
 
-          <div className="control-chip-group" role="group" aria-label={`${car.driverCode} 燃油模式`}>
-            <span className="ctrl-prefix">⛽</span>
-            <div className="fuel-group">
-              {FUEL_OPTIONS.map((opt) => (
+        <div className="mode-group-box mode-box-fuel" role="group" aria-label={`${car.driverCode} 燃油模式`}>
+          <span className="mode-group-label">燃油</span>
+          <div className="fuel-group">
+            {FUEL_OPTIONS.map((opt) => {
+              const isActive = car.fuelMode === opt.mode;
+              return (
                 <button
                   key={opt.mode}
                   type="button"
                   disabled={car.status !== 'running'}
+                  aria-pressed={isActive}
                   title={opt.title}
                   data-testid={`fuel-${car.driverId}-${opt.mode}`}
-                  className={`btn-fuel mode-${opt.mode} ${car.fuelMode === opt.mode ? 'active' : ''}`}
+                  className={`btn-fuel mode-${opt.mode} ${isActive ? 'active' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSetFuelMode(car.driverId, opt.mode);
                   }}
                 >
-                  {opt.shortLabel}
+                  {opt.label}
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="control-chip-group" role="group" aria-label={`${car.driverCode} 车队指令`}>
-            <span className="ctrl-prefix">令</span>
-            <div className="order-group">
-              {ORDER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.mode}
-                  type="button"
-                  disabled={car.status !== 'running'}
-                  title={opt.title}
-                  data-testid={`order-${car.driverId}-${opt.mode}`}
-                  className={`btn-order ${car.teamOrder === opt.mode ? 'active' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSetTeamOrder(car.driverId, opt.mode);
-                  }}
-                >
-                  {opt.shortLabel}
-                </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>
