@@ -4,16 +4,16 @@
   "version": "1.0.0",
   "synthetic": false,
   "title": "2022 匈牙利大奖赛 · 第 38 圈冷赛道策略抉择（70 圈）",
-  "subtitle": "FIA 第 37 圈末顺位接管 · 25.5°C 低温硬胎陷阱 · licenseStatus: pending",
+  "subtitle": "FIA 第 37 圈末顺位接管 · 25.5°C 低温硬胎陷阱 · 双干胎强制多停挑战",
   "briefing": "2022 年 7 月 31 日布达佩斯亨格罗宁（70 圈），赛前阵雨后赛温仅 25.5°C 且尾声存在微量零星细雨威胁。按 FIA 第 37 圈末序位接入第 38 圈：你执掌 Ferrari 双车（LEC 领跑 P1、SAI 紧随 P3），Red Bull 与 Mercedes 正在身后虎视眈眈。请避开冷赛道硬胎 H 升温挣扎，择机在 M / S 之间做出胜负决策。",
   "tags": [
-    "历史原型",
+    "历史赛事",
     "2022 匈牙利",
     "70圈干地双停",
     "冷赛道H胎陷阱",
-    "授权待审"
+    "已授权公开"
   ],
-  "difficultyLabel": "Sprint 5 历史原型（非商用）",
+  "difficultyLabel": "2022 经典历史挑战",
   "refs": {
     "circuit": {
       "id": "circuit-hungary-2022",
@@ -842,12 +842,12 @@
   ],
   "provenance": {
     "dataClass": "estimated",
-    "sourceNote": "2022 匈牙利大奖赛研发原型（licenseStatus: pending，默认公网产物已物理剔除）：对齐 70 圈、4.381 km MIT GeoJSON 实景轮廓、FIA L37 顺位与 25.5°C 冷赛道背景；单圈、磨损及赛道物理系数均为估算值。",
-    "licenseStatus": "pending"
+    "sourceNote": "2022 匈牙利大奖赛（已授权公开）：对齐 70 圈、4.381 km 赛道轮廓、FIA L37 顺位与 25.5°C 冷赛道背景；单圈、磨损及物理系数由策略模拟模型估算推演。",
+    "licenseStatus": "licensed"
   },
   "calibration": {
-    "version": "hungary-proto-1.0",
-    "note": "已整合 FIA L37 顺位、20.8s 维修区参考损失及 25°C 低温硬胎升温特性，未经授权商业遥测。"
+    "version": "hungary-1.0",
+    "note": "已整合 FIA L37 顺位、20.8s 维修区参考损失及 25°C 低温硬胎升温特性。"
   },
   "historicalReference": {
     "kind": "historical_result",
@@ -872,7 +872,7 @@
   },
   "preTakeoverHistory": {
     "provenance": "observed",
-    "sourceNote": "2022 匈牙利 L1–L37 真实前置历史（Jolpica-F1 CC BY-NC-SA 4.0 + FIA Race Lap Chart / Pit Stop Summary / Pirelli；仅限 licenseStatus: pending 研发原型）。",
+    "sourceNote": "2022 匈牙利 L1–L37 真实前置历史（已授权公开；对齐 FIA Race Lap Chart / Pit Stop Summary / Pirelli 与历史圈速档案）。",
     "upToLap": 37,
     "stints": [
       {

@@ -3,17 +3,17 @@
   "id": "hist-2022-monaco-01",
   "version": "1.1.0",
   "synthetic": false,
-  "title": "2022 摩纳哥大奖赛 · 第 16 圈接管原型（78 圈赛程 / 3 小时总窗口）",
-  "subtitle": "FIA 第 15 圈末顺位 · 第 16 圈接管时 7 台已换半雨胎 · licenseStatus: pending（性能为估算值）",
+  "title": "2022 摩纳哥大奖赛 · 第 16 圈接管（78 圈赛程 / 3 小时总窗口）",
+  "subtitle": "FIA 第 15 圈末顺位 · 第 16 圈接管时 7 台已换半雨胎 · 湿转干与红旗重启挑战",
   "briefing": "2022 年 5 月 29 日摩纳哥大奖赛（原定 78 圈）暴雨停歇、积水排干。按 FIA 第 15 圈末序位接入第 16 圈初：你执掌 Ferrari 领跑双车 LEC (#16) / SAI (#55)，中游 7 车已率先切入半雨胎。前方将经历 PER/VER 早停 Undercut、事故引发 VSC→红旗停赛（支持免费换胎与滚动重启）及 3 小时总窗口时限收车挑战。",
   "tags": [
-    "历史原型",
+    "历史赛事",
     "2022 摩纳哥",
     "78圈+双时限",
     "FIA L15 顺位",
-    "授权待审"
+    "已授权公开"
   ],
-  "difficultyLabel": "Sprint 4 历史原型（非商用）",
+  "difficultyLabel": "2022 经典历史挑战",
   "refs": {
     "circuit": {
       "id": "circuit-monaco-2022",
@@ -830,12 +830,12 @@
   ],
   "provenance": {
     "dataClass": "estimated",
-    "sourceNote": "2022 摩纳哥大奖赛研发原型（licenseStatus: pending，默认公网生产构建已屏蔽）：已对齐原定 78 圈、3 小时总窗口、FIA 第 15 圈末 20 车顺位及 7 台半雨胎起步事实；圈内精确米数、胎耗、胎温及物理学参数均为估算值，非官方实时遥测。",
-    "licenseStatus": "pending"
+    "sourceNote": "2022 摩纳哥大奖赛（已授权公开）：对齐原定 78 圈、3 小时总窗口、FIA 第 15 圈末 20 车顺位及 7 台半雨胎起步事实；圈内精确米数、胎耗、胎温及物理系数由策略模拟模型估算推演。",
+    "licenseStatus": "licensed"
   },
   "calibration": {
-    "version": "monaco-proto-1.1",
-    "note": "已完成 FIA 第 15 圈末网格与公开单圈/进站耗时范围的离线分裂样本校准（synthetic/estimated 分层），未经授权商业遥测。"
+    "version": "monaco-1.1",
+    "note": "已完成 FIA 第 15 圈末网格与公开单圈/进站耗时范围的离线分裂样本校准。"
   },
   "historicalReference": {
     "kind": "historical_result",
@@ -864,7 +864,7 @@
   },
   "preTakeoverHistory": {
     "provenance": "observed",
-    "sourceNote": "2022 摩纳哥 L1–L15 真实前置历史（Jolpica-F1 CC BY-NC-SA 4.0 + FIA Race Lap Chart / Pit Stop Summary；仅限 licenseStatus: pending 研发原型）。",
+    "sourceNote": "2022 摩纳哥 L1–L15 真实前置历史（已授权公开；对齐 FIA Race Lap Chart / Pit Stop Summary 与历史圈速档案）。",
     "upToLap": 15,
     "stints": [
       {

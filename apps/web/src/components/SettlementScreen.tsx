@@ -112,7 +112,9 @@ export function SettlementScreen({
 
   const scenarioBadgeText = observation.synthetic
     ? '原创合成赛事结算'
-    : '历史赛事参考原型结算（非官方遥测）';
+    : observation.licenseStatus === 'licensed'
+      ? '历史赛事结算（模拟策略推演）'
+      : '历史赛事参考原型结算（非官方遥测）';
 
   const lapHistory = summary?.lapHistory ?? [];
   const takeoverLap = observation.liveTelemetry.takeoverLap;

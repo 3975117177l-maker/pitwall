@@ -64,6 +64,12 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    // Verify licensed 2022 Monaco & Hungary are publicly visible in standard production build
+    await page.getByTestId('scenario-tab-hist-2022-monaco-01').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('scenario-tab-hist-2022-hungary-01').waitFor({ state: 'visible', timeout: 5000 });
+    const monacoTabText = await page.getByTestId('scenario-tab-hist-2022-monaco-01').innerText();
+    const hungaryTabText = await page.getByTestId('scenario-tab-hist-2022-hungary-01').innerText();
+    assert(monacoTabText.includes('历史赛事') && hungaryTabText.includes('历史赛事'), `Expected licensed 历史赛事 pill on Monaco & Hungary tabs`);
     await page.getByTestId('scenario-tab-syn-danube-gp-01').click();
     await page.getByTestId('start-race-btn').click();
     await page.getByTestId('save-race-btn').waitFor({ state: 'visible', timeout: 10000 });

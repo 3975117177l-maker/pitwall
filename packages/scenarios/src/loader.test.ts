@@ -25,7 +25,7 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     expect(dry.scenario.id).toBe('syn-dry-highspeed-01');
     expect(monaco.scenario.id).toBe('hist-2022-monaco-01');
     expect(monaco.scenario.synthetic).toBe(false);
-    expect(monaco.scenario.provenance.licenseStatus).toBe('pending');
+    expect(monaco.scenario.provenance.licenseStatus).toBe('licensed');
     expect(monaco.drivers.drivers).toHaveLength(20);
     expect(monaco.season.teams).toHaveLength(10);
     expect(monaco.circuit.lengthM).toBe(3337);
@@ -119,7 +119,7 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
 
     const hungary = getHist2022Hungary01Bundle();
     expect(hungary.scenario.synthetic).toBe(false);
-    expect(hungary.scenario.provenance.licenseStatus).toBe('pending');
+    expect(hungary.scenario.provenance.licenseStatus).toBe('licensed');
     expect(hungary.circuit.id).toBe('circuit-hungary-2022');
     expect(hungary.circuit.lengthM).toBe(4381);
     expect(hungary.circuit.trackPoints.length).toBe(54);

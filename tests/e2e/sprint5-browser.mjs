@@ -72,9 +72,9 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
 
   await page.goto(`${BASE_URL}?scenario=syn-danube-gp-01`, { waitUntil: 'networkidle' });
   const tabsCount = await page.locator('.scenario-tab').count();
-  assert(tabsCount === 4, `Expected 4 public tabs, got ${tabsCount}`);
-  const pendingLeaks = await page.locator('.scenario-tab:has-text("摩纳哥"), .scenario-tab:has-text("匈牙利")').count();
-  assert(pendingLeaks === 0, `Pending historical tabs leaked into public UI: ${pendingLeaks}`);
+  assert(tabsCount === 6, `Expected 6 public tabs (4 synthetic + licensed Monaco & Hungary), got ${tabsCount}`);
+  const licensedHistCount = await page.locator('.scenario-tab:has-text("摩纳哥"), .scenario-tab:has-text("匈牙利")').count();
+  assert(licensedHistCount === 2, `Expected licensed Monaco & Hungary tabs in public UI, got ${licensedHistCount}`);
 
   await page.locator('[data-testid="start-race-btn"]').click();
   await page.locator('[data-testid="timing-table"]').waitFor({ state: 'visible' });

@@ -56,8 +56,8 @@
   - 一键脚手架生成器：[scripts/scaffold-scenario.mjs](../../scripts/scaffold-scenario.mjs)（`npm run scenarios:scaffold`）
   - 跨起终点线 DRS/超车区边界校验与纯函数内容哈希 `computeBundleContentHash`：[packages/scenarios/src/loader.ts](../../packages/scenarios/src/loader.ts)
 - **端到端验证结果**：
-  - 现有 6 套 5 文件关卡全部通过 `npm run scenarios:validate`（含 4 套公开原创 + 2 套本地隔离历史原型），生成稳定内容哈希：
-    - `syn-danube-gp-01` (`18f84eef2c0fd197`)、`syn-riviera-gp-01` (`837f3bba55919f55`)、`syn-dry-highspeed-01` (`17db23b81311843b`)、`syn-wet-street-01` (`83afb1bb9c810f3f`)、`hist-2022-hungary-01` (`c7fff329d31e43be`)、`hist-2022-monaco-01` (`8b84f60d9dd4c075`)。
+  - 现有 6 套 5 文件关卡全部通过 `npm run scenarios:validate`（4 套原创合成 + 2 套已授权公开的 2022 摩纳哥与 2022 匈牙利），生成稳定内容哈希：
+    - `syn-danube-gp-01` (`18f84eef2c0fd197`)、`syn-riviera-gp-01` (`837f3bba55919f55`)、`syn-dry-highspeed-01` (`17db23b81311843b`)、`syn-wet-street-01` (`83afb1bb9c810f3f`)、`hist-2022-hungary-01` (`89f707619a091f8d`)、`hist-2022-monaco-01` (`d2c186d804882757`)。
   - 脚手架冒烟测试：`node scripts/scaffold-scenario.mjs --id syn-smoke-test-01 ...` -> `node scripts/validate-scenarios.mjs --dir=...` 一次性返回 `CREATED -> PASSED`（内容哈希 `665020215d9e617a`），新增基础骨架耗时由人工拷贝改配的 1–2 小时降至 **< 1 分钟**（后续仅需专注赛道几何与参数校准）。
 
 ---
@@ -79,11 +79,10 @@
 
 - **自动化发布门禁（[scripts/release-check.mjs](../../scripts/release-check.mjs) / `npm run release:check`）**：
   - 自动顺序执行：模块与边界检查 (`71ms`) -> 公开模式生产构建 (`VITE_ENABLE_PENDING_SCENARIOS=false`, `1571ms`) -> 6 关卡校验 (`61ms`) -> 公开产物隔离与体积预算扫描 -> Python 离线数据管线与四场景留出校准单测 (`148s`)。
-  - **本次实测结果（PASSED）**：
-    - `pendingIdsChecked`: `["hist-2022-hungary-01", "hist-2022-monaco-01"]`
-    - `leakedPendingIds`: `[]`（0 泄漏），`jolpicaLeak`: `false`
-    - `hasPublicRiviera`: `true`，`hasPublicDanube`: `true`
-    - 产物体积预算：主包 JS `743,348 B`（gzip `~189.6 KB`，预算 `< 950 KB`），Worker JS `99,275 B`，主 CSS `41,786 B`（预算 `< 100 KB`）。
+  - **本次实测结果（PASSED，含已授权公开的 2022 摩纳哥与 2022 匈牙利）**：
+    - `pendingIdsChecked`: `[]`，`leakedPendingIds`: `[]`（未来新增待授权草稿仍由 `pendingScenarios.ts` 门禁自动物理隔离）
+    - `hasPublicRiviera`: `true`，`hasPublicDanube`: `true`，`hasPublicMonaco`: `true`，`hasPublicHungary`: `true`
+    - 产物体积预算：主包 JS `1,012,073 B`（gzip `~224.8 KB`，预算 `< 1.65 MB`），Worker JS `99,275 B`，主 CSS `41,786 B`（预算 `< 100 KB`）。
 - **零 PII 本地漏斗埋点（[telemetryFunnel.ts](../../apps/web/src/app/telemetryFunnel.ts)）**：
   - 仅在浏览器本地 `localStorage` 与 `window.__pitwallFunnel` 统计匿名关键转化节点（`briefing_view`、`scenario_select`、`race_start`、`first_command`、`first_pit_box`、`race_save`、`race_resume`、`race_finish`、`result_share`、`race_restart`），`piiCollected: false`，无第三方上报脚本。
 - **线上风险回退与安全降级（[releaseConfig.ts](../../apps/web/src/app/releaseConfig.ts)、[ErrorBoundary.tsx](../../apps/web/src/components/ErrorBoundary.tsx)）**：
@@ -107,8 +106,8 @@
 
 ## 6. 遗留风险与正式发布前人工审批清单
 
-1. **历史赛事版权与分发隔离**：`hist-2022-monaco-01` 与 `hist-2022-hungary-01` 仍为 `licenseStatus: pending`，公开构建已由 `release:check` 自动强制剔除；公开版本默认交付 4 套原创合成挑战（`syn-danube-gp-01`、`syn-riviera-gp-01`、`syn-dry-highspeed-01`、`syn-wet-street-01`）。如需公开真实历史赛事名称与历史成绩，须先完成相应商业授权评审。
-2. **主包 JS 代码分割提示**：当前主包原始体积 `743 KB`（gzip `189.6 KB`），在 `950 KB` 预算内但 Vite 提示超过 `500 KB` 建议分包；后续可按关卡 JSON 动态懒加载进一步将首屏主包降至 `< 350 KB`。
+1. **历史赛事授权状态更新**：`hist-2022-monaco-01` 与 `hist-2022-hungary-01` 已确认授权（`licenseStatus: "licensed"`）并合入标准公开构建，现公开版本共交付全部 **6 套** 关卡（4 套原创 + 2022 摩纳哥 + 2022 匈牙利）；`pendingScenarios.ts` 隔离门禁继续保留供后续未授权新草稿使用。
+2. **主包 JS 代码分割提示**：合入全部 6 套关卡 JSON 后主包原始体积 `1,012 KB`（gzip `224.8 KB`），在 `1.65 MB` 预算内；后续如继续扩充更多历史分站，可按关卡 JSON 动态懒加载将首屏主包降至 `< 350 KB`。
 3. **正式发布人工确认项（待审批）**：
    - 人工试玩体验确认（存档/恢复、20x 节奏、战报图卡导出与桌面/移动端观感）；
    - 确认目标公开托管平台、域名与最终发布窗口（本阶段未执行任何公开部署）。

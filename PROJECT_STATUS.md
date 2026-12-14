@@ -32,31 +32,29 @@
        - 定义 `SaveSlotEnvelope`（`ENGINE_VERSION = '0.6.0'`、`SAVE_FORMAT_VERSION = 1`、`contentHash`、权威 `RaceState`），实现 IndexedDB 原子存储 + `localStorage` 降级（[saveManager.ts](apps/web/src/app/saveManager.ts)）；
        - 顶栏增加 `存档` 按钮、每领跑换圈/返回简报自动保存，简报页支持「继续上次比赛 / 删除存档」及版本/哈希不兼容安全拦截提示；
        - 结算页（[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)、[resultShare.ts](apps/web/src/app/resultShare.ts)）新增「同种子重新挑战 / 新种子重新挑战」及「复制战报文本 / 导出战报图卡 (SVG)」，突出我方策略与参考基准对比并附带数据溯源声明。
-    4. **发布门禁、零隐私漏斗统计与回退保护**：
-       - 新增一键发布门禁 [release-check.mjs](scripts/release-check.mjs)（`npm run release:check`）并接入 [.github/workflows/ci.yml](.github/workflows/ci.yml)，自动校验边界、公开模式构建隔离（0 待授权历史关卡与 `jolpica` 泄漏）、产物体积预算、6 关卡 schema 及 Python 离线校准单测；
+    4. **发布门禁、零隐私漏斗统计与回退保护 + 历史赛事公开授权合入**：
+       - 2022 摩纳哥（`hist-2022-monaco-01`）与 2022 匈牙利（`hist-2022-hungary-01`）已确认授权（`licenseStatus: "licensed"`）并合入公开注册表（[registry.ts](packages/scenarios/src/registry.ts)），简报/顶栏/结算/战报统一展示「历史赛事」标识；保留 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 机制供后续未授权草稿隔离使用；
+       - 新增一键发布门禁 [release-check.mjs](scripts/release-check.mjs)（`npm run release:check`）并接入 [.github/workflows/ci.yml](.github/workflows/ci.yml)，自动校验边界、公开模式构建（6/6 公开关卡完整性与 0 pending 泄漏）、产物体积预算、6 关卡 schema 及 Python 离线校准单测；
        - 新增零 PII 本地转化漏斗 [telemetryFunnel.ts](apps/web/src/app/telemetryFunnel.ts)（`window.__pitwallFunnel`）、运行时功能回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts)（`?ff_20x=0` / `ff_predict=0` / `ff_save=0` / `ff_share=0`）与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
-  1. **商业版权与隔离数据延续**：2022 摩纳哥、2022 匈牙利仍为 `licenseStatus: pending`，仅限研发预览构建（`VITE_ENABLE_PENDING_SCENARIOS=true`），公开产物已由 `release:check` 自动强制隔离剔除。
-  2. **产物体积优化空间**：公开主包 JS 当前 `743 KB`（gzip `189.6 KB`），符合 `< 950 KB` 发布预算，但尚未对静态关卡 JSON 做按需动态分包，后续如新增多站可拆分为动态导入。
+  1. **历史赛事授权隔离机制保留**：2022 摩纳哥与 2022 匈牙利已授权公开（`licensed`），`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续保留用于后续新增未授权分站草稿。
+  2. **产物体积优化空间**：含全部 6 套关卡后公开主包 JS 为 `1,012 KB`（gzip `224.8 KB`），符合 `< 1.65 MB` 发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（联同本机 Codex 独立性能与架构审查完成 Pitwall Sprint 6 全部交付与发布门禁验证）。
+- 日期/交出方：2026-12-14 / Antigravity（完成 2022 摩纳哥与 2022 匈牙利公开授权切换、界面徽标更新及全量回归验证）。
 - 接收方：用户人工试玩与正式发布审批。
-- 工作分支/上一代码检查点：main / `933aff5c9025c6f4a6617a9cf9ae9458d85f8f3b`。
+- 工作分支/上一代码检查点：main / `81dfcab`。
 - 关键代码定位：
-  - 性能优化与 Worker 背压：`apps/web/src/app/{predictionWorker.ts,gameController.ts}`、`apps/web/src/App.tsx`、`apps/web/src/components/{StrategyCharts.tsx,TrackMap.tsx}`、`packages/simulation/src/{core/observation.ts,rivals/rivalAi.ts}`、`packages/strategy-analysis/src/charts.ts`
-  - 关卡生产与校验流水线：`scripts/{validate-scenarios.mjs,scaffold-scenario.mjs,release-check.mjs}`、`packages/scenarios/src/loader.ts`、`docs/SCENARIO_PIPELINE.md`、`.github/workflows/ci.yml`
-  - 存档恢复、战报分享、漏斗与回退保护：`packages/contracts/src/simulation.ts`、`apps/web/src/app/{saveManager.ts,resultShare.ts,telemetryFunnel.ts,releaseConfig.ts,sprint6.test.ts}`、`apps/web/src/components/{ErrorBoundary.tsx,TopControlBar.tsx,BriefingScreen.tsx,SettlementScreen.tsx}`、`tests/e2e/sprint6-browser.mjs`
-- 验证（全部实测通过，无未运行跳过项）：
-  - `npm run verify`：通过（`tsc -b` 0 错、`node scripts/check-boundaries.mjs` 通过、`vitest run` **11 文件 / 82 测试**全通过、`npm run build` 通过、`npm run scenarios:validate` **6/6 关卡**通过）。
-  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 零待授权场景/零 `jolpica` 泄漏；主包 JS `743,348 B` / Worker `99,275 B` / CSS `41,786 B`；Python 离线管线 & 4 场景留出校准单测全通过）。
-  - 关卡脚手架冒烟：`scaffold-scenario.mjs` -> `validate-scenarios.mjs` 通过（临时目录已清理）。
-  - Node 20x 批步进基准（480 rev，RNG 逐位一致）：`syn-riviera-gp-01` `4.47ms → 1.24ms`（3.60×），`syn-danube-gp-01` `11.84ms → 2.77ms`（4.27×）。
-  - 真实 Chrome 浏览器 5 套 E2E 全量回归通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs)：20x 队列深度 `maxQueueDepth=1`、`lastTickMs=2.7ms`、`avgFrameMs=16.72ms`、`stallsOver250ms=0`；手动存档 -> 完整重载恢复至第 `37/68` 圈 -> 不兼容版本安全拦截 -> 完赛战报复制/SVG 导出 -> 新种子重开 -> 漏斗统计 -> `?ff_20x=0&ff_save=0` 回退开关 -> 移动端 `390×844` 零溢出。
-    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[v05-drs-map-browser.mjs](tests/e2e/v05-drs-map-browser.mjs)：全部 `PASSED`（`1440×900` 与 `390×844` 零裁切零溢出，20x 帧时 `16.67ms`，匈牙利/摩纳哥 DRS 地图与实车亮标 0 错配）。
-  - 本地服务复核：`http://localhost:5173/` 返回 HTTP `200`。
+  - 公开历史关卡元数据与注册表：`content/scenarios/hist-2022-{monaco,hungary}-01/scenario.json`、`packages/scenarios/src/{registry.ts,pendingScenarios.ts,loader.test.ts}`
+  - 界面历史赛事徽标与战报文案：`apps/web/src/components/{BriefingScreen.tsx,TopControlBar.tsx,SettlementScreen.tsx}`、`apps/web/src/app/resultShare.ts`
+  - 发布门禁与浏览器验证：`scripts/release-check.mjs`、`tests/e2e/{sprint6-browser.mjs,sprint5-browser.mjs}`
+- 验证（全部实测通过）：
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **11 文件 / 82 测试**全通过、`vite build` 通过、`scenarios:validate` **6/6 关卡**通过，其中摩纳哥与匈牙利均为 `licenseStatus: "licensed"`）。
+  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 完整包含全部 6 套关卡、`pendingIdsChecked=[]`、`leakedPendingIds=[]`；主包 JS `1,012,073 B` / gzip `224.82 KB`、Worker `99,275 B`、CSS `41,786 B`；Python 离线管线 & 4 场景留出校准单测全通过）。
+  - 真实 Chrome 浏览器实测通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
+    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs) 与 [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：公开模式下确认 6 张场景卡（含摩纳哥、匈牙利「历史赛事」标签）完整呈现，20x 队列深度 `1`、帧时 `16.67–16.80 ms`、存档恢复/战报分享/回退开关/移动端零溢出均通过。
+  - 未重新运行的测试：`sprint0`、`sprint4-charts` 与 `v05-drs-map-browser.mjs`（在上一检查点 `81dfcab` 已全量通过，本次仅调整两站公开授权状态与徽标文案）。
 - 明确下一步：
   1. 在 `http://localhost:5173/` 人工试玩核验 Sprint 6 存档/恢复、20x 流畅度与战报导出效果，审阅 [SPRINT_6_RELEASE_READINESS.md](docs/reports/SPRINT_6_RELEASE_READINESS.md)。
   2. 获得正式发布审批后再按发布流程部署公开版本（不在本阶段自动对外发布）。

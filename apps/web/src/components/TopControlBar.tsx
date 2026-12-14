@@ -54,10 +54,18 @@ export function TopControlBar({
         <div className="top-title-group">
           <span
             className={`pill ${
-              observation.synthetic ? 'pill-synthetic-compact' : 'pill-warn'
+              observation.synthetic
+                ? 'pill-synthetic-compact'
+                : observation.licenseStatus === 'licensed'
+                  ? 'pill-info'
+                  : 'pill-warn'
             }`}
           >
-            {observation.synthetic ? '原创合成赛事' : '历史赛事原型'}
+            {observation.synthetic
+              ? '原创合成赛事'
+              : observation.licenseStatus === 'licensed'
+                ? '历史经典赛事'
+                : '历史赛事原型'}
           </span>
           <strong className="top-scenario-name">{observation.scenarioTitle}</strong>
           <button type="button" className="btn-ghost-xs" onClick={onBackToBriefing}>

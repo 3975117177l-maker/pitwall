@@ -56,7 +56,9 @@ export function buildShareReport(
   const modeLabel = difficulty === 'pro' ? '专业模式' : '休闲模式';
   const provenanceLabel = observation.synthetic
     ? '原创合成赛事'
-    : '历史参考原型（非官方遥测）';
+    : observation.licenseStatus === 'licensed'
+      ? '历史经典赛事（模拟策略推演）'
+      : '历史参考原型（非官方遥测）';
 
   const plainText = [
     `【Pitwall 策略墙战报】${observation.scenarioTitle}`,

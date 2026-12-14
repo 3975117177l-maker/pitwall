@@ -31,12 +31,20 @@ import danubeRulesetJson from '../../../content/scenarios/syn-danube-gp-01/rules
 import danubeScenarioJson from '../../../content/scenarios/syn-danube-gp-01/scenario.json' with { type: 'json' };
 import danubeSeasonJson from '../../../content/scenarios/syn-danube-gp-01/season.json' with { type: 'json' };
 
+import monacoCircuitJson from '../../../content/scenarios/hist-2022-monaco-01/circuit.json' with { type: 'json' };
+import monacoDriversJson from '../../../content/scenarios/hist-2022-monaco-01/drivers.json' with { type: 'json' };
+import monacoRulesetJson from '../../../content/scenarios/hist-2022-monaco-01/ruleset.json' with { type: 'json' };
+import monacoScenarioJson from '../../../content/scenarios/hist-2022-monaco-01/scenario.json' with { type: 'json' };
+import monacoSeasonJson from '../../../content/scenarios/hist-2022-monaco-01/season.json' with { type: 'json' };
+
+import hungaryCircuitJson from '../../../content/scenarios/hist-2022-hungary-01/circuit.json' with { type: 'json' };
+import hungaryDriversJson from '../../../content/scenarios/hist-2022-hungary-01/drivers.json' with { type: 'json' };
+import hungaryRulesetJson from '../../../content/scenarios/hist-2022-hungary-01/ruleset.json' with { type: 'json' };
+import hungaryScenarioJson from '../../../content/scenarios/hist-2022-hungary-01/scenario.json' with { type: 'json' };
+import hungarySeasonJson from '../../../content/scenarios/hist-2022-hungary-01/season.json' with { type: 'json' };
+
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
-import {
-  HIST_2022_HUNGARY_01_RAW,
-  HIST_2022_MONACO_01_RAW,
-  PENDING_RAW_SCENARIOS,
-} from './pendingScenarios.js';
+import { PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
 export const SYN_WET_STREET_01_RAW: ScenarioBundle = {
   circuit: wetCircuitJson as CircuitSchema,
@@ -70,13 +78,29 @@ export const SYN_DANUBE_GP_01_RAW: ScenarioBundle = {
   scenario: danubeScenarioJson as unknown as ScenarioSchema,
 };
 
-export { HIST_2022_HUNGARY_01_RAW, HIST_2022_MONACO_01_RAW };
+export const HIST_2022_MONACO_01_RAW: ScenarioBundle = {
+  circuit: monacoCircuitJson as CircuitSchema,
+  season: monacoSeasonJson as SeasonSchema,
+  drivers: monacoDriversJson as DriverCatalogSchema,
+  ruleset: monacoRulesetJson as RulesetSchema,
+  scenario: monacoScenarioJson as unknown as ScenarioSchema,
+};
+
+export const HIST_2022_HUNGARY_01_RAW: ScenarioBundle = {
+  circuit: hungaryCircuitJson as CircuitSchema,
+  season: hungarySeasonJson as SeasonSchema,
+  drivers: hungaryDriversJson as DriverCatalogSchema,
+  ruleset: hungaryRulesetJson as RulesetSchema,
+  scenario: hungaryScenarioJson as unknown as ScenarioSchema,
+};
 
 const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
   'syn-wet-street-01': SYN_WET_STREET_01_RAW,
   'syn-dry-highspeed-01': SYN_DRY_HIGHSPEED_01_RAW,
   'syn-riviera-gp-01': SYN_RIVIERA_GP_01_RAW,
   'syn-danube-gp-01': SYN_DANUBE_GP_01_RAW,
+  'hist-2022-monaco-01': HIST_2022_MONACO_01_RAW,
+  'hist-2022-hungary-01': HIST_2022_HUNGARY_01_RAW,
   ...PENDING_RAW_SCENARIOS,
 };
 
@@ -122,21 +146,9 @@ export function getSynDanubeGp01Bundle(): ScenarioBundle {
 }
 
 export function getHist2022Monaco01Bundle(): ScenarioBundle {
-  if (!HIST_2022_MONACO_01_RAW) {
-    throw new ScenarioValidationError(
-      'INVALID_DATA',
-      'Scenario hist-2022-monaco-01 is gated (licenseStatus: pending) in standard production builds.',
-    );
-  }
   return loadScenarioBundle(HIST_2022_MONACO_01_RAW);
 }
 
 export function getHist2022Hungary01Bundle(): ScenarioBundle {
-  if (!HIST_2022_HUNGARY_01_RAW) {
-    throw new ScenarioValidationError(
-      'INVALID_DATA',
-      'Scenario hist-2022-hungary-01 is gated (licenseStatus: pending) in standard production builds.',
-    );
-  }
   return loadScenarioBundle(HIST_2022_HUNGARY_01_RAW);
 }

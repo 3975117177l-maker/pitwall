@@ -123,7 +123,11 @@ export function BriefingScreen({
                 <div className="scenario-tab-top">
                   <strong>{entry.title}</strong>
                   <span className={`pill ${entry.synthetic ? 'pill-synthetic-compact' : 'pill-info'}`}>
-                    {entry.synthetic ? '原创' : '历史参考'}
+                    {entry.synthetic
+                      ? '原创'
+                      : entry.licenseStatus === 'licensed'
+                        ? '历史赛事'
+                        : '历史待审'}
                   </span>
                 </div>
                 <span className="muted-sm">
@@ -136,12 +140,20 @@ export function BriefingScreen({
 
         <div className="badge-row">
           <span
-            className={`pill ${scenario.synthetic ? 'pill-synthetic' : 'pill-warn'}`}
+            className={`pill ${
+              scenario.synthetic
+                ? 'pill-synthetic'
+                : scenario.provenance.licenseStatus === 'licensed'
+                  ? 'pill-info'
+                  : 'pill-warn'
+            }`}
             data-testid="synthetic-badge"
           >
             {scenario.synthetic
               ? '原创合成赛事 · 非真实历史数据'
-              : '历史参考原型 · 圈速、磨损与赛道湿度为策略推演参数'}
+              : scenario.provenance.licenseStatus === 'licensed'
+                ? '2022 经典历史赛事 · 策略物理参数由模拟模型推演'
+                : '历史参考原型 · 圈速、磨损与赛道湿度为策略推演参数'}
           </span>
           <span className="pill pill-info">{scenario.difficultyLabel}</span>
           {ruleset.mandatoryDryCompounds > 0 && (
