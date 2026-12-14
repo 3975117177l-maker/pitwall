@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { ENGINE_VERSION, SAVE_FORMAT_VERSION } from '../../packages/contracts/dist/index.js';
 import { computeBundleContentHash, getHist2022Hungary01Bundle } from '../../packages/scenarios/dist/index.js';
 import { advanceBranchUntil, FIXED_STEP_MS, initialize } from '../../packages/simulation/dist/index.js';
+import { assertStrategyContinuity } from './strategy-continuity.mjs';
 
 const PORT = 4183;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
@@ -492,7 +493,10 @@ async function run() {
     await page.getByTestId('auto-pause-toggle').click();
     await page.getByTestId('speed-20x').click();
     await page.getByTestId('pause-toggle-btn').click();
+    await page.getByTestId('expand-analytics-btn').click();
+    await page.getByTestId('expanded-analytics-modal').waitFor();
     await page.getByTestId('settlement-screen').waitFor({ timeout: 90_000 });
+    assert(await page.getByTestId('expanded-analytics-modal').count() === 0, 'Settlement disposes open strategy analytics');
     await page.evaluate(() => window.__restorePlaybackInterval());
 
     await page.getByTestId('share-result-panel').waitFor({ state: 'visible' });
@@ -756,6 +760,9 @@ async function run() {
     await mPage.getByTestId('home-save-card').waitFor({ state: 'hidden' });
     await mobileCtx.close();
 
+    const strategyContinuity = await assertStrategyContinuity(browser, BASE_URL, OUT_DIR, waitForLive,
+      (continuityPage) => monitorErrors(continuityPage, consoleErrors, pageErrors));
+
     assert(screenshots.length === 9, 'Expected all nine visual design screenshots');
     assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert(pageErrors.length === 0, `Page errors: ${pageErrors.join('; ')}`);
@@ -773,6 +780,7 @@ async function run() {
           mobileMetrics: { lobby: mobileLobby, monacoBriefing: mobileMonacoBriefing, hungaryBriefing: mobileHungaryBriefing, pitwall: mobilePitwall },
           tyrePopover: { desktop: desktopTyrePopover, mobile: mobileTyrePopover },
           handoff: { workerAckGate: true, frameGateWithPredictionDisabled: true, unresponsiveWorkerFallback: true },
+          strategyContinuity,
           screenshots,
           consoleErrorCount: consoleErrors.length,
           pageErrorCount: pageErrors.length,

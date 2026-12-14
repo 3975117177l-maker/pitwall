@@ -233,6 +233,21 @@ export function TrackMap({
   }, [trackSampler, pitSampler, projectedCorners, drsOverlay]);
 
   const carGroupRefs = useRef<Record<string, SVGGElement | null>>({});
+  const weatherDetailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismissForecast = (event: KeyboardEvent) => {
+      const details = weatherDetailsRef.current;
+      if (
+        event.key !== 'Escape' || event.defaultPrevented || event.repeat ||
+        !details?.open || !details.offsetParent || document.querySelector('dialog[open]')
+      ) return;
+      event.preventDefault();
+      details.open = false;
+      details.querySelector('summary')?.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', dismissForecast);
+    return () => document.removeEventListener('keydown', dismissForecast);
+  }, []);
   const latestSnapshotRef = useRef({
     observation,
     prevObservation,
@@ -776,7 +791,13 @@ export function TrackMap({
           })}
         </div>
         <div className="weather-outlook-strip">
-          <span className="pill pill-info">气象预报 · 未来 {observation.weatherForecast.horizonMin} 分钟</span>
+          <details ref={weatherDetailsRef}>
+            <summary className="pill pill-info weather-outlook-toggle">气象预报 · 未来 {observation.weatherForecast.horizonMin} 分钟</summary>
+            <div className="weather-outlook-detail wetness-popover mono" data-testid="weather-outlook-detail">
+              <span>当前降雨 {Math.round(observation.weather.rainIntensity * 100)}% · 赛温 {observation.weather.trackTempC.toFixed(1)}°C</span>
+              <span>预计降雨强度 {observation.weatherForecast.rainRangePct.join('–')}%</span>
+            </div>
+          </details>
           <span className="muted-sm">{observation.weatherForecast.note}</span>
         </div>
       </div>

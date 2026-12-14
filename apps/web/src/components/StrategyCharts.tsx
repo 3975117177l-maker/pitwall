@@ -757,8 +757,9 @@ export function StintHistoryChart({
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
   compact?: boolean;
 }) {
-  const [hoverDetail, setHoverDetail] = useState<string | null>(null);
-  const [pinnedDetail, setPinnedDetail] = useState<string | null>(null);
+  type StintSelection = { id: string; snapshot: string };
+  const [hoveredStint, setHoveredStint] = useState<StintSelection | null>(null);
+  const [pinnedStint, setPinnedStint] = useState<StintSelection | null>(null);
   const stintCount = observation.liveTelemetry.stints.length;
   const pendingPitSig = observation.cars
     .filter((c) => c.isPlayer)
@@ -777,29 +778,16 @@ export function StintHistoryChart({
   const rowsToShow = data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
   const takeoverBoundary = data.takeoverLap && data.takeoverLap > 1 ? data.takeoverLap : null;
-  const activeDetail = hoverDetail ?? pinnedDetail;
-
-  return (
-    <div
-      className={`chart-block ${compact ? 'stint-chart-block' : ''}`}
-      data-testid="stint-history-chart"
-      onMouseLeave={() => setHoverDetail(null)}
-    >
-      <div className="chart-subhead">
-        <span className="muted-xs">
-          <strong>胎段趋势</strong>（全部 {rowsToShow.length} 车 · 第1–{totalLaps}圈 · {takeoverBoundary ? `L${takeoverBoundary}接管` : `当前第${data.currentLap}圈`}）
-        </span>
-        <span className="muted-xs">
-          {activeDetail ? (
-            <span className="mono stint-detail-inline" data-testid="stint-detail-readout">
-              {activeDetail}
-            </span>
-          ) : (
-            '可滚动 · 悬停/点按看详情'
-          )}
-        </span>
-      </div>
-
+  const detailsById = new Map<string, string>();
+  const inspectStint = (id: string, snapshot: string) => {
+    detailsById.set(id, snapshot);
+    return {
+      title: snapshot,
+      onMouseEnter: () => setHoveredStint({ id, snapshot }),
+      onClick: () => setPinnedStint((previous) => previous?.id === id ? null : { id, snapshot }),
+    };
+  };
+  const stintRows = (
       <div className="stint-rows" data-testid="stint-rows-scroll">
         {rowsToShow.map((row) => (
           <div key={row.driverId} className={`stint-row ${row.isPlayer ? 'is-player' : ''}`}>
@@ -848,9 +836,7 @@ export function StintHistoryChart({
                         backgroundColor: meta.color,
                         color: meta.textColor,
                       }}
-                      title={preDetail}
-                      onMouseEnter={() => setHoverDetail(preDetail)}
-                      onClick={() => setPinnedDetail((prev) => (prev === preDetail ? null : preDetail))}
+                      {...inspectStint(`${row.driverId}-s${stint.stintIndex}-pre`, preDetail)}
                     >
                       <span>
                         {stint.compound}
@@ -866,9 +852,7 @@ export function StintHistoryChart({
                         backgroundColor: meta.color,
                         color: meta.textColor,
                       }}
-                      title={simDetail}
-                      onMouseEnter={() => setHoverDetail(simDetail)}
-                      onClick={() => setPinnedDetail((prev) => (prev === simDetail ? null : simDetail))}
+                      {...inspectStint(`${row.driverId}-s${stint.stintIndex}-sim`, simDetail)}
                     >
                       <span>{simLen >= 2 && simWidth >= 6 ? `${stint.compound}·${simLen}` : ''}</span>
                     </div>,
@@ -890,9 +874,7 @@ export function StintHistoryChart({
                       backgroundColor: meta.color,
                       color: meta.textColor,
                     }}
-                    title={stintDetail}
-                    onMouseEnter={() => setHoverDetail(stintDetail)}
-                    onClick={() => setPinnedDetail((prev) => (prev === stintDetail ? null : stintDetail))}
+                    {...inspectStint(`${row.driverId}-s${stint.stintIndex}`, stintDetail)}
                   >
                     <span>
                       {stint.compound}
@@ -921,9 +903,7 @@ export function StintHistoryChart({
                       borderColor: meta.color,
                       color: meta.color,
                     }}
-                    title={futDetail}
-                    onMouseEnter={() => setHoverDetail(futDetail)}
-                    onClick={() => setPinnedDetail((prev) => (prev === futDetail ? null : futDetail))}
+                    {...inspectStint(`${row.driverId}-fut-${fIdx}`, futDetail)}
                   >
                     <span>
                       {fut.kind === 'planned' ? '计划 ' : '预测 '}
@@ -948,6 +928,31 @@ export function StintHistoryChart({
           </div>
         ))}
       </div>
+  );
+  const activeStint = hoveredStint ?? pinnedStint;
+  const activeDetail = activeStint && (detailsById.get(activeStint.id) ?? `上次 · ${activeStint.snapshot}`);
+
+  return (
+    <div
+      className={`chart-block ${compact ? 'stint-chart-block' : ''}`}
+      data-testid="stint-history-chart"
+      onMouseLeave={() => setHoveredStint(null)}
+    >
+      <div className="chart-subhead">
+        <span className="muted-xs">
+          <strong>胎段趋势</strong>（全部 {rowsToShow.length} 车 · 第1–{totalLaps}圈 · {takeoverBoundary ? `L${takeoverBoundary}接管` : `当前第${data.currentLap}圈`}）
+        </span>
+        <span className="muted-xs">
+          {activeDetail ? (
+            <span className="mono stint-detail-inline" data-testid="stint-detail-readout">
+              {activeDetail}
+            </span>
+          ) : (
+            '可滚动 · 悬停/点按看详情'
+          )}
+        </span>
+      </div>
+      {stintRows}
     </div>
   );
 }

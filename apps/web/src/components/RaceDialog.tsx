@@ -4,11 +4,12 @@ interface RaceDialogProps {
   open: boolean;
   testId: string;
   titleId: string;
+  className?: string;
   onDismiss: () => void;
   children: ReactNode;
 }
 
-export function RaceDialog({ open, testId, titleId, onDismiss, children }: RaceDialogProps) {
+export function RaceDialog({ open, testId, titleId, className, onDismiss, children }: RaceDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -24,7 +25,7 @@ export function RaceDialog({ open, testId, titleId, onDismiss, children }: RaceD
   return (
     <dialog
       ref={dialogRef}
-      className="race-dialog"
+      className={className ? `race-dialog ${className}` : 'race-dialog'}
       aria-labelledby={titleId}
       inert={!open}
       data-testid={open ? testId : undefined}

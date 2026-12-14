@@ -44,7 +44,10 @@ export function RivalAnalysisPanel({
   const playerCars = playerDriverIds
     .map((id) => cars.find((c) => c.driverId === id))
     .filter((c): c is CarStandingView => Boolean(c));
-  const nearbyCars = analysis.nearbyRivalIds
+  const quickSelectIds = focusedRivalId && !analysis.nearbyRivalIds.includes(focusedRivalId)
+    ? [focusedRivalId, ...analysis.nearbyRivalIds.slice(0, 2)]
+    : analysis.nearbyRivalIds;
+  const nearbyCars = quickSelectIds
     .map((id) => cars.find((c) => c.driverId === id))
     .filter((c): c is CarStandingView => Boolean(c));
 

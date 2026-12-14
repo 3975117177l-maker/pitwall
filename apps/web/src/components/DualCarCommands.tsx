@@ -374,7 +374,6 @@ function CarCommandCard({
               aria-controls={tyreMenuOpen ? tyreListId : undefined}
               onClick={(e) => {
                 e.stopPropagation();
-                onSelectDriver(car.driverId);
                 setOrderMenuOpen(false);
                 setTyreMenuOpen((v) => !v);
               }}
@@ -431,7 +430,6 @@ function CarCommandCard({
                         style={{ '--compound-color': meta.color } as CSSProperties}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSelectDriver(car.driverId);
                           onSelectCompound(comp);
                           tyreTriggerRef.current?.focus();
                           setTyreMenuOpen(false);
@@ -660,6 +658,7 @@ export function DualCarCommands({
         </div>
         {activeMobileCar && (
           <CarCommandCard
+            key={activeMobileCar.driverId}
             car={activeMobileCar}
             slotLabel={activeMobileSlot}
             observation={observation}

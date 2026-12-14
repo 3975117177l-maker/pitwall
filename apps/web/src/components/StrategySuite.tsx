@@ -18,6 +18,7 @@ import {
   getCarThermalStatus,
   THERMAL_DISPLAY_META,
 } from './format.js';
+import { RaceDialog } from './RaceDialog.js';
 import { RacePaceChart, RaceTraceChart, StintHistoryChart } from './StrategyCharts.js';
 
 interface StrategySuiteProps {
@@ -26,12 +27,14 @@ interface StrategySuiteProps {
   selectedDriverId: string;
   selectedCompounds: Record<string, TyreCompound>;
   dualPrediction: DualCarStrategyPrediction | null;
-  isPredictionStale: boolean;
+  predictionUpdating: boolean;
+  predictionLabel: string;
   crossover: TyreCrossoverSummary;
   tyreAnalysis: TyreStrategyAnalysis;
   tyreAnalyses?: Record<string, TyreStrategyAnalysis>;
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
   onSelectDriver: (driverId: string) => void;
+  onSelectCompound: (driverId: string, compound: TyreCompound) => void;
 }
 
 const FALLBACK_WINDOW_OPTIONS: PitWindowOption[] = [
@@ -93,6 +96,8 @@ function DriverFullPredictionColumn({
   isFocused,
   hideRecommendations,
   windowTestId,
+  predictionUpdating,
+  inModal = false,
   onSelect,
 }: {
   slot: 'A' | 'B';
@@ -104,12 +109,15 @@ function DriverFullPredictionColumn({
   isFocused: boolean;
   hideRecommendations: boolean;
   windowTestId: string;
+  predictionUpdating: boolean;
+  inModal?: boolean;
   onSelect: () => void;
 }) {
   const car = observation.cars.find((c) => c.driverId === driverId);
   const targetMeta = COMPOUND_META[targetCompound];
   const curMeta = car ? COMPOUND_META[car.tyreCompound] : COMPOUND_META.M;
   const pred = prediction;
+  const matchingCandidate = pred?.targetCompound === targetCompound;
   const driverCode = car?.driverCode ?? driverId;
   const paceFmt = pred ? formatPaceDeltaText(pred.projectedLapPaceDeltaMs) : null;
   const windowOpts = pred?.pitWindowComparison ?? FALLBACK_WINDOW_OPTIONS;
@@ -124,7 +132,7 @@ function DriverFullPredictionColumn({
       ? (tyreAnalysis.candidateOutLapThermalPenaltyMs / 1000).toFixed(1)
       : null;
 
-  const trafficShort = pred?.valid
+  const trafficShort = matchingCandidate && pred.valid
     ? pred.nearbyAheadDriverCode
       ? `前${pred.nearbyAheadDriverCode} +${((pred.gapAheadMs ?? 0) / 1000).toFixed(1)}s`
       : '洁净空气'
@@ -146,7 +154,9 @@ function DriverFullPredictionColumn({
     <div
       role="button"
       tabIndex={0}
-      data-testid={`pred-card-${slot}`}
+      data-testid={`${inModal ? 'modal-' : ''}pred-card-${slot}`}
+      data-candidate-compound={targetCompound}
+      data-predicted-compound={pred?.targetCompound}
       className={`dual-pred-tile ${isFocused ? 'is-focused' : ''} ${
         pred && !pred.valid ? 'is-invalid' : ''
       }`}
@@ -203,7 +213,7 @@ function DriverFullPredictionColumn({
 
       {/* Secondary Detail Row: Rejoin Position Range, Pit Loss & Steady Pace */}
       {!pred ? (
-        <div className="dual-pred-pending muted-xs">策略计算中...</div>
+        <div className="dual-pred-pending muted-xs">{predictionUpdating ? '策略计算中...' : '实时预测已关闭'}</div>
       ) : !pred.valid ? (
         <div className="dual-pred-note text-warn">{pred.invalidReason ?? pred.note}</div>
       ) : (
@@ -230,9 +240,9 @@ function DriverFullPredictionColumn({
       {/* Candidate Tyre Out-Lap Warmup Hint */}
       <div
         className={`dual-pred-warmup ${candidateWarmupWarn ? 'is-warn' : 'muted-xs'}`}
-        data-testid={`candidate-warmup-hint-${slot}`}
+        data-testid={`${inModal ? 'modal-' : ''}candidate-warmup-hint-${slot}`}
         title={
-          pred?.undercutSummary
+          matchingCandidate && pred.undercutSummary
             ? `${candidateWarmupText} · ${pred.undercutSummary}`
             : candidateWarmupText
         }
@@ -249,12 +259,14 @@ export function StrategySuite({
   selectedDriverId,
   selectedCompounds,
   dualPrediction,
-  isPredictionStale,
+  predictionUpdating,
+  predictionLabel,
   crossover,
   tyreAnalysis,
   tyreAnalyses,
   multiStopPlans,
   onSelectDriver,
+  onSelectCompound,
 }: StrategySuiteProps) {
   const [tyreViewTab, setTyreViewTab] = useState<'curves' | 'table' | 'plans'>('curves');
   const [trendTab, setTrendTab] = useState<'trace' | 'pace'>('trace');
@@ -265,41 +277,39 @@ export function StrategySuite({
   const [tyrePinnedOffset, setTyrePinnedOffset] = useState<number | null>(null);
   const [tyreDetailOpen, setTyreDetailOpen] = useState(false);
   const [wetnessPopoverOpen, setWetnessPopoverOpen] = useState(false);
-  const wetnessFoldRef = useRef<HTMLDivElement | null>(null);
+  const wetnessToggleRef = useRef<HTMLButtonElement>(null);
+  const tyreDetailToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!wetnessPopoverOpen) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      if (wetnessFoldRef.current && !wetnessFoldRef.current.contains(e.target as Node)) {
+    if (!wetnessPopoverOpen && !tyreDetailOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('dialog[open]')) return;
+      const wetnessTrigger = wetnessToggleRef.current;
+      const detailTrigger = tyreDetailToggleRef.current;
+      if (wetnessPopoverOpen && wetnessTrigger?.offsetParent) {
+        e.preventDefault();
         setWetnessPopoverOpen(false);
+        wetnessTrigger.focus({ preventScroll: true });
+      } else if (tyreDetailOpen && detailTrigger?.offsetParent) {
+        e.preventDefault();
+        setTyreDetailOpen(false);
+        detailTrigger.focus({ preventScroll: true });
       }
     };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setWetnessPopoverOpen(false);
-    };
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [wetnessPopoverOpen]);
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [tyreDetailOpen, wetnessPopoverOpen]);
 
-  const playerCars = observation.cars.filter((c) => c.isPlayer);
-  const carA = playerCars[0];
-  const carB = playerCars[1];
-  const carAId = dualPrediction?.carA.driverId ?? carA?.driverId ?? selectedDriverId;
-  const carBId = dualPrediction?.carB.driverId ?? carB?.driverId ?? selectedDriverId;
-  const compA = selectedCompounds[carAId] ?? 'M';
-  const compB = selectedCompounds[carBId] ?? 'M';
+  const [carAId, carBId] = observation.playerDriverIds;
+  const playerCars = observation.playerDriverIds.map((id) => observation.cars.find((car) => car.driverId === id));
+  const compA = tyreAnalyses?.[carAId]?.candidateCompound ?? selectedCompounds[carAId] ?? 'M';
+  const compB = tyreAnalyses?.[carBId]?.candidateCompound ?? selectedCompounds[carBId] ?? 'M';
 
-  const selectedCar =
-    observation.cars.find((c) => c.driverId === selectedDriverId) ?? carA;
-  const selectedCompound = selectedCompounds[selectedCar?.driverId ?? carAId] ?? 'M';
+  const selectedSlot = selectedDriverId === carBId ? 'B' : 'A';
+  const selectedCar = playerCars[selectedSlot === 'B' ? 1 : 0];
+  const selectedCompound = tyreAnalysis.candidateCompound;
   const selectedSpec = selectedCar ? observation.compounds[selectedCar.tyreCompound] : undefined;
   const targetMeta = COMPOUND_META[selectedCompound];
-
-  const horizonLapsPred = dualPrediction?.carA.horizonLaps ?? dualPrediction?.carB.horizonLaps ?? 3;
 
   // Tyre degradation chart data
   const { currentCurve, candidateCurve, historicalPoints, horizonLaps } = tyreAnalysis;
@@ -654,12 +664,8 @@ export function StrategySuite({
       <div className="strat-card" data-testid="pit-rejoin-card">
         <div className="strat-card-head" data-testid="dual-car-prediction-card">
           <strong>进站方案净差与出站位置（第 {dualPrediction?.observedLap ?? observation.leaderLap} 圈）</strong>
-          <span className={`pill ${isPredictionStale || !dualPrediction ? 'pill-warn' : 'pill-info'}`}>
-            {!dualPrediction
-              ? '策略计算中'
-              : isPredictionStale
-                ? `更新中 · 第${dualPrediction.observedLap}圈`
-                : `未来 ${horizonLapsPred} 圈净差`}
+          <span className={`pill ${predictionUpdating ? 'pill-warn' : 'pill-info'}`} data-testid="strategy-prediction-status">
+            {predictionLabel}
           </span>
         </div>
 
@@ -669,6 +675,7 @@ export function StrategySuite({
             driverId={carAId}
             targetCompound={compA}
             prediction={dualPrediction?.carA ?? null}
+            predictionUpdating={predictionUpdating}
             tyreAnalysis={tyreAnalyses?.[carAId]}
             observation={observation}
             isFocused={selectedDriverId === carAId}
@@ -681,6 +688,7 @@ export function StrategySuite({
             driverId={carBId}
             targetCompound={compB}
             prediction={dualPrediction?.carB ?? null}
+            predictionUpdating={predictionUpdating}
             tyreAnalysis={tyreAnalyses?.[carBId]}
             observation={observation}
             isFocused={selectedDriverId === carBId}
@@ -786,6 +794,7 @@ export function StrategySuite({
         {/* A & B Driver Tyre Status Cards with Live Thermal Corner Badges & Lap-Time Impact */}
         <div className="dual-tyre-health-row">
           {playerCars.map((car, idx) => {
+            if (!car) return null;
             const slot = idx === 0 ? 'A' : 'B';
             const carAnalysis = tyreAnalyses?.[car.driverId];
             const optLaps = carAnalysis?.optimalWindowLaps ?? carAnalysis?.lapsToCliff ?? null;
@@ -856,9 +865,11 @@ export function StrategySuite({
                 <strong>{selectedCar?.driverCode} 圈速趋势</strong>（向下更快 · 虚线对比换 {selectedCompound} 胎）
               </span>
               <button
+                ref={tyreDetailToggleRef}
                 type="button"
                 className={`btn-filter ${tyreDetailOpen ? 'active' : ''}`}
                 data-testid="tyre-detail-toggle"
+                aria-expanded={tyreDetailOpen}
                 onClick={() => setTyreDetailOpen((v) => !v)}
                 title="展开或收起衰减阈值、备胎数量与湿度交叉点等精确数值"
               >
@@ -897,7 +908,7 @@ export function StrategySuite({
             {tyreDetailOpen && (
               <div className="chart-detail-drawer mono" data-testid="tyre-detail-panel">
                 <span>
-                  衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · 备胎 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
+                  衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · {selectedCompound} 胎库存 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
                 </span>
                 <span>
                   干湿交叉：干胎 {dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 {dryCross !== null ? `${dryCross + 1}` : '0'}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
@@ -1005,9 +1016,9 @@ export function StrategySuite({
         <div
           className="wetness-fold-wrap"
           data-testid="wetness-crossover-bar"
-          ref={wetnessFoldRef}
         >
           <button
+            ref={wetnessToggleRef}
             type="button"
             className={`wetness-fold-trigger ${wetnessPopoverOpen ? 'open' : ''}`}
             data-testid="wetness-crossover-toggle"
@@ -1133,25 +1144,70 @@ export function StrategySuite({
         <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact />
       </div>
 
-      {expandedOpen && (
-        <div
-          className="analytics-modal-backdrop"
-          data-testid="expanded-analytics-modal"
-          onClick={() => setExpandedOpen(false)}
-        >
-          <div className="analytics-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="panel-header">
-              <h2>
-                策略数据大屏全览 · 第 {observation.leaderLap}/{observation.scheduledLaps} 圈
-              </h2>
-              <button
-                type="button"
-                className="btn-control"
-                data-testid="close-analytics-btn"
-                onClick={() => setExpandedOpen(false)}
-              >
-                关闭
-              </button>
+      <RaceDialog
+        open={expandedOpen}
+        className="analytics-modal"
+        testId="expanded-analytics-modal"
+        titleId="expanded-analytics-title"
+        onDismiss={() => setExpandedOpen(false)}
+      >
+        {expandedOpen && (
+          <>
+            <div className="analytics-modal-toolbar">
+              <div className="panel-header">
+                <h2 id="expanded-analytics-title">
+                  策略数据大屏全览 · 第 {observation.leaderLap}/{observation.scheduledLaps} 圈
+                </h2>
+                <button
+                  type="button"
+                  className="btn-control"
+                  data-testid="close-analytics-btn"
+                  data-dialog-focus
+                  onClick={() => setExpandedOpen(false)}
+                >
+                  关闭
+                </button>
+              </div>
+              <div className="analytics-comparison-controls">
+                <div className="radio-filter-row" role="group" aria-label="轮胎分析车手">
+                  {playerCars.map((car, index) => {
+                    if (!car) return null;
+                    const slot = index === 0 ? 'A' : 'B';
+                    return (
+                      <button
+                        key={car.driverId}
+                        type="button"
+                        className={`btn-filter ${selectedSlot === slot ? 'active' : ''}`}
+                        aria-pressed={selectedSlot === slot}
+                        data-testid={`analytics-driver-${slot}`}
+                        onClick={() => onSelectDriver(car.driverId)}
+                      >
+                        {slot}车 · {car.driverCode}
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedCar && (
+                  <label>
+                    候选轮胎{' '}
+                    <select
+                      className="btn-filter"
+                      data-testid="analytics-candidate-tyre"
+                      value={selectedCompound}
+                      onChange={(event) => onSelectCompound(selectedCar.driverId, event.currentTarget.value as TyreCompound)}
+                    >
+                      {tyreAnalysis.compoundTable.map(({ compound, availableSets }) => (
+                        <option key={compound} value={compound} disabled={availableSets === 0}>
+                          {COMPOUND_META[compound].shortLabel} · {availableSets}套
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <span className={`pill ${predictionUpdating ? 'pill-warn' : 'pill-info'}`} data-testid="modal-prediction-status">
+                  {predictionLabel}
+                </span>
+              </div>
             </div>
             <div className="analytics-modal-grid">
               <div className="strat-card">
@@ -1175,14 +1231,30 @@ export function StrategySuite({
                   <span>0.0秒 = 现用胎当前圈速（向下更快，向上更慢）</span>
                   <span>浅红区 = 磨损超{tyreAnalysis.cliffWearThresholdPct}%性能加速衰减</span>
                 </div>
+                {selectedCar && (
+                  <DriverFullPredictionColumn
+                    inModal
+                    slot={selectedSlot}
+                    driverId={selectedCar.driverId}
+                    targetCompound={selectedCompound}
+                    prediction={(selectedSlot === 'A' ? dualPrediction?.carA : dualPrediction?.carB) ?? null}
+                    predictionUpdating={predictionUpdating}
+                    tyreAnalysis={tyreAnalysis}
+                    observation={observation}
+                    isFocused
+                    hideRecommendations={isProMode}
+                    windowTestId="modal-pit-window-strip"
+                    onSelect={() => onSelectDriver(selectedCar.driverId)}
+                  />
+                )}
               </div>
               <div className="strat-card">
                 <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact={false} />
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </RaceDialog>
     </section>
   );
 }

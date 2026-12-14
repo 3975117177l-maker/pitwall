@@ -1109,6 +1109,7 @@ button:disabled {
 }
 
 .weather-outlook-strip {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1116,6 +1117,19 @@ button:disabled {
   border: 0;
   border-radius: 5px;
   padding: 4px 3px;
+}
+
+.weather-outlook-toggle {
+  cursor: pointer;
+  list-style: none;
+}
+
+.weather-outlook-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.weather-outlook-strip .weather-outlook-detail {
+  font-size: 10.5px;
 }
 
 /* Right Strategy Suite */
@@ -1706,36 +1720,22 @@ tr.is-exhausted-comp {
   z-index: 3;
 }
 
-.analytics-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(3, 4, 6, 0.84);
-  backdrop-filter: blur(8px);
-  z-index: 1000;
+.analytics-comparison-controls {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.analytics-modal {
-  width: min(1180px, 95vw);
-  max-height: 90vh;
-  overflow-y: auto;
-  background: var(--material-panel);
-  border: 0;
-  box-shadow: var(--shadow-float);
-  border-radius: var(--radius-float);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 11px;
 }
 
 .analytics-modal-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.analytics-modal .stint-rows {
+  flex-basis: 240px;
 }
 
 .pit-window-strip {
@@ -2148,6 +2148,10 @@ tr.is-exhausted-comp {
   flex-shrink: 0;
   box-shadow: var(--specular);
   z-index: 25;
+}
+
+.command-dock:has(.tyre-popover-menu, .order-popover-menu) {
+  z-index: 50;
 }
 
 .action-feedback {
@@ -3022,6 +3026,7 @@ tr.is-exhausted-comp {
   }
 
   .stint-rows {
+    flex: 0 1 auto;
     max-height: 220px;
   }
 
@@ -3180,6 +3185,31 @@ tr.is-exhausted-comp {
   gap: 16px;
   padding: clamp(14px, 2.2vw, 26px);
   background: var(--brand-edge) 24px 0 / 130px 1px no-repeat;
+}
+
+.race-dialog.analytics-modal {
+  width: min(1180px, 95vw);
+  max-height: 90dvh;
+  background: var(--material-panel);
+}
+
+.analytics-modal::backdrop {
+  background: rgba(3, 4, 6, 0.84);
+  backdrop-filter: blur(8px);
+}
+
+.analytics-modal .race-dialog-content {
+  gap: 10px;
+  padding: 14px;
+}
+
+.analytics-modal-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  background: var(--material-panel);
 }
 
 .race-dialog-header {

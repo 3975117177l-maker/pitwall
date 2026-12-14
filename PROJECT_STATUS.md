@@ -48,20 +48,20 @@
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.2-sol` + `model_reasoning_effort=high` 委派 Codex 完成 Apple/Porsche/Linear/Geist/Nothing/B&O 视觉体系研究、四层令牌落地、顶栏/底部双车控制台/换胎浮层/数据面板/菜单质感重构及 Chrome 验证，Antigravity 完成多场景截图视觉评审、`release:check` 与 GitHub 同步）。
+- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.2-sol` + `model_reasoning_effort=high` 委派 Codex 修复轮胎策略分析窗口及全部策略分析面板的交互连续性问题并新增单元/Chrome 连续性回归，Antigravity 完成弹窗截图评审、`release:check` 与 GitHub 同步）。
 - 接收方：用户人工试玩与正式发布审批。
-- 工作分支/上一代码检查点：main / `5dc4512`。
+- 工作分支/上一代码检查点：main / `1853a36`。
 - 关键代码定位：
-  - 统一四层设计令牌与样式：`apps/web/src/styles/{design-tokens.css,pitwall.css,race-entry.css}`、`apps/web/src/main.tsx`
-  - 重点升级组件：`apps/web/src/components/{DualCarCommands.tsx,StrategySuite.tsx,StrategyCharts.tsx,SettlementScreen.tsx,TopControlBar.tsx,PauseMenuModal.tsx,SettingsModal.tsx}`
-  - 研究报告与回归测试：`docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md`、`tests/e2e/{sprint6-browser.mjs,v05-drs-map-browser.mjs}`
+  - 交互连续性与稳定预测视图：`apps/web/src/app/{strategyPredictionView.ts,strategyPredictionView.test.ts}`、`apps/web/src/App.tsx`、`apps/web/src/components/{StrategySuite.tsx,StrategyCharts.tsx,DualCarCommands.tsx,RaceDialog.tsx,RivalAnalysisPanel.tsx,TrackMap.tsx}`、`apps/web/src/styles/pitwall.css`
+  - 统一四层设计令牌与视觉报告：`apps/web/src/styles/{design-tokens.css,race-entry.css}`、`docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md`
+  - 浏览器连续性与 DRS 回归：`tests/e2e/{strategy-continuity.mjs,sprint6-browser.mjs,v05-drs-map-browser.mjs}`
 - 验证（全部实测通过）：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **11 文件 / 85 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
-  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 仅含摩纳哥与匈牙利，`leakedPendingIds=[]`、`leakedSyntheticIds=[]`；主包 JS `822,367 B`、Worker `99,409 B`、CSS `65,917 B`；Python 离线管线 & 摩纳哥/匈牙利留出校准单测全通过）。
-  - 真实 Chrome 浏览器实测与 9 张截图目视验收通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs)：`1280×720` / `1366×768` / `1440×900` / `1920×1080` 大厅有无存档共 8 次检查纵向滚动均为 `0`；`1440×900` 双站工作台高度 `900px`、P1–P20 计时塔零裁切、策略面板零溢出、底部指令台高 `100px` 且双车各宽 `705.5px`；A 车换胎浮层在桌面与移动端均完整展开并支持键盘选择与 `Esc` 回退；`390×844` 移动端全流程 `scrollWidth=390`。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **12 文件 / 89 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
+  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 仅含摩纳哥与匈牙利，`leakedPendingIds=[]`、`leakedSyntheticIds=[]`；主包 JS `825,479 B`、Worker `99,409 B`、CSS `66,273 B`；Python 离线管线 & 摩纳哥/匈牙利留出校准单测全通过）。
+  - 真实 Chrome 浏览器实测与截图评审通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
+    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs) + [strategy-continuity.mjs](tests/e2e/strategy-continuity.mjs)：在匈牙利与摩纳哥双站验证了「底部控制台与大屏全览内连续切换候选胎种与 A/B 车、延迟/过期 Worker 预测、10x/20x 实时推进、发生进站与天气变化」全过程不关闭分析窗口、不丢失图表模式/固定胎段/手动对手/湿度与气象展开状态，且保留上轮净差加注「更新中」平滑过渡；桌面 4 分辨率大厅零滚动、1440×900 20/20 计时塔零裁切、`390×844` 移动端零横向溢出全通过。
     - [v05-drs-map-browser.mjs](tests/e2e/v05-drs-map-browser.mjs)：两站我方与对手实车 DRS 自动开关及地图亮标 0 错配。
-  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本（核心功能已由 85 项单测、`sprint6-browser.mjs` 和 `v05-drs-map-browser.mjs` 覆盖）。
+  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本（核心功能已由 89 项单测、`sprint6-browser.mjs`、`strategy-continuity.mjs` 和 `v05-drs-map-browser.mjs` 覆盖）。
 - 明确下一步：
   1. 在 `http://localhost:5173/` 人工试玩核验 Sprint 6 存档/恢复、20x 流畅度与战报导出效果，审阅 [SPRINT_6_RELEASE_READINESS.md](docs/reports/SPRINT_6_RELEASE_READINESS.md)。
   2. 获得正式发布审批后再按发布流程部署公开版本（不在本阶段自动对外发布）。

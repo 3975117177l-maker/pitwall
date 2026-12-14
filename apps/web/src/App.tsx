@@ -22,6 +22,7 @@ import {
   type PlaybackSpeed,
 } from './app/gameController.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
+import { getStrategyPredictionView, isPredictionForSelection } from './app/strategyPredictionView.js';
 import {
   checkSaveCompatibility,
   deleteSaveSlot,
@@ -231,6 +232,9 @@ export function App() {
   const compA: TyreCompound = selectedCompounds[carAId] ?? defaultFallbackComp;
   const compB: TyreCompound = selectedCompounds[carBId] ?? defaultFallbackComp;
   const activeCompound: TyreCompound = selectedCompounds[selectedDriverId] ?? defaultFallbackComp;
+  const handleSelectCompound = (driverId: string, compound: TyreCompound) => {
+    setSelectedCompounds((previous) => ({ ...previous, [driverId]: compound }));
+  };
 
   latestSelectionRef.current = {
     raceGeneration: raceGenerationRef.current,
@@ -270,6 +274,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== 'Escape' || event.defaultPrevented || event.repeat ||
+        document.querySelector('dialog[open]') ||
         settingsOpen || pauseMenuOpen || isLaunching || screen !== 'pitwall' ||
         snapshot.observation.phase === 'finished'
       ) return;
@@ -403,12 +408,7 @@ export function App() {
       const validSelection =
         validGeneration &&
         jobId >= lastAppliedJobRef.current &&
-        prediction.scenarioId === curSel.scenarioId &&
-        prediction.seed === curSel.seed &&
-        prediction.carA.driverId === curSel.carAId &&
-        prediction.carA.targetCompound === curSel.compA &&
-        prediction.carB.driverId === curSel.carBId &&
-        prediction.carB.targetCompound === curSel.compB;
+        isPredictionForSelection(prediction, curSel);
 
       if (validSelection) {
         lastAppliedJobRef.current = jobId;
@@ -983,17 +983,12 @@ export function App() {
     );
   }
 
-  const matchedDualPrediction =
-    dualPredictionState &&
-    dualPredictionState.scenarioId === bundle.scenario.id &&
-    dualPredictionState.seed === snapshot.seed
-      ? dualPredictionState
-      : null;
-  const isPredictionStale =
-    !matchedDualPrediction ||
-    matchedDualPrediction.carA.targetCompound !== compA ||
-    matchedDualPrediction.carB.targetCompound !== compB ||
-    Math.abs(snapshot.observation.revision - matchedDualPrediction.observationRevision) > 28;
+  const predictionView = getStrategyPredictionView(
+    dualPredictionState,
+    latestSelectionRef.current,
+    snapshot.observation.revision,
+    releaseConfig.enableLivePrediction,
+  );
   const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
   const tyreAnalysisA = controllerRef.current!.getTyreStrategyAnalysis(
     snapshot.observation,
@@ -1087,7 +1082,7 @@ export function App() {
               cars={snapshot.observation.cars}
               playerDriverIds={bundle.scenario.playerDriverIds}
               referencePlayerId={selectedDriverId}
-              focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
+              focusedRivalId={focusedRivalId}
               onSelectReferencePlayer={setSelectedDriverId}
               onSelectRival={(driverId) => setFocusedRivalId(driverId)}
             />
@@ -1120,8 +1115,9 @@ export function App() {
               difficulty={snapshot.difficulty}
               selectedDriverId={selectedDriverId}
               selectedCompounds={selectedCompounds}
-              dualPrediction={matchedDualPrediction}
-              isPredictionStale={isPredictionStale}
+              dualPrediction={predictionView.prediction}
+              predictionUpdating={predictionView.updating}
+              predictionLabel={predictionView.label}
               crossover={crossover}
               tyreAnalysis={tyreAnalysis}
               tyreAnalyses={{
@@ -1133,6 +1129,7 @@ export function App() {
                 [carBId]: multiStopPlanB,
               }}
               onSelectDriver={setSelectedDriverId}
+              onSelectCompound={handleSelectCompound}
             />
           </div>
         </main>
@@ -1144,9 +1141,7 @@ export function App() {
           selectedCompounds={selectedCompounds}
           lastActionByDriver={snapshot.lastActionByDriver}
           onSelectDriver={setSelectedDriverId}
-          onSelectCompound={(driverId, comp) =>
-            setSelectedCompounds((prev) => ({ ...prev, [driverId]: comp }))
-          }
+          onSelectCompound={handleSelectCompound}
           onBox={handleBox}
           onCancelPit={handleCancelPit}
           onSetPace={handleSetPace}
