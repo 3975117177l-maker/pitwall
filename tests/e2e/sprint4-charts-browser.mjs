@@ -140,6 +140,9 @@ try {
       const warmupBText = document.querySelector('[data-testid="candidate-warmup-hint-B"]')?.textContent ?? '';
       const tyreBadgeA = document.querySelector('[data-testid="tyre-thermal-badge-A"]')?.textContent?.trim() ?? '';
       const tyreBadgeB = document.querySelector('[data-testid="tyre-thermal-badge-B"]')?.textContent?.trim() ?? '';
+      const tyreCardAText = document.querySelector('[data-testid="tyre-card-A"]')?.textContent?.trim() ?? '';
+      const bottomCardAText = document.querySelector('.desktop-dual-commands [data-testid="car-card-drv-van"]')?.textContent ?? '';
+      const bottomHasThermal = document.querySelectorAll('.desktop-dual-commands [data-testid^="cmd-thermal-"]').length;
       const tyreImpactA = document.querySelector('[data-testid="tyre-thermal-impact-A"]')?.textContent?.trim() ?? '';
       const tyreLegendText = document.querySelector('[data-testid="tyre-strategy-chart"] .curve-legend')?.textContent ?? '';
       const stintScrollEl = document.querySelector('[data-testid="stint-rows-scroll"]');
@@ -190,6 +193,9 @@ try {
         warmupBText,
         tyreBadgeA,
         tyreBadgeB,
+        tyreCardAText,
+        bottomCardAText,
+        bottomHasThermal,
         tyreImpactA,
         tyreLegendText,
         stintRowCount: stintRowPositions.length,
@@ -300,6 +306,14 @@ try {
       ['偏冷', '升温中', '理想', '过热'].includes(layoutGeometry.tyreBadgeA) &&
         ['偏冷', '升温中', '理想', '过热'].includes(layoutGeometry.tyreBadgeB),
       `Expected A/B tyre corner thermal badges, got A="${layoutGeometry.tyreBadgeA}" B="${layoutGeometry.tyreBadgeB}"`,
+    );
+    assert(
+      /磨损\d+%/.test(layoutGeometry.tyreCardAText) && !/余\d+%/.test(layoutGeometry.tyreCardAText),
+      `Expected right tyre card to show direct 磨损 X% instead of 余 X%, got "${layoutGeometry.tyreCardAText}"`,
+    );
+    assert(
+      layoutGeometry.bottomHasThermal === 0 && !layoutGeometry.bottomCardAText.includes('磨损'),
+      `Bottom command bar should stay free of redundant tyre wear/thermal badges, got "${layoutGeometry.bottomCardAText}"`,
     );
     // Verify tap/hover details on tyre curve and stint bars
     await page.locator('[data-testid="tyre-detail-toggle"]').click();

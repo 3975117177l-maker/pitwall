@@ -32,4 +32,21 @@ export {
   getEffectiveWarmupLaps,
   getTyreThermalZone,
 } from './tyres/tyreModel.js';
+export {
+  advanceCarErsState,
+  advanceCarFuelState,
+  computeBaseFuelBurnPerLapKg,
+  computeDrsPaceDeltaMs,
+  computeErsPaceDeltaMs,
+  computeFuelPaceDeltaMs,
+  didCrossDistance,
+  evaluateGlobalDrs,
+  getCircuitDrsZones,
+  initializeCarFuelState,
+  initializeCarsDrsState,
+  isInDrsZone,
+  isInSpecificDrsZone,
+  updateCarDrsOnStep,
+  updateCarsDrsState,
+} from './energy/energyModel.js';
 export { evaluateRivalCommands } from './rivals/rivalAi.js';

@@ -337,4 +337,12 @@ export interface RivalStrategyAnalysis {
   availableDrySets: Partial<Record<TyreCompound, number>>;
   strategyNote: string;
   nearbyRivalIds: string[];
+  drsEnabled: boolean;
+  drsDisabledReason: string | null;
+  playerDrsEligible: boolean;
+  playerDrsActive: boolean;
+  rivalDrsEligible: boolean;
+  rivalDrsActive: boolean;
+  drsBattleLabel: string;
+  estimatedLapsToDrs: number | null;
 }

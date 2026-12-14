@@ -8,6 +8,11 @@ import type {
   TeamDef,
 } from '@pitwall/contracts';
 import { nextStreamFloat } from '../core/rng.js';
+import {
+  computeDrsPaceDeltaMs,
+  computeErsPaceDeltaMs,
+  computeFuelPaceDeltaMs,
+} from '../energy/energyModel.js';
 import { computeTyreDeltaMs } from '../tyres/tyreModel.js';
 
 const PACE_MODE_DELTA_MS: Record<PaceMode, number> = {
@@ -25,12 +30,27 @@ export function computeFreeSpeedMps(args: {
   sectorWetness: number;
   gripLevel: number;
   trackTempC?: number;
+  remainingRaceLaps?: number;
   rngState: RandomStreamState;
 }): { speedMps: number; nextRngState: RandomStreamState } {
-  const { car, driver, team, circuit, season, sectorWetness, gripLevel, trackTempC = 28, rngState } = args;
+  const {
+    car,
+    driver,
+    team,
+    circuit,
+    season,
+    sectorWetness,
+    gripLevel,
+    trackTempC = 28,
+    remainingRaceLaps = 20,
+    rngState,
+  } = args;
 
   const tyreDeltaMs = computeTyreDeltaMs(car, season, sectorWetness, trackTempC);
   const paceDeltaMs = PACE_MODE_DELTA_MS[car.paceMode];
+  const ersDeltaMs = computeErsPaceDeltaMs(car);
+  const drsDeltaMs = computeDrsPaceDeltaMs(car);
+  const fuelDeltaMs = computeFuelPaceDeltaMs(car, remainingRaceLaps);
 
   // D01 per-sector chassis/powerunit/traction affinity
   const sectorTrait = circuit.sectorTraits?.[car.sectorIndex - 1];
@@ -62,6 +82,9 @@ export function computeFreeSpeedMps(args: {
       driver.basePaceDeltaMs +
       tyreDeltaMs +
       paceDeltaMs +
+      ersDeltaMs +
+      drsDeltaMs +
+      fuelDeltaMs +
       trackWetSlowdownMs +
       gripDeltaMs +
       jitterMs,

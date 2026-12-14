@@ -64,6 +64,10 @@ export interface OvertakingZoneDef {
   endM: number;
   /** 0 (impossible) to 1 (very easy) */
   difficulty: number;
+  /** Whether this overtaking zone acts as a DRS zone (defaults to true unless explicitly false) */
+  drs?: boolean;
+  /** Optional DRS detection point distance in meters (defaults to startM - 180m) */
+  detectionPointM?: number;
 }
 
 export interface SectorTraitWeights {

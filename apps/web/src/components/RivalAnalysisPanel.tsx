@@ -124,7 +124,7 @@ export function RivalAnalysisPanel({
             {analysis.tyreCompound}
           </span>
           <span className="muted-xs">
-            {analysis.tyreAgeLaps}L · 余{analysis.remainingLifePct}%
+            {analysis.tyreAgeLaps}L · 磨损{analysis.tyreWearPct}%
           </span>
           <span className={`thermal-corner-badge is-${thermalMeta.tone}`}>
             {thermalMeta.badge}
@@ -175,6 +175,9 @@ export function RivalAnalysisPanel({
               : analysis.optimalWindowLaps !== null
                 ? `窗余约${analysis.optimalWindowLaps}圈`
                 : '窗口充裕'}
+          </span>
+          <span className="pill pill-info" data-testid="rival-drs-status">
+            {analysis.drsBattleLabel}
           </span>
           {analysis.mandatoryDryCompounds > 0 && (
             <span className={analysis.dryRuleSatisfied ? 'text-ok' : 'text-warn'}>

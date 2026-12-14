@@ -10,6 +10,7 @@ import type {
 } from '@pitwall/contracts';
 import { computeStandings } from './ranking.js';
 import { isMandatoryDryRuleSatisfied } from '../race-control/rulesEngine.js';
+import { evaluateGlobalDrs, getCircuitDrsZones } from '../energy/energyModel.js';
 import { computeTyreCliffRisk } from '../tyres/tyreModel.js';
 
 function interpolatePolyline(points: Point2D[], progress01: number, closed: boolean): Point2D {
@@ -228,6 +229,16 @@ export function buildPlayerObservation(
       isOutLap: car.isOutLap,
       usedDryCompounds: [...car.usedDryCompounds],
       paceMode: car.paceMode,
+      ersMode: car.ersMode,
+      ersEnergyPct: Math.round(car.ersEnergyPct),
+      ersLapDeployPct: Math.round(car.ersLapDeployPct),
+      ersDeploying: car.ersDeploying,
+      drsEligible: car.drsEligible,
+      drsActive: car.drsActive,
+      fuelMode: car.fuelMode,
+      fuelRemainingKg: Math.round(car.fuelRemainingKg * 100) / 100,
+      fuelBurnPerLapKg: car.fuelBurnPerLapKg,
+      fuelDeltaLaps: car.fuelDeltaLaps,
       teamOrder: car.teamOrder,
       pitStops: car.pitStops,
       totalPitLossMs: car.totalPitLossMs,
@@ -249,6 +260,8 @@ export function buildPlayerObservation(
     occupiedByDriverId: null,
     queueDriverIds: [],
   };
+  const globalDrs = evaluateGlobalDrs(state);
+  const drsZones = getCircuitDrsZones(state.circuit);
 
   const playerCommands = Object.values(state.commandRecords)
     .filter((rec) => state.playerDriverIds.includes(rec.driverId))
@@ -293,6 +306,9 @@ export function buildPlayerObservation(
       trackPoints: state.circuit.trackPoints.map((p) => ({ ...p })),
       pitPoints: state.circuit.pitPoints.map((p) => ({ ...p })),
       corners: (state.circuit.corners ?? []).map((c) => ({ ...c })),
+      drsEnabled: globalDrs.enabled,
+      drsDisabledReason: globalDrs.reason,
+      drsZones,
     },
     compounds: structuredClone(state.season.compounds),
     cars,

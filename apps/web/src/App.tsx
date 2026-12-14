@@ -1,5 +1,7 @@
 import type {
   DualCarStrategyPrediction,
+  ErsMode,
+  FuelMode,
   GameDifficulty,
   PaceMode,
   TeamOrderMode,
@@ -309,6 +311,14 @@ export function App() {
     setSnapshot(controllerRef.current!.setPace(driverId, paceMode));
   };
 
+  const handleSetErsMode = (driverId: string, ersMode: ErsMode) => {
+    setSnapshot(controllerRef.current!.setErsMode(driverId, ersMode));
+  };
+
+  const handleSetFuelMode = (driverId: string, fuelMode: FuelMode) => {
+    setSnapshot(controllerRef.current!.setFuelMode(driverId, fuelMode));
+  };
+
   const handleSetTeamOrder = (driverId: string, teamOrder: TeamOrderMode) => {
     setSnapshot(controllerRef.current!.setTeamOrder(driverId, teamOrder));
   };
@@ -510,6 +520,8 @@ export function App() {
         onBox={handleBox}
         onCancelPit={handleCancelPit}
         onSetPace={handleSetPace}
+        onSetErsMode={handleSetErsMode}
+        onSetFuelMode={handleSetFuelMode}
         onSetTeamOrder={handleSetTeamOrder}
       />
     </div>

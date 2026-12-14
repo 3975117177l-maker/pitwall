@@ -1,6 +1,8 @@
 import type {
   DiagnosticLogEntry,
   DualCarStrategyPrediction,
+  ErsMode,
+  FuelMode,
   GameDifficulty,
   MultiStopStrategySummary,
   PaceMode,
@@ -263,6 +265,32 @@ export class GameController {
       issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_PACE',
       paceMode,
+      source: 'player',
+    };
+    return this.dispatchCommand(cmd);
+  }
+
+  setErsMode(driverId: string, ersMode: ErsMode): GameControllerSnapshot {
+    this.commandCounter += 1;
+    const cmd: RaceCommand = {
+      id: `cmd-ers-${this.commandCounter}`,
+      driverId,
+      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      type: 'SET_ERS',
+      ersMode,
+      source: 'player',
+    };
+    return this.dispatchCommand(cmd);
+  }
+
+  setFuelMode(driverId: string, fuelMode: FuelMode): GameControllerSnapshot {
+    this.commandCounter += 1;
+    const cmd: RaceCommand = {
+      id: `cmd-fuel-${this.commandCounter}`,
+      driverId,
+      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      type: 'SET_FUEL',
+      fuelMode,
       source: 'player',
     };
     return this.dispatchCommand(cmd);

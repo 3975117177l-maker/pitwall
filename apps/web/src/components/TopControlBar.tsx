@@ -84,6 +84,17 @@ export function TopControlBar({
           <div className={`flag-pill flag-${flagInfo.tone}`} data-testid="flag-badge">
             {flagInfo.label}
           </div>
+          <span
+            className={`drs-global-pill ${observation.track.drsEnabled ? 'is-enabled' : 'is-disabled'}`}
+            data-testid="drs-global-badge"
+            title={
+              observation.track.drsEnabled
+                ? `DRS 已启用（共有 ${observation.track.drsZones.length} 个开启区段，检测点 ≤1.0s 触发）`
+                : `DRS 暂未启用：${observation.track.drsDisabledReason ?? '条件未满足'}`
+            }
+          >
+            {observation.track.drsEnabled ? 'DRS 开' : 'DRS 关'}
+          </span>
           <div className="player-rank-mini">
             {playerCars.map((c, idx) => (
               <span key={c.driverId} data-testid={`top-slot-${idx === 0 ? 'A' : 'B'}`} className="mono rank-chip">

@@ -80,6 +80,19 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   await page.locator('[data-testid="timing-table"]').waitFor({ state: 'visible' });
   await page.waitForTimeout(450);
 
+  // Verify default V0.5 UI: TopBar DRS badge, TrackMap DRS zones, Rival DRS status, ERS & Fuel chips, unified 磨损 X% on right, clean bottom driver bar
+  await page.locator('[data-testid="drs-global-badge"]').waitFor({ state: 'visible' });
+  const mapDrsCount = await page.locator('[data-testid="map-drs-zone"]').count();
+  assert(mapDrsCount >= 2, `Expected >=2 DRS zones rendered on TrackMap, got ${mapDrsCount}`);
+  await page.locator('[data-testid="rival-drs-status"]').waitFor({ state: 'visible' });
+  const rightCardAText = await page.locator('[data-testid="tyre-card-A"]').innerText();
+  assert(/磨损\d+%/.test(rightCardAText) && !/余\d+%/.test(rightCardAText), `Expected 磨损 X% on right tyre-card-A, got "${rightCardAText}"`);
+  const initErsTextA = (await page.locator('.desktop-dual-commands [data-testid="ers-pct-drv-van"]').textContent())?.trim();
+  const initFuelTextA = (await page.locator('.desktop-dual-commands [data-testid="fuel-delta-drv-van"]').textContent())?.trim();
+  assert(initErsTextA === '72%' && (initFuelTextA ?? '').includes('L'), `Expected ERS 72% & Fuel delta on bottom bar, got ERS=${initErsTextA}, Fuel=${initFuelTextA}`);
+  const bottomRedundantThermal = await page.locator('.desktop-dual-commands [data-testid^="cmd-thermal-"]').count();
+  assert(bottomRedundantThermal === 0, 'Bottom driver bar still contains redundant thermal badge');
+
   // Verify default-screen tyre chart comparison labels + right-panel zero clipping before clicking tabs
   await page.locator('[data-testid="tyre-label-current-lap"]').waitFor({ state: 'visible' });
   await page.locator('[data-testid="tyre-label-stay"]').waitFor({ state: 'visible' });
@@ -158,9 +171,17 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   const thermalPausedShot = path.join(OUT_DIR, 'sprint5-thermal-diff-paused.png');
   await page.screenshot({ path: thermalPausedShot, fullPage: false });
 
-  // Resume, pit Car B (SAT) for fresh S tyres while Car A stays push -> verify A=过热 vs B=升温中 live!
+  // Test ERS deploy & Fuel push/save active commands + verify real engine battery drain & fuel divergence
+  await cmdArea.locator('[data-testid="ers-drv-van-deploy"]').click();
+  await cmdArea.locator('[data-testid="fuel-drv-van-push"]').click();
+  await cmdArea.locator('[data-testid="fuel-drv-sat-save"]').click();
+
+  // Resume, pit Car B (SAT) via "下次用胎 ▾" dropdown menu & independent BOX button -> verify A=过热 vs B=升温中 live!
   await page.locator('[data-testid="pause-toggle-btn"]').click();
+  await cmdArea.locator('[data-testid="tyre-picker-toggle-drv-sat"]').click();
+  await cmdArea.locator('[data-testid="tyre-picker-menu-drv-sat"]').waitFor({ state: 'visible' });
   await cmdArea.locator('[data-testid="tyre-drv-sat-S"]').click();
+  await cmdArea.locator('[data-testid="tyre-picker-menu-drv-sat"]').waitFor({ state: 'hidden' });
   await cmdArea.locator('[data-testid="box-btn-drv-sat"]').click();
   await page.locator('[data-testid="speed-20x"]').click();
 
@@ -168,10 +189,25 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
     () => {
       const a = document.querySelector('[data-testid="tyre-card-A"]')?.getAttribute('data-thermal-state');
       const b = document.querySelector('[data-testid="tyre-card-B"]')?.getAttribute('data-thermal-state');
-      return a === 'hot' && b === 'warming';
+      const ersPct = parseInt(
+        document.querySelector('.desktop-dual-commands [data-testid="ers-pct-drv-van"]')?.textContent ?? '72',
+        10,
+      );
+      return a === 'hot' && b === 'warming' && ersPct < 60;
     },
     null,
     { timeout: 15000 },
+  );
+  const v05Metrics = await page.evaluate(() => ({
+    ersVan: document.querySelector('.desktop-dual-commands [data-testid="ers-pct-drv-van"]')?.textContent?.trim(),
+    fuelVan: document.querySelector('.desktop-dual-commands [data-testid="fuel-delta-drv-van"]')?.textContent?.trim(),
+    fuelSat: document.querySelector('.desktop-dual-commands [data-testid="fuel-delta-drv-sat"]')?.textContent?.trim(),
+  }));
+  const parseFuel = (txt) => Number((txt ?? '').replace('−', '-').replace(/[^0-9.-]/g, ''));
+  assert(
+    parseInt(v05Metrics.ersVan ?? '72', 10) < 60 &&
+      parseFuel(v05Metrics.fuelVan) < parseFuel(v05Metrics.fuelSat),
+    `Expected ERS deploy battery drop and Fuel push < save delta, got ${JSON.stringify(v05Metrics)}`,
   );
   const hotVsWarmingShot = path.join(OUT_DIR, 'sprint5-thermal-hot-vs-warming.png');
   await page.screenshot({ path: hotVsWarmingShot, fullPage: false });
@@ -261,7 +297,52 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
   await mPage.screenshot({ path: mobileShot, fullPage: false });
   await mobileCtx.close();
 
-  return { dim, trackMeta, anim20x, mobileDim, desktopShot, mobileShot };
+  // 3. Acceptance check: Zero-player-input dual-car Auto-DRS on syn-riviera-gp-01 (player & rival both auto-open DRS without any command!)
+  const drsCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const drsPage = await drsCtx.newPage();
+  drsPage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`[auto-drs] ${msg.text()}`);
+  });
+  drsPage.on('pageerror', (err) => pageErrors.push(`[auto-drs] ${err.message}`));
+
+  await drsPage.goto(`${BASE_URL}?scenario=syn-riviera-gp-01`, { waitUntil: 'networkidle' });
+  await drsPage.locator('[data-testid="start-race-btn"]').click();
+  await drsPage.locator('[data-testid="speed-20x"]').click();
+
+  let sawRivalAutoDrs = false;
+  let sawPlayerAutoDrs = false;
+  for (let i = 0; i < 240; i += 1) {
+    const obsDrs = await drsPage.evaluate(() => {
+      const vanMapActive = document.querySelector('[data-testid="map-car-drv-van"]')?.getAttribute('data-drs-active') === 'true';
+      const satMapActive = document.querySelector('[data-testid="map-car-drv-sat"]')?.getAttribute('data-drs-active') === 'true';
+      const vanBadge = document.querySelector('.desktop-dual-commands [data-testid="drs-badge-drv-van"]')?.textContent?.trim() ?? '';
+      const rivalActive = Array.from(document.querySelectorAll('[data-testid^="map-car-"][data-drs-active="true"]')).some(
+        (el) => {
+          const id = el.getAttribute('data-testid');
+          return id !== 'map-car-drv-van' && id !== 'map-car-drv-sat';
+        },
+      );
+      return {
+        playerActive: vanMapActive || satMapActive || vanBadge === 'DRS 开',
+        rivalActive,
+      };
+    });
+    if (obsDrs.rivalActive) sawRivalAutoDrs = true;
+    if (obsDrs.playerActive) {
+      sawPlayerAutoDrs = true;
+      break;
+    }
+    await drsPage.waitForTimeout(100);
+  }
+  assert(
+    sawRivalAutoDrs && sawPlayerAutoDrs,
+    `Expected zero-input Auto-DRS for both rival (${sawRivalAutoDrs}) and player (${sawPlayerAutoDrs}) on syn-riviera-gp-01`,
+  );
+  const autoDrsShot = path.join(OUT_DIR, 'sprint5-auto-drs-zero-input.png');
+  await drsPage.screenshot({ path: autoDrsShot, fullPage: false });
+  await drsCtx.close();
+
+  return { dim, trackMeta, anim20x, mobileDim, sawRivalAutoDrs, sawPlayerAutoDrs, desktopShot, mobileShot, autoDrsShot };
 });
 
 let partBResult;
@@ -330,9 +411,13 @@ try {
     const hunFutureBars = await page.locator('[data-testid="stint-future-bar"]').count();
     assert(hunFutureBars >= 1, `Expected >=1 planned/predicted future stint bar on Hungary, got ${hunFutureBars}`);
 
-    // Verify authentic FIA L38 LEC inventory (M exhausted -> disabled with 0, valid default S card)
+    // Verify authentic FIA L38 LEC inventory via "下次用胎 ▾" menu (M exhausted -> disabled with 0, valid default S card)
+    await page.locator('.desktop-dual-commands [data-testid="tyre-picker-toggle-drv-lec"]').click();
+    await page.locator('.desktop-dual-commands [data-testid="tyre-picker-menu-drv-lec"]').waitFor({ state: 'visible' });
     const lecMedDisabled = await page.locator('.desktop-dual-commands [data-testid="tyre-drv-lec-M"]').isDisabled();
     assert(lecMedDisabled, 'Expected LEC Medium tyre button disabled on L38 Hungary (0 M remaining)');
+    await page.locator('.desktop-dual-commands [data-testid="tyre-picker-toggle-drv-lec"]').click();
+    await page.locator('.desktop-dual-commands [data-testid="tyre-picker-menu-drv-lec"]').waitFor({ state: 'hidden' });
     const predCardAText = await page.locator('[data-testid="pred-card-A"]').innerText();
     assert(predCardAText.includes('LEC → S'), `Expected Hungary LEC default prediction card on S, got: ${predCardAText}`);
 

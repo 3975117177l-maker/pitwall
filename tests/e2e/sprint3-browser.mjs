@@ -127,6 +127,7 @@ try {
   await page.locator('[data-testid="tyre-tab-curves"]').click();
 
   const desktopCmds = page.locator('.desktop-dual-commands');
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-lec"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-lec-I"]').click();
   await page.waitForFunction(
     () => {
@@ -137,6 +138,7 @@ try {
     { timeout: 5000 },
   );
   const predI = await page.locator('[data-testid="pit-rejoin-card"]').innerText();
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-lec"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-lec-H"]').click();
   await page.waitForFunction(
     () => {
@@ -148,6 +150,7 @@ try {
   );
   const predH = await page.locator('[data-testid="pit-rejoin-card"]').innerText();
   assert(predI !== predH, 'Expected Pit Rejoin card to update when changing candidate compound I -> H');
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-lec"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-lec-I"]').click();
 
   // Check 60fps continuous map interpolation at 1x speed

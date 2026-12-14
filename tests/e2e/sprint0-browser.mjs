@@ -66,7 +66,10 @@ try {
   // Pause briefly while verifying BOX & CANCEL interactions deterministically
   const desktopCmds = page.locator('.desktop-dual-commands');
   await page.locator('[data-testid="pause-toggle-btn"]').click();
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
+  await desktopCmds.locator('[data-testid="tyre-picker-menu-drv-van"]').waitFor({ state: 'visible' });
   await desktopCmds.locator('[data-testid="tyre-drv-van-I"]').click();
+  await desktopCmds.locator('[data-testid="tyre-picker-menu-drv-van"]').waitFor({ state: 'hidden' });
   await desktopCmds.locator('[data-testid="box-btn-drv-van"]').click();
 
   const vanStatus = await desktopCmds.locator('[data-testid="pit-status-drv-van"]').innerText();
@@ -75,6 +78,7 @@ try {
   assert(vanBoxDisabled, 'Expected box-btn-drv-van to be disabled after scheduling pit stop');
 
   // Test BOX then CANCEL on Car 2
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-sat"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-sat-M"]').click();
   await desktopCmds.locator('[data-testid="box-btn-drv-sat"]').click();
   await desktopCmds.locator('[data-testid="cancel-btn-drv-sat"]').click();
@@ -135,6 +139,7 @@ try {
   const mobileCmds = mPage.locator('.mobile-commands');
   await mobileCmds.locator('[data-testid="mobile-car-tab-drv-sat"]').click();
   await mobileCmds.locator('[data-testid="mobile-car-tab-drv-van"]').click();
+  await mobileCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
   await mobileCmds.locator('[data-testid="tyre-drv-van-I"]').click();
   await mobileCmds.locator('[data-testid="box-btn-drv-van"]').click();
 

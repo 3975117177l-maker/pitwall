@@ -44,7 +44,16 @@ export function TrackMap({
   paused,
   selectedDriverId,
 }: TrackMapProps) {
-  const { trackPoints, pitPoints, avgWetness, sectorWetness, lengthM, corners } = observation.track;
+  const {
+    trackPoints,
+    pitPoints,
+    avgWetness,
+    sectorWetness,
+    lengthM,
+    corners,
+    drsEnabled,
+    drsZones,
+  } = observation.track;
 
   const trackSampler = useMemo(
     () => buildSmoothPolyline(trackPoints, true, 6),
@@ -53,6 +62,15 @@ export function TrackMap({
   const pitSampler = useMemo(
     () => buildSmoothPolyline(pitPoints, false, 6),
     [observation.scenarioId, observation.scenarioVersion],
+  );
+  const drsZonePaths = useMemo(
+    () =>
+      (drsZones ?? []).map((z) => ({
+        id: z.id,
+        pathData: trackSampler.sliceSvgPath(z.startM / Math.max(1, lengthM), z.endM / Math.max(1, lengthM)),
+        detectionPoint: trackSampler.sampleAt(z.detectionPointM / Math.max(1, lengthM)),
+      })),
+    [trackSampler, drsZones, lengthM],
   );
   const sectorPaths = useMemo(
     () =>
@@ -336,6 +354,33 @@ export function TrackMap({
             );
           })}
 
+          {/* DRS Zones & Detection Points */}
+          {drsZonePaths.map((z) => (
+            <g key={z.id} data-testid="map-drs-zone" data-drs-enabled={drsEnabled ? 'true' : 'false'}>
+              {z.pathData && (
+                <path
+                  d={z.pathData}
+                  fill="none"
+                  stroke={drsEnabled ? '#22C55E' : '#64748B'}
+                  strokeWidth={(drsEnabled ? 2.6 : 1.6) * viewMetrics.scale}
+                  strokeDasharray={drsEnabled ? undefined : `${4 * viewMetrics.scale} ${3 * viewMetrics.scale}`}
+                  strokeLinecap="round"
+                  opacity={drsEnabled ? 0.92 : 0.45}
+                />
+              )}
+              <circle
+                cx={z.detectionPoint.x}
+                cy={z.detectionPoint.y}
+                r={2.8 * viewMetrics.scale}
+                fill={drsEnabled ? '#22C55E' : '#64748B'}
+                stroke="#080A0E"
+                strokeWidth={0.9 * viewMetrics.scale}
+              >
+                <title>DRS 检测点 ({z.id})</title>
+              </circle>
+            </g>
+          ))}
+
           {/* Corner numbers T1..Tn */}
           {projectedCorners.map((c) => (
             <g key={c.number} className="corner-label-group">
@@ -396,7 +441,17 @@ export function TrackMap({
                     }
                   }}
                   data-testid={`map-car-${car.driverId}`}
+                  data-drs-active={car.drsActive ? 'true' : 'false'}
                 >
+                  {car.drsActive && (
+                    <circle
+                      r={r + 5.6 * viewMetrics.scale}
+                      fill="none"
+                      stroke="#22C55E"
+                      strokeWidth={1.8 * viewMetrics.scale}
+                      opacity={0.95}
+                    />
+                  )}
                   {car.isPlayer && (
                     <circle
                       r={r + 3.6 * viewMetrics.scale}

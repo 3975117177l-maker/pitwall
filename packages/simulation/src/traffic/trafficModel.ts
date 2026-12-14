@@ -22,12 +22,21 @@ export function computeOvertakeProbability(args: {
   attackerOvertakeSkill: number;
   defenderDefenseSkill: number;
   sectorWetness: number;
+  attackerDrsActive?: boolean;
+  attackerErsDeploying?: boolean;
+  defenderErsDeploying?: boolean;
 }): number {
+  const drsBoost = args.attackerDrsActive ? 0.65 : 0;
+  const ersAttackBoost = args.attackerErsDeploying ? 0.35 : 0;
+  const ersDefensePenalty = args.defenderErsDeploying ? 0.3 : 0;
   const logit =
     0.85 * args.speedAdvantageMps +
     2.4 * (args.attackerOvertakeSkill - args.defenderDefenseSkill) -
     3.2 * args.zoneDifficulty -
-    0.45 * args.sectorWetness;
+    0.45 * args.sectorWetness +
+    drsBoost +
+    ersAttackBoost -
+    ersDefensePenalty;
   const raw = 1 / (1 + Math.exp(-logit));
   return Math.max(0.04, Math.min(0.96, raw));
 }
@@ -336,6 +345,9 @@ export function resolveTrackTrafficAndMovement(
         attackerOvertakeSkill: attackerProfile.overtakeSkill,
         defenderDefenseSkill: defenderProfile.defenseSkill,
         sectorWetness: curr.sectorWetness,
+        attackerDrsActive: curr.car.drsActive,
+        attackerErsDeploying: curr.car.ersDeploying,
+        defenderErsDeploying: ahead.car.ersDeploying,
       });
 
       const { value: roll, nextState } = nextStreamFloat(state.rngState, `overtake:${oppId}`);

@@ -78,6 +78,7 @@ try {
   assert(dryRuleText.includes('1/2'), `Expected dry compound counter 1/2, got: ${dryRuleText}`);
 
   // Schedule BOX to M for VAN, then run at 10x to observe local yellow / VSC and finish
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-van-M"]').click();
   await desktopCmds.locator('[data-testid="box-btn-drv-van"]').click();
   await page.locator('[data-testid="speed-10x"]').click();
@@ -139,6 +140,7 @@ try {
   await mPage.locator('[data-testid="mobile-tab-map"]').click();
 
   const mobileCmds = mPage.locator('.mobile-commands');
+  await mobileCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
   await mobileCmds.locator('[data-testid="tyre-drv-van-M"]').click();
   await mobileCmds.locator('[data-testid="box-btn-drv-van"]').click();
 

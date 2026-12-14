@@ -108,6 +108,7 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
 
   await page.locator('[data-testid="speed-10x"]').click();
   const desktopCmds = page.locator('.desktop-dual-commands');
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-van-I"]').click();
   await desktopCmds.locator('[data-testid="box-btn-drv-van"]').click();
   await page.evaluate(() => window.__resetPitwallAnimStats?.());
@@ -118,6 +119,7 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
     `Riviera 10x anim failed: ${JSON.stringify(anim10x)}`,
   );
 
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-sat"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-sat-I"]').click();
   await desktopCmds.locator('[data-testid="box-btn-drv-sat"]').click();
   await page.waitForTimeout(3000);

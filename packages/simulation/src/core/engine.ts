@@ -26,6 +26,14 @@ import { advanceCarInPit } from '../pit/pitModel.js';
 import { applyScheduledRaceControl, updateRaceControl } from '../race-control/raceControl.js';
 import { evaluateAndAdvanceIncidents } from '../race-control/incidentModel.js';
 import { getEffectiveSpeedMultiplier } from '../race-control/rulesEngine.js';
+import {
+  advanceCarErsState,
+  advanceCarFuelState,
+  initializeCarFuelState,
+  initializeCarsDrsState,
+  updateCarDrsOnStep,
+  updateCarsDrsState,
+} from '../energy/energyModel.js';
 import { resolveTrackTrafficAndMovement, type TrackCarProposal } from '../traffic/trafficModel.js';
 import { evaluateRivalCommands } from '../rivals/rivalAi.js';
 
@@ -123,6 +131,12 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       idx < miniIdx ? 'green' : 'none',
     );
 
+    const initialRemainingLaps = Math.max(
+      1,
+      scenario.scheduledLaps - spec.completedLaps - spec.lapDistanceM / Math.max(1, circuit.lengthM),
+    );
+    const fuelInit = initializeCarFuelState(initialRemainingLaps, circuit);
+
     return {
       driverId: spec.driverId,
       teamId: profile.teamId,
@@ -160,6 +174,17 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       tyreInventory: spec.tyreInventory.map((s) => ({ ...s })),
       usedDryCompounds,
       paceMode: 'normal',
+      ersMode: 'balanced',
+      ersEnergyPct: 72,
+      ersLapDeployPct: 0,
+      ersDeploying: false,
+      drsEligible: false,
+      drsActive: false,
+      drsEligibleZoneIds: [],
+      fuelMode: fuelInit.fuelMode,
+      fuelRemainingKg: fuelInit.fuelRemainingKg,
+      fuelBurnPerLapKg: fuelInit.fuelBurnPerLapKg,
+      fuelDeltaLaps: fuelInit.fuelDeltaLaps,
       teamOrder: 'free',
       status: 'running',
       retirementReason: null,
@@ -265,7 +290,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       })
     : [];
 
-  return {
+  const state: RaceState = {
     schemaVersion: scenario.schemaVersion,
     revision: 0,
     simulationTimeMs: scenario.takeoverTimeMs,
@@ -360,6 +385,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       : undefined,
     provenance: scenario.provenance.dataClass,
   };
+  initializeCarsDrsState(state);
+  return state;
 }
 
 function applyCommand(
@@ -617,6 +644,87 @@ function applyCommand(
     return;
   }
 
+  if (command.type === 'SET_ERS') {
+    car.ersMode = command.ersMode;
+    const ersLabels: Record<CarState['ersMode'], string> = {
+      harvest: '充电 (HARVEST)',
+      balanced: '平衡 (BALANCED)',
+      overtake: '超车 (OVERTAKE)',
+      deploy: '释放 (DEPLOY)',
+    };
+    const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+    state.commandRecords[command.id] = {
+      commandId: command.id,
+      driverId: command.driverId,
+      type: 'SET_ERS',
+      status: 'completed',
+      issuedAtMs: command.issuedAtMs,
+      updatedAtMs: nextTimeMs,
+      ersMode: command.ersMode,
+      reason: `${driverCode} ERS 切至 ${ersLabels[command.ersMode]}`,
+    };
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_ACCEPTED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${driverCode} ERS 模式切至 ${ersLabels[command.ersMode]}`,
+        payload: { type: 'SET_ERS', ersMode: command.ersMode },
+      });
+    }
+    emitDiagnostic(state, diagnostics, {
+      simulationTimeMs: nextTimeMs,
+      category: isInternalRival ? 'rival' : 'command',
+      commandId: command.id,
+      driverId: command.driverId,
+      reason: 'ERS_UPDATED',
+      summary: `${driverCode} ERS 设为 ${command.ersMode}`,
+    });
+    return;
+  }
+
+  if (command.type === 'SET_FUEL') {
+    car.fuelMode = command.fuelMode;
+    const fuelLabels: Record<CarState['fuelMode'], string> = {
+      save: '省油 (SAVE)',
+      normal: '标准 (NORMAL)',
+      push: '推油 (PUSH)',
+    };
+    const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+    state.commandRecords[command.id] = {
+      commandId: command.id,
+      driverId: command.driverId,
+      type: 'SET_FUEL',
+      status: 'completed',
+      issuedAtMs: command.issuedAtMs,
+      updatedAtMs: nextTimeMs,
+      fuelMode: command.fuelMode,
+      reason: `${driverCode} 燃油切至 ${fuelLabels[command.fuelMode]}`,
+    };
+    if (!isInternalRival) {
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.COMMAND,
+        type: 'COMMAND_ACCEPTED',
+        driverId: command.driverId,
+        commandId: command.id,
+        message: `${driverCode} 燃油模式切至 ${fuelLabels[command.fuelMode]}`,
+        payload: { type: 'SET_FUEL', fuelMode: command.fuelMode },
+      });
+    }
+    emitDiagnostic(state, diagnostics, {
+      simulationTimeMs: nextTimeMs,
+      category: isInternalRival ? 'rival' : 'command',
+      commandId: command.id,
+      driverId: command.driverId,
+      reason: 'FUEL_UPDATED',
+      summary: `${driverCode} 燃油设为 ${command.fuelMode}`,
+    });
+    return;
+  }
+
   if (command.type === 'SET_TEAM_ORDER') {
     car.teamOrder = command.teamOrder;
     const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
@@ -788,6 +896,8 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
     const avgWetness =
       (state.track.sectorWetness[0] + state.track.sectorWetness[1] + state.track.sectorWetness[2]) / 3;
 
+    updateCarsDrsState(state);
+
     const trackProposals: TrackCarProposal[] = [];
 
     for (const car of state.cars) {
@@ -800,6 +910,9 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         car.trafficState = 'clean_air';
         car.blockedByDriverId = null;
         car.blueFlagActive = false;
+        car.drsEligibleZoneIds = [];
+        car.drsEligible = false;
+        car.drsActive = false;
         advanceCarInPit(state, car, dtMs, nextTimeMs, events, diagnostics);
         continue;
       }
@@ -808,6 +921,10 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       const team = teamMap.get(car.teamId)!;
       const sectorWetness = state.track.sectorWetness[car.sectorIndex - 1] ?? avgWetness;
 
+      const remainingRaceLaps = Math.max(
+        0,
+        state.scheduledLaps - car.completedLaps - car.lapDistanceM / Math.max(1, state.circuit.lengthM),
+      );
       const { speedMps: freeSpeedMps, nextRngState } = computeFreeSpeedMps({
         car,
         driver,
@@ -817,6 +934,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         sectorWetness,
         gripLevel: state.track.gripLevel,
         trackTempC: state.weather.trackTempC,
+        remainingRaceLaps,
         rngState: state.rngState,
       });
       state.rngState = nextRngState;
@@ -870,6 +988,13 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       });
       car.tyre.wear = nextTyreState.wear;
       car.tyre.temperatureNorm = nextTyreState.temperatureNorm;
+      advanceCarErsState(car, lapFraction, state.phase);
+      const remainingLapsAfter = Math.max(
+        0,
+        state.scheduledLaps -
+          (car.completedLaps + (car.lapDistanceM + deltaDist) / Math.max(1, state.circuit.lengthM)),
+      );
+      advanceCarFuelState(car, lapFraction, state.phase, remainingLapsAfter);
 
       if (
         car.isPlayer &&
@@ -1012,6 +1137,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         car.completedLaps += 1;
         car.isOutLap = false;
         car.hadNeutralizationThisLap = false;
+        car.ersLapDeployPct = 0;
         car.lapDistanceM = overflowM;
         car.sectorIndex = findSectorIndex(state, overflowM);
         car.currentLapTimeMs = overflowMs;
@@ -1099,8 +1225,18 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
           });
         }
       }
+      if (car.path === 'track' && car.status === 'running') {
+        updateCarDrsOnStep(
+          state,
+          car,
+          prevDist,
+          car.lapDistanceM,
+          rawNextDist >= state.circuit.lengthM,
+        );
+      }
     }
   } else {
+    updateCarsDrsState(state);
     for (const car of state.cars) {
       if (car.status === 'running') {
         car.lastSpeedMps = 0;

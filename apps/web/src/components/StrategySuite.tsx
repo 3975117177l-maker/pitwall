@@ -768,7 +768,6 @@ export function StrategySuite({
           {playerCars.map((car, idx) => {
             const slot = idx === 0 ? 'A' : 'B';
             const carAnalysis = tyreAnalyses?.[car.driverId];
-            const remainingPct = carAnalysis?.remainingLifePct ?? Math.max(0, 100 - car.tyreWearPct);
             const optLaps = carAnalysis?.optimalWindowLaps ?? carAnalysis?.lapsToCliff ?? null;
             const active = car.driverId === selectedCar?.driverId;
             const thermalStatus = carAnalysis?.thermalStatus ?? getCarThermalStatus(car, observation);
@@ -798,7 +797,7 @@ export function StrategySuite({
                 data-thermal-state={thermalStatus.state}
                 className={`tyre-car-card mono is-thermal-${thermalMeta.tone} ${active ? 'active' : ''}`}
                 onClick={() => onSelectDriver(car.driverId)}
-                title={`${car.driverCode} 当前胎 ${car.tyreCompound}（已跑 ${Math.round(car.tyreAgeLaps)} 圈 · 剩余 ${remainingPct}% · 温标 ${Math.round(thermalStatus.temperatureNorm * 100)}% / 平衡 ${Math.round(thermalStatus.equilibriumTempNorm * 100)}% · 衰减阈值 ${carAnalysis?.cliffWearThresholdPct ?? 80}%）`}
+                title={`${car.driverCode} 当前胎 ${car.tyreCompound}（已跑 ${Math.round(car.tyreAgeLaps)} 圈 · 磨损 ${car.tyreWearPct}% · 温标 ${Math.round(thermalStatus.temperatureNorm * 100)}% / 平衡 ${Math.round(thermalStatus.equilibriumTempNorm * 100)}% · 衰减阈值 ${carAnalysis?.cliffWearThresholdPct ?? 80}%）`}
               >
                 <div className="tyre-car-card-top">
                   <span className="tyre-car-id">
@@ -810,7 +809,7 @@ export function StrategySuite({
                     >
                       {car.tyreCompound}
                     </span>
-                    <span className="muted-xs">余{remainingPct}%</span>
+                    <span className="muted-xs">磨损{car.tyreWearPct}%</span>
                   </span>
                   <span
                     className={`thermal-corner-badge is-${thermalMeta.tone}`}

@@ -19,6 +19,8 @@ export const MINI_SECTOR_COUNT = 9;
 
 export type CarPath = 'track' | 'pit_entry' | 'pit_lane' | 'pit_box' | 'pit_exit';
 export type PaceMode = 'save' | 'normal' | 'push';
+export type ErsMode = 'harvest' | 'balanced' | 'overtake' | 'deploy';
+export type FuelMode = 'save' | 'normal' | 'push';
 export type TeamOrderMode = 'free' | 'hold' | 'swap';
 export type CarStatus = 'running' | 'finished' | 'retired';
 export type GameDifficulty = 'casual' | 'pro';
@@ -99,6 +101,17 @@ export interface CarState {
   tyreInventory: TyreSetState[];
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
+  ersMode: ErsMode;
+  ersEnergyPct: number;
+  ersLapDeployPct: number;
+  ersDeploying: boolean;
+  drsEligible: boolean;
+  drsActive: boolean;
+  drsEligibleZoneIds: string[];
+  fuelMode: FuelMode;
+  fuelRemainingKg: number;
+  fuelBurnPerLapKg: number;
+  fuelDeltaLaps: number;
   teamOrder: TeamOrderMode;
   status: CarStatus;
   retirementReason?: string | null;
@@ -219,6 +232,22 @@ export type RaceCommand =
       id: string;
       driverId: string;
       issuedAtMs: number;
+      type: 'SET_ERS';
+      ersMode: ErsMode;
+      source?: 'player' | 'rival';
+    }
+  | {
+      id: string;
+      driverId: string;
+      issuedAtMs: number;
+      type: 'SET_FUEL';
+      fuelMode: FuelMode;
+      source?: 'player' | 'rival';
+    }
+  | {
+      id: string;
+      driverId: string;
+      issuedAtMs: number;
       type: 'SET_TEAM_ORDER';
       teamOrder: TeamOrderMode;
       source?: 'player' | 'rival';
@@ -233,6 +262,8 @@ export interface CommandRecord {
   updatedAtMs: number;
   compound?: TyreCompound;
   paceMode?: PaceMode;
+  ersMode?: ErsMode;
+  fuelMode?: FuelMode;
   teamOrder?: TeamOrderMode;
   reason?: string;
 }
@@ -447,6 +478,16 @@ export interface CarStandingView {
   isOutLap: boolean;
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
+  ersMode: ErsMode;
+  ersEnergyPct: number;
+  ersLapDeployPct: number;
+  ersDeploying: boolean;
+  drsEligible: boolean;
+  drsActive: boolean;
+  fuelMode: FuelMode;
+  fuelRemainingKg: number;
+  fuelBurnPerLapKg: number;
+  fuelDeltaLaps: number;
   teamOrder: TeamOrderMode;
   pitStops: number;
   totalPitLossMs: number;
@@ -542,6 +583,14 @@ export interface PlayerObservation {
     trackPoints: Point2D[];
     pitPoints: Point2D[];
     corners: CornerDef[];
+    drsEnabled: boolean;
+    drsDisabledReason: string | null;
+    drsZones: Array<{
+      id: string;
+      startM: number;
+      endM: number;
+      detectionPointM: number;
+    }>;
   };
   compounds: SeasonSchema['compounds'];
   cars: CarStandingView[];

@@ -82,6 +82,25 @@ export function validateCommand(
     return { valid: true, reason: 'ok' };
   }
 
+  if (command.type === 'SET_ERS') {
+    if (
+      command.ersMode !== 'harvest' &&
+      command.ersMode !== 'balanced' &&
+      command.ersMode !== 'overtake' &&
+      command.ersMode !== 'deploy'
+    ) {
+      return { valid: false, reason: `非法 ERS 模式 ${String(command.ersMode)}` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
+  if (command.type === 'SET_FUEL') {
+    if (command.fuelMode !== 'save' && command.fuelMode !== 'normal' && command.fuelMode !== 'push') {
+      return { valid: false, reason: `非法燃油模式 ${String(command.fuelMode)}` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
   if (command.type === 'SET_TEAM_ORDER') {
     if (
       command.teamOrder !== 'free' &&

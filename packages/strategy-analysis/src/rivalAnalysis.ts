@@ -317,6 +317,46 @@ export function computeRivalStrategyAnalysis(
       : `领先超一次停站耗时（约 ${(pitLossRefMs / 1000).toFixed(0)}s），具备安全进站缓冲`;
   }
 
+  const drsEnabled = observation.track.drsEnabled;
+  const drsDisabledReason = observation.track.drsDisabledReason;
+  const playerDrsEligible = playerCar.drsEligible;
+  const playerDrsActive = playerCar.drsActive;
+  const rivalDrsEligible = rivalCar.drsEligible;
+  const rivalDrsActive = rivalCar.drsActive;
+
+  let estimatedLapsToDrs: number | null = null;
+  if (
+    gapTrend === 'closing_on_rival' &&
+    currentGapMs !== null &&
+    currentGapMs > 1000 &&
+    relativePaceMsPerLap !== null &&
+    relativePaceMsPerLap >= 50
+  ) {
+    const lapsToDrs = Math.ceil((currentGapMs - 1000) / relativePaceMsPerLap);
+    if (lapsToDrs <= remainingLaps) {
+      estimatedLapsToDrs = lapsToDrs;
+    }
+  }
+
+  let drsBattleLabel = '超 1.0s 无DRS';
+  if (!drsEnabled) {
+    drsBattleLabel = drsDisabledReason ? `DRS关闭(${drsDisabledReason})` : 'DRS关闭';
+  } else if (playerDrsActive) {
+    drsBattleLabel = '我方DRS开启中';
+  } else if (rivalDrsActive) {
+    drsBattleLabel = '对手DRS开启进攻';
+  } else if (playerDrsEligible) {
+    drsBattleLabel = '我方获DRS资格';
+  } else if (rivalDrsEligible) {
+    drsBattleLabel = '对手获DRS资格';
+  } else if (currentGapMs !== null && currentGapMs <= 1000) {
+    drsBattleLabel = isRivalAhead ? '距<1s(待过检测点)' : '仅差<1s(受DRS威胁)';
+  } else if (estimatedLapsToDrs !== null) {
+    drsBattleLabel = `约${estimatedLapsToDrs}圈进DRS窗`;
+  } else if (!isRivalAhead && currentGapMs !== null && currentGapMs > 1000) {
+    drsBattleLabel = `领先>${(currentGapMs / 1000).toFixed(1)}s 脱离DRS`;
+  }
+
   return {
     observedLap: observation.leaderLap,
     remainingLaps,
@@ -360,5 +400,13 @@ export function computeRivalStrategyAnalysis(
     availableDrySets,
     strategyNote,
     nearbyRivalIds,
+    drsEnabled,
+    drsDisabledReason,
+    playerDrsEligible,
+    playerDrsActive,
+    rivalDrsEligible,
+    rivalDrsActive,
+    drsBattleLabel,
+    estimatedLapsToDrs,
   };
 }

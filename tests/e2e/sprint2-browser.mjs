@@ -61,6 +61,7 @@ try {
 
   const desktopCmds = page.locator('.desktop-dual-commands');
   await desktopCmds.locator('[data-testid="pace-drv-van-push"]').click();
+  await desktopCmds.locator('[data-testid="tyre-picker-toggle-drv-van"]').click();
   await desktopCmds.locator('[data-testid="tyre-drv-van-M"]').click();
   await desktopCmds.locator('[data-testid="box-btn-drv-van"]').click();
   await page.locator('[data-testid="speed-10x"]').click();

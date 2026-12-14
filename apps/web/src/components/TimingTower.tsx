@@ -25,6 +25,8 @@ function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: str
   if (car.path !== 'track') return { text: '进站', cls: 'in-pit-tag' };
   if (car.isOutLap) return { text: '出站', cls: 'outlap-tag' };
   if (car.blueFlagActive) return { text: '蓝旗', cls: 'blue-flag-tag' };
+  if (car.drsActive) return { text: 'DRS', cls: 'drs-active-tag' };
+  if (car.drsEligible) return { text: 'DRS备', cls: 'drs-eligible-tag' };
   if (car.trafficState === 'blocked') return { text: '受阻', cls: 'traffic-blocked-tag' };
   if (car.trafficState === 'dirty_air') return { text: '尾流', cls: 'traffic-dirty-tag' };
   return { text: '洁净', cls: 'traffic-clear-tag' };
@@ -127,7 +129,16 @@ export function TimingTower({
                         ? 'FIN'
                         : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
                     </td>
-                    <td className="mono col-int">
+                    <td
+                      className={`mono col-int ${
+                        car.position > 1 &&
+                        car.intervalToAheadMs !== null &&
+                        car.intervalToAheadMs <= 1000 &&
+                        (car.drsEligible || car.drsActive)
+                          ? 'is-drs-range'
+                          : ''
+                      }`}
+                    >
                       {formatInterval(car.intervalToAheadMs, car.position === 1)}
                     </td>
                     <td className="mono col-last desktop-only-cell">
