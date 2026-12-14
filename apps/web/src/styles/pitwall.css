@@ -1422,15 +1422,23 @@ button:disabled {
 }
 
 .chart-detail-drawer {
-  background: var(--panel-well);
-  border: 0;
-  border-radius: 4px;
-  padding: 3px 6px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  background: rgba(12, 16, 24, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 5px;
+  padding: 5px 8px;
   font-size: 9.5px;
-  color: #cbd5e1;
+  line-height: 1.35;
+  color: #e2e8f0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
 .stint-detail-inline {
@@ -1543,9 +1551,17 @@ button:disabled {
 .dual-pred-note,
 .dual-pred-warmup {
   font-size: 9.5px;
+  line-height: 15px;
+  min-height: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dual-pred-kpis,
+.dual-pred-pending {
+  min-height: 15px;
+  line-height: 15px;
 }
 
 .dual-pred-warmup.is-warn {
@@ -1822,22 +1838,53 @@ tr.is-exhausted-comp {
   border-top: 2px dashed;
 }
 
+/* Unified fixed-height responsive stage for 曲线 / 五胎对比 / 多停规划 */
+.tyre-tab-stage {
+  position: relative;
+  height: clamp(142px, 15.8vh, 178px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tyre-curve-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tyre-curve-view .deg-svg {
+  flex: 1 1 0;
+  min-height: 82px;
+  height: 100%;
+}
+
 .compound-table-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 3px;
-  overflow: hidden;
+  border-radius: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .compound-table {
   width: 100%;
+  height: 100%;
   border-collapse: collapse;
   font-size: 10.5px;
 }
 
 .compound-table th,
 .compound-table td {
-  padding: 2px 5px;
+  padding: 2px 6px;
+  line-height: 1.22;
   text-align: left;
   border-bottom: 1px solid rgba(52, 61, 75, 0.45);
 }
@@ -1855,56 +1902,92 @@ tr.is-exhausted-comp {
 }
 
 .multi-stop-panel {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .multi-stop-cold-warn {
+  flex-shrink: 0;
   font-size: 10px;
-  padding: 3px 6px;
+  line-height: 1.3;
+  padding: 4px 8px;
   border-radius: 4px;
   background: rgba(245, 185, 66, 0.12);
-  border: 1px solid rgba(245, 185, 66, 0.35);
+  border: 1px solid rgba(245, 185, 66, 0.32);
   color: #fcd34d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .multi-stop-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
+  align-items: stretch;
 }
 
 .multi-stop-car-col {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   background: var(--panel-well);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 5px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 7px 9px;
+  min-width: 0;
 }
 
 .multi-stop-car-head {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   font-size: 10.5px;
   border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: 2px;
+  padding-bottom: 4px;
+}
+
+.multi-stop-inv-warn {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.multi-stop-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 5px;
 }
 
 .multi-stop-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  padding: 2px 4px;
-  border-radius: 3px;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .multi-stop-row.is-best {
-  background: rgba(52, 211, 153, 0.12);
+  background: rgba(52, 211, 153, 0.13);
   border-left: 2px solid #34d399;
 }
 
@@ -3123,6 +3206,17 @@ tr.is-exhausted-comp {
 
   .multi-stop-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tyre-tab-stage {
+    height: auto;
+    min-height: 156px;
+    overflow: visible;
+  }
+
+  .tyre-curve-view .deg-svg {
+    height: 112px;
+    flex: none;
   }
 }
 

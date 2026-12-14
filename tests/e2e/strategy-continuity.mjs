@@ -62,6 +62,31 @@ function formatGain(option) {
   return `${gain > 0 ? '省' : '慢'}${Math.abs(gain / 1000).toFixed(1)}s`;
 }
 
+async function measureTyreLayout(page) {
+  return page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="tyre-tab-stage"]');
+    const card = document.querySelector('.tyre-strategy-card');
+    const trend = document.querySelector('[data-testid="strategy-analytics-suite"]');
+    const tableWrap = document.querySelector('.compound-table-wrap');
+    return {
+      stageH: stage ? stage.getBoundingClientRect().height : 0,
+      cardH: card ? card.getBoundingClientRect().height : 0,
+      trendTop: trend ? trend.getBoundingClientRect().top : 0,
+      tableOverflow: tableWrap ? Math.max(0, tableWrap.scrollHeight - tableWrap.clientHeight) : 0,
+    };
+  });
+}
+
+function assertLayoutSteady(base, current, label) {
+  const stageDrift = Math.abs(current.stageH - base.stageH);
+  const cardDrift = Math.abs(current.cardH - base.cardH);
+  const trendDrift = Math.abs(current.trendTop - base.trendTop);
+  assert(stageDrift <= 1, `${label}: tyre-tab-stage height drifted by ${stageDrift.toFixed(2)}px`);
+  assert(cardDrift <= 1, `${label}: tyre-strategy-card height drifted by ${cardDrift.toFixed(2)}px`);
+  assert(trendDrift <= 1, `${label}: strategy-analytics-suite top drifted by ${trendDrift.toFixed(2)}px`);
+  return Math.max(stageDrift, cardDrift, trendDrift);
+}
+
 async function desktopComparison(page, baseUrl, outDir, waitForLive) {
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
@@ -96,7 +121,11 @@ async function desktopComparison(page, baseUrl, outDir, waitForLive) {
   const trend = get('strategy-analytics-suite');
 
   await get('tyre-card-A').click();
+  const baseLayout = await measureTyreLayout(page);
+  assert(baseLayout.stageH >= 138, `Expected unified tyre-tab-stage height >= 138px, got ${baseLayout.stageH}`);
+  let maxLayoutDrift = 0;
   await get('tyre-detail-toggle').click();
+  maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, await measureTyreLayout(page), 'open tyre detail'));
   await get('wetness-crossover-toggle').click();
   await page.getByText(/^气象预报 · 未来/).click();
   await trend.getByTestId('trace-ref-carA').click();
@@ -173,8 +202,15 @@ async function desktopComparison(page, baseUrl, outDir, waitForLive) {
   await trend.getByTestId('analytics-tab-trace').click();
   assert.match(await trend.getByTestId('trace-ref-carA').getAttribute('class'), /\bactive\b/);
   const checks = [];
+  const preTabLayout = await measureTyreLayout(page);
+  maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, preTabLayout, 'before tab switches'));
   for (const [tab, panel, compound] of [['table', 'compound-strategy-table', 'S'], ['plans', 'multi-stop-plans', 'H']]) {
     await get(`tyre-tab-${tab}`).click();
+    const afterSwitchLayout = await measureTyreLayout(page);
+    maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, afterSwitchLayout, `switch to ${tab}`));
+    if (tab === 'table') {
+      assert.equal(afterSwitchLayout.tableOverflow, 0, 'All 5 compounds fit inside unified Five-Tyre table without clipping');
+    }
     await remember(page, [panel, 'wetness-crossover-popover', 'weather-outlook-detail']);
     await selectDockTyre(dock, carB, compound);
     await waitForPrediction(page, 'pred-card-B', compound);
@@ -184,6 +220,7 @@ async function desktopComparison(page, baseUrl, outDir, waitForLive) {
       await get('tyre-card-B').click();
       assert.match(await get(panel).locator('.is-target-comp').innerText(), /^S\s/);
     }
+    maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, await measureTyreLayout(page), `after ${tab} candidate edit`));
     await assertSameNodes(page);
     checks.push(tab);
   }
@@ -243,9 +280,11 @@ async function desktopComparison(page, baseUrl, outDir, waitForLive) {
   await page.getByText(/^气象预报 · 未来/).click();
   await weather.waitFor({ state: 'hidden' });
   await get('tyre-tab-curves').click();
+  maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, await measureTyreLayout(page), 'return to curves'));
   assert(await detail.isVisible(), 'Switching away from Curves retains its open details');
   await page.keyboard.press('Escape');
   await detail.waitFor({ state: 'hidden' });
+  maxLayoutDrift = Math.max(maxLayoutDrift, assertLayoutSteady(baseLayout, await measureTyreLayout(page), 'close tyre detail'));
   assert.equal(await get('pause-menu-modal').count(), 0);
 
   await get('wetness-crossover-toggle').click();
@@ -255,7 +294,8 @@ async function desktopComparison(page, baseUrl, outDir, waitForLive) {
   await get('race-lobby').waitFor();
   assert.equal(await wetness.count(), 0, 'Leaving the race disposes analysis state');
   return { scenario: 'Hungary', liveSpeeds: [10, 20], pitStop: true, tabs: ['curves', ...checks, 'pace', 'trace'],
-    delayedWorker: true, obsoleteWorkerRejected: true, modalClose: ['Escape', 'button', 'backdrop'], modalShot };
+    delayedWorker: true, obsoleteWorkerRejected: true, modalClose: ['Escape', 'button', 'backdrop'], modalShot,
+    tyreTabStability: { baseStageH: Number(baseLayout.stageH.toFixed(1)), maxDriftPx: Number(maxLayoutDrift.toFixed(2)) } };
 }
 
 async function mobileComparison(page, baseUrl, outDir, waitForLive) {

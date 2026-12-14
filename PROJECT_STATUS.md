@@ -48,20 +48,24 @@
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.2-sol` + `model_reasoning_effort=high` 委派 Codex 修复轮胎策略分析窗口及全部策略分析面板的交互连续性问题并新增单元/Chrome 连续性回归，Antigravity 完成弹窗截图评审、`release:check` 与 GitHub 同步）。
-- 接收方：用户人工试玩与正式发布审批。
-- 工作分支/上一代码检查点：main / `1853a36`。
+- 日期/交出方：2026-12-14 / Antigravity（尝试调用 Codex High 时命中临时配额上限至 20:31，为避免阻塞由 Antigravity 直接完成「轮胎性能与换胎窗口」三视图统一高度防跳动修复、E2E 回归断言补充、真实浏览器多分辨率像素验证、GitHub 同步与新加坡生产服务器部署）。
+- 接收方：用户线上试玩与持续迭代评审。
+- 工作分支/上一代码检查点：main / `fcd6bb7`。
 - 关键代码定位：
-  - 交互连续性与稳定预测视图：`apps/web/src/app/{strategyPredictionView.ts,strategyPredictionView.test.ts}`、`apps/web/src/App.tsx`、`apps/web/src/components/{StrategySuite.tsx,StrategyCharts.tsx,DualCarCommands.tsx,RaceDialog.tsx,RivalAnalysisPanel.tsx,TrackMap.tsx}`、`apps/web/src/styles/pitwall.css`
-  - 统一四层设计令牌与视觉报告：`apps/web/src/styles/{design-tokens.css,race-entry.css}`、`docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md`
-  - 浏览器连续性与 DRS 回归：`tests/e2e/{strategy-continuity.mjs,sprint6-browser.mjs,v05-drs-map-browser.mjs}`
+  - 轮胎视图统一舞台容器、浮层数值详情与多停规划行距留白：`apps/web/src/components/StrategySuite.tsx`（`.tyre-tab-stage` / `.tyre-curve-view` / `.multi-stop-rows`）、`apps/web/src/styles/pitwall.css`
+  - 像素级布局稳定性自动回归：`tests/e2e/strategy-continuity.mjs`（`measureTyreLayout` / `assertLayoutSteady`）
+- 实际变更摘要：
+  - 为「曲线」「五胎对比」「多停规划」统一引入固定响应式舞台容器 `.tyre-tab-stage`（桌面端 `clamp(142px, 15.8vh, 178px)`，移动端 `<=1024px` 保持自适应），使三个标签页与「数值详情」浮层展开/收起时占用完全一致的纵向高度。
+  - 将 `.chart-detail-drawer`（数值详情）改为舞台底部磨砂浮层定位，不再推挤下方组件；锁定预测卡片辅助行最小行高（`15px`），消除切换候选胎种时的上下抖动。
+  - 调整「五胎对比」表头/行距确保 5 种胎（S/M/H/I/W）在统一舞台内 `0px` 裁切；增大「多停规划」双车卡片内边距、方案行距与 `space-evenly` 留白，充分利用面板空间。
 - 验证（全部实测通过）：
   - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **12 文件 / 89 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
-  - `npm run release:check`：通过（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 仅含摩纳哥与匈牙利，`leakedPendingIds=[]`、`leakedSyntheticIds=[]`；主包 JS `825,479 B`、Worker `99,409 B`、CSS `66,273 B`；Python 离线管线 & 摩纳哥/匈牙利留出校准单测全通过）。
-  - 真实 Chrome 浏览器实测与截图评审通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint6-browser.mjs](tests/e2e/sprint6-browser.mjs) + [strategy-continuity.mjs](tests/e2e/strategy-continuity.mjs)：在匈牙利与摩纳哥双站验证了「底部控制台与大屏全览内连续切换候选胎种与 A/B 车、延迟/过期 Worker 预测、10x/20x 实时推进、发生进站与天气变化」全过程不关闭分析窗口、不丢失图表模式/固定胎段/手动对手/湿度与气象展开状态，且保留上轮净差加注「更新中」平滑过渡；桌面 4 分辨率大厅零滚动、1440×900 20/20 计时塔零裁切、`390×844` 移动端零横向溢出全通过。
-    - [v05-drs-map-browser.mjs](tests/e2e/v05-drs-map-browser.mjs)：两站我方与对手实车 DRS 自动开关及地图亮标 0 错配。
-  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本（核心功能已由 89 项单测、`sprint6-browser.mjs`、`strategy-continuity.mjs` 和 `v05-drs-map-browser.mjs` 覆盖）。
+  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`；1440×900 20/20 计时塔零裁切、策略面板 `scrollHeight===height` 零溢出、五胎表 `tableOverflow=0`、390×844 移动端零横向溢出）。
+  - 真实 Chrome 多分辨率专项测量与截图目视核验（`1280×800` / `1440×900` / `1920×1080`）：三视图切换、A/B 车切换、候选胎切换与实时推进全过程 `maxStageDrift = 0px`、`maxCardDrift = 0px`、`maxTrendDrift = 0px`、`tableOverflow = 0px`。
+  - 未重新运行的旧历史脚本：`sprint0`–`sprint5` 旧浏览器脚本与 `v05-drs-map-browser.mjs`（本轮仅改动右侧轮胎标签舞台样式与对应 E2E 断言，核心逻辑未变）。
+- 线上部署（新加坡阿里云 `pitwall-sg` / `47.84.122.212`）：
+  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 回退备份，不影响同机 `https://shiyingg.site/`）。
+  - 线上访问地址：`https://pitwall.47-84-122-212.sslip.io/`（自动 HTTPS）与 `http://47.84.122.212/`。
 - 明确下一步：
-  1. 在 `http://localhost:5173/` 人工试玩核验 Sprint 6 存档/恢复、20x 流畅度与战报导出效果，审阅 [SPRINT_6_RELEASE_READINESS.md](docs/reports/SPRINT_6_RELEASE_READINESS.md)。
-  2. 获得正式发布审批后再按发布流程部署公开版本（不在本阶段自动对外发布）。
+  1. 在线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验「曲线 / 五胎对比 / 多停规划」切换稳定性及多停规划排布效果。
+  2. 根据后续真实试玩反馈继续迭代功能或视觉细节，每次推送 GitHub 后可一键同步更新线上服务器。

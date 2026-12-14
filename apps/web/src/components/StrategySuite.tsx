@@ -858,160 +858,168 @@ export function StrategySuite({
           })}
         </div>
 
-        {tyreViewTab === 'curves' ? (
-          <>
-            <div className="chart-subhead">
-              <span className="muted-xs">
-                <strong>{selectedCar?.driverCode} 圈速趋势</strong>（向下更快 · 虚线对比换 {selectedCompound} 胎）
-              </span>
-              <button
-                ref={tyreDetailToggleRef}
-                type="button"
-                className={`btn-filter ${tyreDetailOpen ? 'active' : ''}`}
-                data-testid="tyre-detail-toggle"
-                aria-expanded={tyreDetailOpen}
-                onClick={() => setTyreDetailOpen((v) => !v)}
-                title="展开或收起衰减阈值、备胎数量与湿度交叉点等精确数值"
-              >
-                {tyreDetailOpen ? '收起数值' : '数值详情'}
-              </button>
-            </div>
-            {tyreAnalysis.inventoryWarning && (
-              <div className="multi-stop-cold-warn mono" data-testid="tyre-inventory-warning">
-                {tyreAnalysis.inventoryWarning}
-              </div>
-            )}
-            {renderTyreSvg(true)}
-            <div className="curve-legend muted-xs">
-              <span className="legend-inline-series">
-                <span>
-                  <i
-                    className="legend-swatch"
-                    style={{
-                      background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8',
-                    }}
-                  />
-                  现用 {tyreAnalysis.currentCompound}
+        <div
+          className="tyre-tab-stage"
+          data-testid="tyre-tab-stage"
+          data-active-tab={tyreViewTab}
+        >
+          {tyreViewTab === 'curves' ? (
+            <div className="tyre-curve-view">
+              <div className="chart-subhead">
+                <span className="muted-xs">
+                  <strong>{selectedCar?.driverCode} 圈速趋势</strong>（向下更快 · 虚线对比换 {selectedCompound} 胎）
                 </span>
-                {candidateCurve.length > 0 ? (
+                <button
+                  ref={tyreDetailToggleRef}
+                  type="button"
+                  className={`btn-filter ${tyreDetailOpen ? 'active' : ''}`}
+                  data-testid="tyre-detail-toggle"
+                  aria-expanded={tyreDetailOpen}
+                  onClick={() => setTyreDetailOpen((v) => !v)}
+                  title="展开或收起衰减阈值、备胎数量与湿度交叉点等精确数值"
+                >
+                  {tyreDetailOpen ? '收起数值' : '数值详情'}
+                </button>
+              </div>
+              {tyreAnalysis.inventoryWarning && (
+                <div className="multi-stop-cold-warn mono" data-testid="tyre-inventory-warning">
+                  {tyreAnalysis.inventoryWarning}
+                </div>
+              )}
+              {renderTyreSvg(true)}
+              <div className="curve-legend muted-xs">
+                <span className="legend-inline-series">
                   <span>
-                    <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
-                    换 {selectedCompound} 胎
+                    <i
+                      className="legend-swatch"
+                      style={{
+                        background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8',
+                      }}
+                    />
+                    现用 {tyreAnalysis.currentCompound}
                   </span>
-                ) : (
-                  <span className="text-warn">{selectedCompound} 胎耗尽</span>
-                )}
-                <span className="muted-xs">浅红=衰减区</span>
-              </span>
-              <span className="muted-xs">悬停/点按看数值</span>
-            </div>
-            {tyreDetailOpen && (
-              <div className="chart-detail-drawer mono" data-testid="tyre-detail-panel">
-                <span>
-                  衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · {selectedCompound} 胎库存 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
+                  {candidateCurve.length > 0 ? (
+                    <span>
+                      <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
+                      换 {selectedCompound} 胎
+                    </span>
+                  ) : (
+                    <span className="text-warn">{selectedCompound} 胎耗尽</span>
+                  )}
+                  <span className="muted-xs">浅红=衰减区</span>
                 </span>
-                <span>
-                  干湿交叉：干胎 {dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 {dryCross !== null ? `${dryCross + 1}` : '0'}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
-                </span>
+                <span className="muted-xs">悬停/点按看数值</span>
               </div>
-            )}
-          </>
-        ) : tyreViewTab === 'table' ? (
-          <div className="compound-table-wrap" data-testid="compound-strategy-table">
-            <table className="compound-table mono">
-              <thead>
-                <tr>
-                  <th>配方</th>
-                  <th>库存</th>
-                  <th>出站首圈</th>
-                  <th>稳态圈速</th>
-                  <th>最佳窗口</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tyreAnalysis.compoundTable.map((row) => {
-                  const meta = COMPOUND_META[row.compound];
-                  const isExhausted = Boolean(row.exhausted) || row.availableSets === 0;
+              {tyreDetailOpen && (
+                <div className="chart-detail-drawer mono" data-testid="tyre-detail-panel">
+                  <span>
+                    衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · {selectedCompound} 胎库存 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
+                  </span>
+                  <span>
+                    干湿交叉：干胎 {dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 {dryCross !== null ? `${dryCross + 1}` : '0'}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : tyreViewTab === 'table' ? (
+            <div className="compound-table-wrap" data-testid="compound-strategy-table">
+              <table className="compound-table mono">
+                <thead>
+                  <tr>
+                    <th>配方</th>
+                    <th>库存</th>
+                    <th>出站首圈</th>
+                    <th>稳态圈速</th>
+                    <th>最佳窗口</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tyreAnalysis.compoundTable.map((row) => {
+                    const meta = COMPOUND_META[row.compound];
+                    const isExhausted = Boolean(row.exhausted) || row.availableSets === 0;
+                    return (
+                      <tr
+                        key={row.compound}
+                        className={`${!isProMode && row.isOptimalNow ? 'is-optimal-comp' : ''} ${
+                          row.compound === selectedCompound ? 'is-target-comp' : ''
+                        } ${isExhausted ? 'is-exhausted-comp' : ''}`}
+                      >
+                        <td>
+                          <span
+                            className="tyre-badge-xs"
+                            style={{ backgroundColor: meta.color, color: meta.textColor }}
+                          >
+                            {row.compound}
+                          </span>
+                        </td>
+                        <td className={isExhausted ? 'text-warn' : ''}>
+                          {isExhausted ? '0 套(耗尽)' : `${row.availableSets} 套`}
+                        </td>
+                        <td>{isExhausted ? '—' : formatLapTime(row.outLapTimeMs)}</td>
+                        <td>{isExhausted ? '—' : formatLapTime(row.steadyLapTimeMs)}</td>
+                        <td>
+                          {isExhausted
+                            ? '无可用胎'
+                            : `约${row.estimatedUsefulLaps}圈 (${row.cliffWearThresholdPct ?? 80}%)`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="multi-stop-panel" data-testid="multi-stop-plans">
+              {observation.weather.trackTempC <= (observation.compounds.H?.coldTrackThresholdC ?? 27) && (
+                <div className="multi-stop-cold-warn mono">
+                  赛温 {observation.weather.trackTempC.toFixed(1)}°C 偏低：硬胎 (H) 出站升温较慢，前两圈损失明显
+                </div>
+              )}
+              <div className="multi-stop-grid">
+                {[carAId, carBId].map((cid) => {
+                  const summary = multiStopPlans?.[cid];
+                  const topPlans = (summary?.plans ?? []).slice(0, 3);
                   return (
-                    <tr
-                      key={row.compound}
-                      className={`${!isProMode && row.isOptimalNow ? 'is-optimal-comp' : ''} ${
-                        row.compound === selectedCompound ? 'is-target-comp' : ''
-                      } ${isExhausted ? 'is-exhausted-comp' : ''}`}
-                    >
-                      <td>
-                        <span
-                          className="tyre-badge-xs"
-                          style={{ backgroundColor: meta.color, color: meta.textColor }}
-                        >
-                          {row.compound}
+                    <div key={cid} className="multi-stop-car-col">
+                      <div className="multi-stop-car-head mono">
+                        <strong>{summary?.driverCode ?? cid}</strong>
+                        <span className="muted-xs">
+                          余 {summary?.remainingLaps ?? '--'} 圈 · 备胎 {summary?.totalAvailableSets ?? 0} 套
                         </span>
-                      </td>
-                      <td className={isExhausted ? 'text-warn' : ''}>
-                        {isExhausted ? '0 套(耗尽)' : `${row.availableSets} 套`}
-                      </td>
-                      <td>{isExhausted ? '—' : formatLapTime(row.outLapTimeMs)}</td>
-                      <td>{isExhausted ? '—' : formatLapTime(row.steadyLapTimeMs)}</td>
-                      <td>
-                        {isExhausted
-                          ? '无可用胎'
-                          : `约${row.estimatedUsefulLaps}圈 (${row.cliffWearThresholdPct ?? 80}%)`}
-                      </td>
-                    </tr>
+                      </div>
+                      {summary?.inventoryWarning && (
+                        <div className="text-warn mono multi-stop-inv-warn">
+                          {summary.inventoryWarning}
+                        </div>
+                      )}
+                      <div className="multi-stop-rows">
+                        {topPlans.map((plan) => (
+                          <div
+                            key={plan.planId}
+                            className={`multi-stop-row mono ${
+                              !isProMode && plan.isRecommended ? 'is-best' : ''
+                            }`}
+                            title={plan.note}
+                          >
+                            <span className="multi-stop-label">
+                              {plan.label}
+                              {!plan.satisfiesDryRule && ' · 缺干胎种'}
+                            </span>
+                            <span className={plan.deltaVsBestMs === 0 ? 'text-ok' : 'muted-xs'}>
+                              {plan.deltaVsBestMs === 0
+                                ? '基准'
+                                : `+${(plan.deltaVsBestMs / 1000).toFixed(1)}s`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="multi-stop-panel" data-testid="multi-stop-plans">
-            {observation.weather.trackTempC <= (observation.compounds.H?.coldTrackThresholdC ?? 27) && (
-              <div className="multi-stop-cold-warn mono">
-                赛温 {observation.weather.trackTempC.toFixed(1)}°C 偏低：硬胎 (H) 出站升温较慢，前两圈损失明显
               </div>
-            )}
-            <div className="multi-stop-grid">
-              {[carAId, carBId].map((cid) => {
-                const summary = multiStopPlans?.[cid];
-                const topPlans = (summary?.plans ?? []).slice(0, 3);
-                return (
-                  <div key={cid} className="multi-stop-car-col">
-                    <div className="multi-stop-car-head mono">
-                      <strong>{summary?.driverCode ?? cid}</strong>
-                      <span className="muted-xs">
-                        余 {summary?.remainingLaps ?? '--'} 圈 · 备胎 {summary?.totalAvailableSets ?? 0} 套
-                      </span>
-                    </div>
-                    {summary?.inventoryWarning && (
-                      <div className="text-warn mono" style={{ fontSize: '10px' }}>
-                        {summary.inventoryWarning}
-                      </div>
-                    )}
-                    {topPlans.map((plan) => (
-                      <div
-                        key={plan.planId}
-                        className={`multi-stop-row mono ${
-                          !isProMode && plan.isRecommended ? 'is-best' : ''
-                        }`}
-                        title={plan.note}
-                      >
-                        <span className="multi-stop-label">
-                          {plan.label}
-                          {!plan.satisfiesDryRule && ' · 缺干胎种'}
-                        </span>
-                        <span className={plan.deltaVsBestMs === 0 ? 'text-ok' : 'muted-xs'}>
-                          {plan.deltaVsBestMs === 0
-                            ? '基准'
-                            : `+${(plan.deltaVsBestMs / 1000).toFixed(1)}s`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <div
           className="wetness-fold-wrap"
