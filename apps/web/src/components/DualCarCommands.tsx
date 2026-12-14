@@ -9,6 +9,7 @@ import type {
   TyreCompound,
 } from '@pitwall/contracts';
 import { useEffect, useRef, useState } from 'react';
+import type { DriverActionFeedback } from '../app/gameController.js';
 import { COMPOUND_META } from './format.js';
 
 interface DualCarCommandsProps {
@@ -16,7 +17,7 @@ interface DualCarCommandsProps {
   playerDriverIds: [string, string];
   selectedDriverId: string;
   selectedCompounds: Record<string, TyreCompound>;
-  lastActionNotice: string | null;
+  lastActionByDriver: Record<string, DriverActionFeedback>;
   onSelectDriver: (driverId: string) => void;
   onSelectCompound: (driverId: string, compound: TyreCompound) => void;
   onBox: (driverId: string, compound: TyreCompound) => void;
@@ -93,6 +94,7 @@ function CarCommandCard({
   slotLabel,
   observation,
   selectedCompound,
+  driverFeedback,
   onSelectDriver,
   onSelectCompound,
   onBox,
@@ -107,6 +109,7 @@ function CarCommandCard({
   slotLabel: 'A' | 'B';
   observation: PlayerObservation;
   selectedCompound: TyreCompound;
+  driverFeedback?: DriverActionFeedback;
   onSelectDriver: (driverId: string) => void;
   onSelectCompound: (compound: TyreCompound) => void;
   onBox: (driverId: string, compound: TyreCompound) => void;
@@ -178,6 +181,25 @@ function CarCommandCard({
     pitStatusLabel = `已完成 ${car.pitStops} 停`;
   }
 
+  // Integrate per-driver command feedback directly into this driver's status chip without adding extra rows
+  const hasDistinctFeedback =
+    Boolean(driverFeedback?.text) &&
+    driverFeedback!.text !== pitStatusLabel &&
+    !pitStatusLabel.includes(driverFeedback!.text);
+  const combinedStatusText = hasDistinctFeedback
+    ? pitStatusLabel === '未计划进站'
+      ? driverFeedback!.text
+      : `${pitStatusLabel} · ${driverFeedback!.text}`
+    : pitStatusLabel;
+  const statusToneClass =
+    driverFeedback?.tone === 'warn'
+      ? 'is-warn-feedback'
+      : car.activePitCommandId
+        ? 'is-pending'
+        : hasDistinctFeedback
+          ? 'is-ok-feedback'
+          : '';
+
   const currentOrder = ORDER_OPTIONS.find((o) => o.mode === car.teamOrder) ?? ORDER_OPTIONS[0]!;
 
   const ersTone = car.ersEnergyPct <= 18 ? 'low' : car.ersDeploying ? 'deploying' : 'normal';
@@ -247,11 +269,11 @@ function CarCommandCard({
           )}
 
           <span
-            className={`cmd-status-pill ${car.activePitCommandId ? 'is-pending' : ''}`}
+            className={`cmd-status-pill ${statusToneClass}`}
             data-testid={`pit-status-${car.driverId}`}
-            title={pitStatusLabel}
+            title={combinedStatusText}
           >
-            {pitStatusLabel}
+            {combinedStatusText}
           </span>
         </div>
 
@@ -521,7 +543,7 @@ export function DualCarCommands({
   playerDriverIds,
   selectedDriverId,
   selectedCompounds,
-  lastActionNotice,
+  lastActionByDriver,
   onSelectDriver,
   onSelectCompound,
   onBox,
@@ -541,13 +563,7 @@ export function DualCarCommands({
 
   return (
     <footer className="command-dock" aria-label="双车策略指令台">
-      {lastActionNotice && (
-        <div className="action-feedback" data-testid="action-feedback">
-          指令反馈：{lastActionNotice}
-        </div>
-      )}
-
-      {/* Desktop: side-by-side dual-car cards */}
+      {/* Desktop: side-by-side equal-width dual-car cards (feedback integrated per driver) */}
       <div className="desktop-dual-commands">
         {playerCars.map((car, idx) => (
           <CarCommandCard
@@ -556,6 +572,7 @@ export function DualCarCommands({
             slotLabel={idx === 0 ? 'A' : 'B'}
             observation={observation}
             selectedCompound={selectedCompounds[car.driverId] ?? 'I'}
+            driverFeedback={lastActionByDriver[car.driverId]}
             onSelectDriver={onSelectDriver}
             onSelectCompound={(comp) => onSelectCompound(car.driverId, comp)}
             onBox={onBox}
@@ -613,6 +630,7 @@ export function DualCarCommands({
             slotLabel={activeMobileSlot}
             observation={observation}
             selectedCompound={selectedCompounds[activeMobileCar.driverId] ?? 'I'}
+            driverFeedback={lastActionByDriver[activeMobileCar.driverId]}
             onSelectDriver={onSelectDriver}
             onSelectCompound={(comp) => onSelectCompound(activeMobileCar.driverId, comp)}
             onBox={onBox}

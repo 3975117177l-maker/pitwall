@@ -50,6 +50,26 @@ export class RadioFeedCurator {
     }
   }
 
+  pushRaceControlNotice(message: string, simulationTimeMs: number, severity: RadioSeverity = 'strategic'): void {
+    const dedupeKey = `rc:notice:${message}`;
+    const lastTime = this.dedupeLastSeen.get(dedupeKey);
+    if (lastTime !== undefined && simulationTimeMs - lastTime < DEDUPE_WINDOW_MS) {
+      return;
+    }
+    this.dedupeLastSeen.set(dedupeKey, simulationTimeMs);
+    this.alertBanner = `赛控 · ${message}`;
+    const entry: CuratedRadioMessage = {
+      id: `rc-notice-${simulationTimeMs}-${this.messages.length}`,
+      simulationTimeMs,
+      severity,
+      category: 'race_control',
+      tag: '赛控',
+      message,
+      dedupeKey,
+    };
+    this.messages = [...this.messages, entry].slice(-MAX_CURATED_MESSAGES);
+  }
+
   getMessages(): CuratedRadioMessage[] {
     return this.messages;
   }

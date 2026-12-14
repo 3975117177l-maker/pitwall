@@ -17,8 +17,11 @@
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
   - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
   - **Sprint 5 完整交付**：
-    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963` / `9990220e92563893f3ed34edecade6b30ce0a547` / `f6e1975cb5d5cad3611a596a667536fa4d3e2690` / `2a5c303584039ab719ed109c0dfb225cd1670cfc`
-    - **「路面湿度适胎」默认折叠浮层与「赛控广播」并入车队无线电（随本交接提交）**：
+    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156` / `43aefce87f8c4d8ab3269e8181e40fe47e94dab1` / `8cd24476fb9d62981b875072eb920b9bed189a0e` / `4b813d4d9cc01db9caab18ef6277f6096095e963` / `9990220e92563893f3ed34edecade6b30ce0a547` / `f6e1975cb5d5cad3611a596a667536fa4d3e2690` / `2a5c303584039ab719ed109c0dfb225cd1670cfc` / `9682626021327bce37329eedc9d58c92ba4eb6cd`
+    - **桌面端纵向布局与空间利用率优化（随本交接提交）**：
+      - 移除底部独立的 `.action-feedback` 横条，在 [gameController.ts](apps/web/src/app/gameController.ts) 与 [DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx) 中将单车指令反馈直接整合至对应 A/B 车手控制栏内，全局模式切换与关键暂停提醒通过 [radioFeed.ts](apps/web/src/app/radioFeed.ts) 并入 `车队无线电`（`赛控` 标签），底部控制栏恒定 `92px` 且保持按钮尺寸与银白/蓝/橙分色不变；
+      - 上方工作台向下自适应扩展至 `770px`（`1440×900` 视口）：重分配三栏高度后，左侧实时计时塔 20 名车手（P1–P20）完整显示、无裁切无滚动条（P20 底部余量 `7.4px`），对手策略分析增至 `167px`，中间无线电区扩至 `274px`，右侧性能图/车距轨迹图分别增高至 `102px` / `140px`。
+    - **「路面湿度适胎」默认折叠浮层与「赛控广播」并入车队无线电（检查点 `9682626021327bce37329eedc9d58c92ba4eb6cd`）**：
       - [StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx) 与 [pitwall.css](apps/web/src/styles/pitwall.css) 将「路面湿度适胎」改为默认折叠单行入口（`湿度 X% · 干胎区/半雨区/全雨区 ▾`），移除悬停 `title` 提示，赛况推进时不自动展开；点击后以向上绝对定位浮层展示干胎/半雨胎/全雨胎色带与具体湿度阈值，再次点击/点外部/按 Esc 收起，不挤压下方车距轨迹与胎段趋势；
       - 移除 [TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx) 左上角独立「赛控广播」横条，在 [radioFeed.ts](apps/web/src/app/radioFeed.ts) 与 [gameController.ts](apps/web/src/app/gameController.ts) 中将赛控广播统一并入 `车队无线电` 同一时间线并加注 `赛控` 标签，沿用 `全部 / 赛控` 筛选，消除重复显示。
     - **底部 A/B 控制栏配色语义化与燃油文案优化（检查点 `2a5c303584039ab719ed109c0dfb225cd1670cfc`）**：
@@ -67,20 +70,19 @@
   2. **工程估算与后续阶段范围**：换胎故障尾翼、低温硬胎连续曲线、事故权重及 V0.5 DRS/ERS/燃油倍率仍在公开事实锚点外保留 `[ENGINEERING-ESTIMATE]`；**赛车碰撞损伤与前翼维修机制仍列入后续阶段**，本阶段保持域外隔离。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（完成「路面湿度适胎」默认折叠浮层与「赛控广播」合并入车队无线电并移除左上角广播行）。
+- 日期/交出方：2026-12-14 / Antigravity（完成桌面端纵向布局优化：移除底部独立指令反馈行并整合至对应车手控制栏、全局提示并入无线电，工作台向下自适应扩展并修复计时塔第 20 名车手显示完整度与三栏高度分配）。
 - 接收方：用户人工试玩与阶段评审。
-- 工作分支/上一代码检查点：main / `2a5c303584039ab719ed109c0dfb225cd1670cfc`。
+- 工作分支/上一代码检查点：main / `9682626021327bce37329eedc9d58c92ba4eb6cd`。
 - 关键代码定位：
-  - 湿度适胎默认折叠浮层：`apps/web/src/components/StrategySuite.tsx`、`apps/web/src/styles/pitwall.css`
-  - 赛控广播并入统一时间线与移除顶栏广播行：`apps/web/src/app/{radioFeed.ts,radioFeed.test.ts,gameController.ts}`、`apps/web/src/components/TopControlBar.tsx`、`apps/web/src/App.tsx`
-  - 浏览器实测断言：`tests/e2e/sprint5-browser.mjs`
+  - 单车指令反馈整合与全局无线电入队：`apps/web/src/app/{gameController.ts,radioFeed.ts}`、`apps/web/src/App.tsx`、`apps/web/src/components/DualCarCommands.tsx`
+  - 桌面端三栏纵向高度分配与 20 车计时塔行距：`apps/web/src/styles/pitwall.css`
+  - 浏览器纵向空间利用率与 P20 完整性断言：`tests/e2e/sprint5-browser.mjs`
 - 验证（本次改动完成后实测通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 76 测试**全通过，含新增 `radioFeed.test.ts` 合并赛控广播单测、`vite build` 通过）。
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **10 文件 / 76 测试**全通过、`vite build` 通过）。
   - 真实 Chrome 浏览器实测通过（`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：验证 `.alert-strip` 彻底移除、`车队无线电` 含 `赛控` 标签且 `赛控` 筛选正常无重复；「路面湿度适胎」默认仅一行 `湿度 0% · 干胎区 ▾` 无悬停提示、点击展开浮层不挤压下方 `赛况趋势与胎段`（坐标/高度差 `<=0.5px`）、再点收起且赛况推进不自动展开；
-    - [sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)：桌面 `1440×900` 与移动端 `390×844` 回归通过。
+    - [sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)：`1440×900` 实测 `standaloneFeedback=0`、`dockHeight=92px`、`workspaceHeight=770px`、`rowCount=20`、`timingScrollOverflowPx=0`（P20 底部余量 `7.4px`、零裁切无多余留白）、`rivalHeight=167px`、`mapHeight=480px`、`radioHeight=274px`、`degHeight=102px`、`traceHeight=140px`、`stratOverflowPx=0`；移动端 `390×844` 零横向溢出。
   - 公开构建隔离与本地服务校验：`apps/web/dist/assets/*.js` 仅含 `syn-riviera-gp-01` 与 `syn-danube-gp-01`，无待授权历史原型与 `jolpica` 泄漏；本地 `http://localhost:5173/` 返回 HTTP `200`。
-  - 未重新运行的测试：`sprint0`–`sprint4` 基础浏览器脚本、`v05-drs-map-browser.mjs` 及离线 Python 校准单测本次未改动对应模块，未重复运行。
+  - 未重新运行的测试：`sprint0`–`sprint4` 基础浏览器脚本、`v05-drs-map-browser.mjs` 及离线 Python 校准单测（其中 `sprint0` 与 `sprint4-charts` 在本次微调前已跑通，本次最后微调仅涉及计时塔行距与 `dry-rule-pill` 防换行，未重复重跑全套旧脚本）。
 - 明确下一步：
-  1. 刷新 `http://localhost:5173/` 试玩复核折叠浮层与精简顶栏/统一无线电效果。
+  1. 刷新 `http://localhost:5173/` 实测复核 20 车计时塔与全屏空间利用率。
   2. 评审通过后按 `ROADMAP.md` 推进下一阶段工作。

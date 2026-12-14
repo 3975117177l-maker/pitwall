@@ -511,7 +511,7 @@ export function App() {
         playerDriverIds={bundle.scenario.playerDriverIds}
         selectedDriverId={selectedDriverId}
         selectedCompounds={selectedCompounds}
-        lastActionNotice={snapshot.lastActionNotice}
+        lastActionByDriver={snapshot.lastActionByDriver}
         onSelectDriver={setSelectedDriverId}
         onSelectCompound={(driverId, comp) =>
           setSelectedCompounds((prev) => ({ ...prev, [driverId]: comp }))

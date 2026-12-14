@@ -267,6 +267,57 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
     dockLayout.dockBottom <= 900 && dockLayout.dockRight <= 1440,
     `Bottom command dock clipped outside 1440x900 viewport: ${JSON.stringify(dockLayout)}`,
   );
+
+  // Verify standalone action-feedback strip is removed from command-dock, P20 row is 100% unclipped, and all 3 columns balance vertical height
+  const verticalMetrics = await page.evaluate(() => {
+    const dock = document.querySelector('.command-dock');
+    const standaloneFeedback = dock?.querySelectorAll('[data-testid="action-feedback"]').length ?? 0;
+    const workspace = document.querySelector('.pitwall-workspace');
+    const timingWrap = document.querySelector('.timing-table-wrap');
+    const rows = Array.from(document.querySelectorAll('.timing-table tbody tr.timing-row, .timing-table tbody tr:not(.mobile-expand-row)'));
+    const lastRow = rows[rows.length - 1];
+    const timingWrapRect = timingWrap?.getBoundingClientRect();
+    const lastRowRect = lastRow?.getBoundingClientRect();
+    const rivalRect = document.querySelector('.rival-panel')?.getBoundingClientRect();
+    const mapRect = document.querySelector('.map-slot')?.getBoundingClientRect();
+    const radioRect = document.querySelector('.radio-slot')?.getBoundingClientRect();
+    const stratPanel = document.querySelector('.strategy-panel');
+    const traceSvg = document.querySelector('.deg-svg-trace')?.getBoundingClientRect();
+    const degSvg = document.querySelector('.deg-svg')?.getBoundingClientRect();
+    return {
+      standaloneFeedback,
+      dockHeight: Math.round(dock?.getBoundingClientRect().height ?? 0),
+      workspaceHeight: Math.round(workspace?.getBoundingClientRect().height ?? 0),
+      rowCount: rows.length,
+      p20ClippedPx:
+        timingWrapRect && lastRowRect ? Math.round((lastRowRect.bottom - timingWrapRect.bottom) * 10) / 10 : null,
+      timingUnusedBottomPx:
+        timingWrapRect && lastRowRect ? Math.round((timingWrapRect.bottom - lastRowRect.bottom) * 10) / 10 : null,
+      timingScrollOverflowPx: timingWrap ? timingWrap.scrollHeight - timingWrap.clientHeight : null,
+      rivalHeight: Math.round(rivalRect?.height ?? 0),
+      mapHeight: Math.round(mapRect?.height ?? 0),
+      radioHeight: Math.round(radioRect?.height ?? 0),
+      stratOverflowPx: stratPanel ? stratPanel.scrollHeight - stratPanel.clientHeight : null,
+      degHeight: Math.round(degSvg?.height ?? 0),
+      traceHeight: Math.round(traceSvg?.height ?? 0),
+    };
+  });
+  console.log('VERTICAL_LAYOUT_METRICS', JSON.stringify(verticalMetrics));
+  assert(
+    verticalMetrics.standaloneFeedback === 0,
+    `Expected standalone .action-feedback removed from command-dock, got ${verticalMetrics.standaloneFeedback}`,
+  );
+  assert(
+    verticalMetrics.rowCount === 20 &&
+      verticalMetrics.p20ClippedPx !== null &&
+      verticalMetrics.p20ClippedPx <= 0.5 &&
+      verticalMetrics.timingScrollOverflowPx <= 2,
+    `Expected all 20 TimingTower rows fully visible without P20 clipping, got ${JSON.stringify(verticalMetrics)}`,
+  );
+  assert(
+    verticalMetrics.stratOverflowPx <= 2 && verticalMetrics.radioHeight >= 200 && verticalMetrics.traceHeight >= 135,
+    `Expected balanced right/center panel vertical allocation, got ${JSON.stringify(verticalMetrics)}`,
+  );
   for (const b of [...dockLayout.btnsA, ...dockLayout.btnsB]) {
     assert(!b.clippedX && !b.outsideViewport && !b.outsideCard, `Clipped button in bottom dock: ${JSON.stringify(b)}`);
   }

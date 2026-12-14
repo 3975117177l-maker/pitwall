@@ -568,7 +568,7 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(508px, 1.30fr) minmax(380px, 0.98fr) minmax(470px, 1.22fr);
   gap: 8px;
-  padding: 6px 10px;
+  padding: 5px 10px;
 }
 
 .workspace-col {
@@ -578,20 +578,22 @@ button:disabled {
 }
 
 .col-timing {
-  gap: 7px;
+  gap: 6px;
 }
 
 .col-timing .timing-panel {
   flex: 1 1 0;
   min-height: 0;
+  padding: 7px 9px;
+  gap: 5px;
 }
 
 .col-map {
-  gap: 7px;
+  gap: 6px;
 }
 
 .map-slot {
-  flex: 1.95 1 0;
+  flex: 1.75 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -599,8 +601,8 @@ button:disabled {
 
 .radio-slot {
   flex: 1 1 0;
-  min-height: 172px;
-  max-height: 228px;
+  min-height: 204px;
+  max-height: 278px;
   display: flex;
   flex-direction: column;
 }
@@ -670,7 +672,7 @@ button:disabled {
   text-align: left;
   color: var(--muted);
   font-weight: 600;
-  padding: 3px 2.5px;
+  padding: 2.5px 2.5px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   font-size: 10.5px;
@@ -684,7 +686,7 @@ button:disabled {
 }
 
 .is-dense-grid .timing-table td {
-  padding: 2.5px 2.5px;
+  padding: 3.4px 2.5px;
 }
 
 .timing-table tr.is-player {
@@ -729,8 +731,8 @@ button:disabled {
 .rival-panel {
   height: auto;
   flex: 0 0 auto;
-  padding: 6px 9px;
-  gap: 4px;
+  padding: 8px 10px;
+  gap: 6px;
 }
 
 .rival-head {
@@ -795,10 +797,10 @@ button:disabled {
   background: var(--panel-well);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 3px 6px;
+  padding: 4px 7px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -910,13 +912,14 @@ button:disabled {
 .sector-stack {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
 }
 
 .sector-times-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   font-size: 10px;
+  line-height: 1.15;
   text-align: center;
 }
 
@@ -924,7 +927,7 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(9, 1fr);
   gap: 1.5px;
-  height: 4px;
+  height: 3.5px;
 }
 
 .mini-seg {
@@ -1189,7 +1192,7 @@ button:disabled {
 
 .deg-svg {
   width: 100%;
-  height: 92px;
+  height: 102px;
   background: #0a0c11;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
@@ -1197,7 +1200,7 @@ button:disabled {
 
 .deg-svg-trace {
   width: 100%;
-  height: 126px;
+  height: 140px;
   background: #0a0c11;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
@@ -2155,7 +2158,7 @@ tr.is-exhausted-comp {
 .command-dock {
   background: linear-gradient(180deg, #0b0d12 0%, #090b0f 100%);
   border-top: 1px solid var(--border);
-  padding: 6px 12px 8px;
+  padding: 5px 12px 6px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -2229,6 +2232,16 @@ tr.is-exhausted-comp {
 .cmd-status-pill.is-pending {
   color: var(--warn);
   font-weight: 600;
+}
+
+.cmd-status-pill.is-ok-feedback {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.cmd-status-pill.is-warn-feedback {
+  color: #fca5a5;
+  font-weight: 700;
 }
 
 .ctrl-svg-icon {
@@ -2688,6 +2701,8 @@ tr.is-exhausted-comp {
   background: rgba(56, 189, 248, 0.12);
   color: #7dd3fc;
   border: 1px solid rgba(56, 189, 248, 0.34);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .review-moments {

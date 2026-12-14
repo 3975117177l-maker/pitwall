@@ -52,6 +52,12 @@ export function getTickSchedule(speed: PlaybackSpeed): TickSchedule {
   }
 }
 
+export interface DriverActionFeedback {
+  text: string;
+  tone: 'ok' | 'warn';
+  atMs: number;
+}
+
 export interface GameControllerSnapshot {
   observation: PlayerObservation;
   prevObservation: PlayerObservation | null;
@@ -64,6 +70,7 @@ export interface GameControllerSnapshot {
   seed: number;
   alertBanner: string | null;
   lastActionNotice: string | null;
+  lastActionByDriver: Record<string, DriverActionFeedback>;
   curatedRadio: CuratedRadioMessage[];
   internalEventCount: number;
 }
@@ -81,6 +88,7 @@ export class GameController {
   private radioCurator = new RadioFeedCurator();
   private commandCounter = 0;
   private lastActionNotice: string | null = null;
+  private lastActionByDriver: Record<string, DriverActionFeedback> = {};
   private prevObservation: PlayerObservation | null = null;
   private lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
@@ -138,6 +146,7 @@ export class GameController {
       this.state.simulationTimeMs,
     );
     this.lastActionNotice = null;
+    this.lastActionByDriver = {};
     return this.getSnapshot();
   }
 
@@ -173,10 +182,12 @@ export class GameController {
 
   setDifficulty(difficulty: GameDifficulty): GameControllerSnapshot {
     this.difficulty = difficulty;
-    this.lastActionNotice =
+    const notice =
       difficulty === 'pro'
         ? '已切换为专业模式：隐藏主观策略推荐，仅展示客观工程数据'
         : '已切换为休闲模式：恢复窗口高亮与策略分析提示';
+    this.lastActionNotice = notice;
+    this.radioCurator.pushRaceControlNotice(notice, this.state.simulationTimeMs, 'strategic');
     return this.getSnapshot();
   }
 
@@ -206,7 +217,9 @@ export class GameController {
         );
         if (criticalEvt) {
           this.paused = true;
-          this.lastActionNotice = `关键事件已自动暂停：${criticalEvt.message}`;
+          const notice = `关键事件已自动暂停：${criticalEvt.message}`;
+          this.lastActionNotice = notice;
+          this.radioCurator.pushRaceControlNotice(notice, this.state.simulationTimeMs, 'critical');
           break;
         }
       }
@@ -215,9 +228,51 @@ export class GameController {
     return this.getSnapshot();
   }
 
+  private formatDriverFeedback(cmd: RaceCommand, status: string, reason?: string): DriverActionFeedback {
+    if (status === 'rejected') {
+      return { text: reason ?? '指令被拒', tone: 'warn', atMs: this.state.simulationTimeMs };
+    }
+    switch (cmd.type) {
+      case 'BOX':
+        return { text: `已排定进站换${cmd.compound}`, tone: 'ok', atMs: this.state.simulationTimeMs };
+      case 'CANCEL_PIT':
+        return { text: '已取消进站', tone: 'ok', atMs: this.state.simulationTimeMs };
+      case 'SET_PACE': {
+        const label = cmd.paceMode === 'save' ? '省胎' : cmd.paceMode === 'push' ? '推进' : '标准';
+        return { text: `轮胎:${label}`, tone: 'ok', atMs: this.state.simulationTimeMs };
+      }
+      case 'SET_ERS': {
+        const label =
+          cmd.ersMode === 'harvest'
+            ? '回收'
+            : cmd.ersMode === 'overtake'
+              ? '进攻'
+              : cmd.ersMode === 'deploy'
+                ? '放电'
+                : '常规';
+        return { text: `ERS:${label}`, tone: 'ok', atMs: this.state.simulationTimeMs };
+      }
+      case 'SET_FUEL': {
+        const label = cmd.fuelMode === 'save' ? '省油' : cmd.fuelMode === 'push' ? '推进' : '标准';
+        return { text: `燃油:${label}`, tone: 'ok', atMs: this.state.simulationTimeMs };
+      }
+      case 'SET_TEAM_ORDER': {
+        const label = cmd.teamOrder === 'hold' ? '保持' : cmd.teamOrder === 'swap' ? '换位' : '自由';
+        return { text: `队内:${label}`, tone: 'ok', atMs: this.state.simulationTimeMs };
+      }
+      default:
+        return { text: reason ?? '指令已生效', tone: 'ok', atMs: this.state.simulationTimeMs };
+    }
+  }
+
   private dispatchCommand(cmd: RaceCommand): GameControllerSnapshot {
     if (this.state.phase === 'finished') {
-      this.lastActionNotice = '比赛已结束，无法继续下达指令';
+      const msg = '比赛已结束，无法下达指令';
+      this.lastActionNotice = msg;
+      this.lastActionByDriver = {
+        ...this.lastActionByDriver,
+        [cmd.driverId]: { text: msg, tone: 'warn', atMs: this.state.simulationTimeMs },
+      };
       return this.getSnapshot();
     }
     this.prevObservation = buildPlayerObservation(this.state, this.recentEvents);
@@ -232,6 +287,10 @@ export class GameController {
     const record = this.state.commandRecords[cmd.id];
     if (record) {
       this.lastActionNotice = record.reason ?? `${record.driverId} ${record.type}`;
+      this.lastActionByDriver = {
+        ...this.lastActionByDriver,
+        [cmd.driverId]: this.formatDriverFeedback(cmd, record.status, record.reason),
+      };
     }
     return this.getSnapshot();
   }
@@ -440,6 +499,7 @@ export class GameController {
       seed: this.seed,
       alertBanner: this.radioCurator.getAlertBanner(),
       lastActionNotice: this.lastActionNotice,
+      lastActionByDriver: this.lastActionByDriver,
       curatedRadio: this.radioCurator.getMessages(),
       internalEventCount: this.radioCurator.getInternalEventCount(),
     };
