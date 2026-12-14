@@ -902,19 +902,19 @@ button:disabled {
 
 /* Right Strategy Suite */
 .strategy-panel {
-  gap: 5px;
+  gap: 3px;
   overflow: hidden;
-  padding: 7px 9px;
+  padding: 5px 8px;
 }
 
 .strat-card {
   background: var(--panel-well);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 7px;
+  padding: 3px 7px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .strat-card-head {
@@ -963,7 +963,7 @@ button:disabled {
 
 .deg-svg {
   width: 100%;
-  height: 70px;
+  height: 94px;
   background: #0a0c11;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
@@ -971,7 +971,7 @@ button:disabled {
 
 .deg-svg-trace {
   width: 100%;
-  height: 76px;
+  height: 100px;
   background: #0a0c11;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
@@ -1003,7 +1003,7 @@ button:disabled {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 2px 5px;
+  padding: 1px 5px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1055,7 +1055,8 @@ button:disabled {
 .analytics-split-card {
   flex: 1;
   min-height: 0;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 2px;
 }
 
 .stint-divider {
@@ -1094,10 +1095,10 @@ button:disabled {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
   color: var(--text);
   cursor: pointer;
 }
@@ -1164,7 +1165,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: 4px;
   font-size: 10px;
   background: rgba(52, 211, 153, 0.08);
@@ -1186,7 +1187,7 @@ button:disabled {
 .chart-block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .chart-subhead {
@@ -1208,15 +1209,15 @@ button:disabled {
 .stint-rows {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2.5px;
 }
 
 .stint-row {
   display: grid;
-  grid-template-columns: 54px 1fr;
+  grid-template-columns: 56px 1fr;
   align-items: center;
-  gap: 5px;
-  font-size: 10px;
+  gap: 6px;
+  font-size: 10.5px;
 }
 
 .stint-row.is-player .stint-driver {
@@ -1226,7 +1227,7 @@ button:disabled {
 
 .stint-track {
   position: relative;
-  height: 15px;
+  height: 19px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 2px;
@@ -1255,8 +1256,9 @@ button:disabled {
   top: 1px;
   bottom: 1px;
   border-radius: 2px;
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1278,14 +1280,14 @@ button:disabled {
 .stint-bar.is-planned-future {
   background: rgba(17, 20, 28, 0.72);
   border: 1.2px dashed;
-  font-size: 8.5px;
+  font-size: 9.5px;
 }
 
 .stint-bar.is-predicted-future {
   background: rgba(17, 20, 28, 0.45);
   border: 1px dotted;
   opacity: 0.85;
-  font-size: 8.5px;
+  font-size: 9.5px;
 }
 
 tr.is-exhausted-comp {
@@ -1507,7 +1509,7 @@ tr.is-exhausted-comp {
 .crossover-bar-wrap {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .crossover-labels {
@@ -1993,6 +1995,18 @@ tr.is-exhausted-comp {
   .joint-seq-strip,
   .analytics-modal-grid {
     grid-template-columns: 1fr;
+  }
+
+  .deg-svg {
+    height: auto;
+    aspect-ratio: 460 / 112;
+    min-height: 88px;
+  }
+
+  .deg-svg-trace {
+    height: auto;
+    aspect-ratio: 460 / 118;
+    min-height: 94px;
   }
 
   .desktop-dual-commands {

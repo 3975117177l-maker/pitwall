@@ -116,6 +116,24 @@ try {
       const radioCol = document.querySelector('[data-testid="radio-list"]')?.closest('.col-map')?.getBoundingClientRect();
       const timingWrap = document.querySelector('.timing-table-wrap')?.getBoundingClientRect();
       const statusCell = document.querySelector('[data-testid="timing-table"] tbody tr .col-status')?.getBoundingClientRect();
+      const stratPanel = document.querySelector('.strategy-panel');
+      const degSvgEl = document.querySelector('.deg-svg')?.getBoundingClientRect();
+      const degCardEl = document.querySelector('[data-testid="tyre-strategy-chart"]')?.getBoundingClientRect();
+      const degPlotEl = document.querySelector('[data-testid="tyre-plot-baseline"]')?.getBoundingClientRect();
+      const traceSvgEl = document.querySelector('.deg-svg-trace')?.getBoundingClientRect();
+      const traceCardEl = document.querySelector('[data-testid="strategy-analytics-suite"]')?.getBoundingClientRect();
+      const tracePlotEl = document.querySelector('[data-testid="trace-plot-baseline"]')?.getBoundingClientRect();
+      const stintTrackEl = document.querySelector('.stint-track')?.getBoundingClientRect();
+      const tyreCurLabel = document.querySelector('[data-testid="tyre-label-current-lap"]')?.textContent ?? '';
+      const tyreStayLabel = document.querySelector('[data-testid="tyre-label-stay"]')?.textContent ?? '';
+      const tyrePitLabel = document.querySelector('[data-testid="tyre-label-pit"]')?.textContent ?? '';
+      const traceEndLabels = Array.from(document.querySelectorAll('[data-testid="trace-end-label"]')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: (el.textContent ?? '').trim(), top: r.top, bottom: r.bottom, centerY: (r.top + r.bottom) / 2 };
+      });
+      const takeoverLabelEl = document.querySelector('[data-testid="trace-takeover-axis-label"]');
+      const takeoverLabelRect = takeoverLabelEl?.getBoundingClientRect();
+      const traceLegendText = document.querySelector('[data-testid="race-trace-chart"] .curve-legend')?.textContent ?? '';
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
@@ -127,6 +145,25 @@ try {
         timingRightClipped: Boolean(timingWrap && statusCell && statusCell.right > timingWrap.right + 2),
         timingWrapRight: timingWrap ? Math.round(timingWrap.right) : 0,
         statusCellRight: statusCell ? Math.round(statusCell.right) : 0,
+        stratScrollHeight: stratPanel ? stratPanel.scrollHeight : 0,
+        stratClientHeight: stratPanel ? stratPanel.clientHeight : 0,
+        degSvgH: degSvgEl ? Math.round(degSvgEl.height) : 0,
+        degWidthFill: degSvgEl && degCardEl ? degSvgEl.width / Math.max(1, degCardEl.width) : 0,
+        degPlotFill: degPlotEl && degSvgEl ? degPlotEl.width / Math.max(1, degSvgEl.width) : 0,
+        traceSvgH: traceSvgEl ? Math.round(traceSvgEl.height) : 0,
+        traceWidthFill: traceSvgEl && traceCardEl ? traceSvgEl.width / Math.max(1, traceCardEl.width) : 0,
+        tracePlotFill: tracePlotEl && traceSvgEl ? tracePlotEl.width / Math.max(1, traceSvgEl.width) : 0,
+        stintTrackH: stintTrackEl ? Math.round(stintTrackEl.height) : 0,
+        tyreCurLabel,
+        tyreStayLabel,
+        tyrePitLabel,
+        traceEndLabels,
+        takeoverAxisText: (takeoverLabelEl?.textContent ?? '').trim(),
+        takeoverAxisRelY:
+          takeoverLabelRect && traceSvgEl
+            ? (takeoverLabelRect.top + takeoverLabelRect.bottom) / 2 - traceSvgEl.top
+            : 0,
+        traceLegendText,
         visibleText: document.body.innerText,
       };
     });
@@ -136,6 +173,62 @@ try {
         layoutGeometry.scrollHeight <= layoutGeometry.innerHeight,
       `Desktop overflow on polished UI: scroll=${layoutGeometry.scrollWidth}x${layoutGeometry.scrollHeight}, inner=${layoutGeometry.innerWidth}x${layoutGeometry.innerHeight}`,
     );
+    assert(
+      layoutGeometry.stratScrollHeight <= layoutGeometry.stratClientHeight + 2,
+      `Right strategy panel vertical clipping: scroll=${layoutGeometry.stratScrollHeight}, client=${layoutGeometry.stratClientHeight}`,
+    );
+    assert(
+      layoutGeometry.degSvgH >= 92 && layoutGeometry.traceSvgH >= 98,
+      `Expected taller compact charts (deg>=92, trace>=98), got deg=${layoutGeometry.degSvgH}, trace=${layoutGeometry.traceSvgH}`,
+    );
+    assert(
+      layoutGeometry.degWidthFill >= 0.92 &&
+        layoutGeometry.degPlotFill >= 0.8 &&
+        layoutGeometry.traceWidthFill >= 0.92 &&
+        layoutGeometry.tracePlotFill >= 0.8,
+      `Expected charts to fill card width cleanly, got degFill=${layoutGeometry.degWidthFill.toFixed(2)}/${layoutGeometry.degPlotFill.toFixed(2)}, traceFill=${layoutGeometry.traceWidthFill.toFixed(2)}/${layoutGeometry.tracePlotFill.toFixed(2)}`,
+    );
+    assert(
+      layoutGeometry.stintTrackH >= 19,
+      `Expected taller stint track >=19px, got ${layoutGeometry.stintTrackH}`,
+    );
+    assert(
+      layoutGeometry.tyreCurLabel.includes('当前圈') &&
+        layoutGeometry.tyreStayLabel.includes('继续用当前胎') &&
+        layoutGeometry.tyrePitLabel.includes('现在换胎'),
+      `Missing direct on-chart comparison labels: ${layoutGeometry.tyreCurLabel} | ${layoutGeometry.tyreStayLabel} | ${layoutGeometry.tyrePitLabel}`,
+    );
+    assert(
+      layoutGeometry.traceEndLabels.length >= 2 &&
+        layoutGeometry.traceEndLabels.every((l) => /^[+−-]?\d+\.\ds$/.test(l.text)),
+      `Expected gap-only trace end labels without driver codes, got ${JSON.stringify(layoutGeometry.traceEndLabels)}`,
+    );
+    const sortedEndY = [...layoutGeometry.traceEndLabels].sort((a, b) => a.centerY - b.centerY);
+    for (let i = 1; i < sortedEndY.length; i += 1) {
+      assert(
+        sortedEndY[i].centerY - sortedEndY[i - 1].centerY >= 9,
+        `Expected staggered trace end labels (>=9px apart), got ${JSON.stringify(sortedEndY)}`,
+      );
+    }
+    if (layoutGeometry.takeoverAxisText) {
+      assert(
+        /^第\d+圈接管$/.test(layoutGeometry.takeoverAxisText) &&
+          layoutGeometry.takeoverAxisRelY >= layoutGeometry.traceSvgH * 0.78,
+        `Expected takeover label on bottom x-axis, got text="${layoutGeometry.takeoverAxisText}", relY=${layoutGeometry.takeoverAxisRelY}/${layoutGeometry.traceSvgH}`,
+      );
+    }
+    assert(
+      /[A-Z]{3}/.test(layoutGeometry.traceLegendText),
+      `Expected driver abbreviations in trace legend, got "${layoutGeometry.traceLegendText}"`,
+    );
+    // Hover over trace chart and verify driver abbreviations appear in hover tooltip & readout
+    const traceSvgBox = await page.locator('.deg-svg-trace').boundingBox();
+    assert(traceSvgBox, 'Missing trace SVG bounding box');
+    await page.mouse.move(traceSvgBox.x + traceSvgBox.width * 0.55, traceSvgBox.y + traceSvgBox.height * 0.45);
+    await page.locator('[data-testid="trace-hover-tooltip"]').waitFor({ state: 'visible' });
+    const hoverTipText = await page.locator('[data-testid="trace-hover-tooltip"]').textContent();
+    assert(/[A-Z]{3}/.test(hoverTipText ?? ''), `Expected driver codes in trace hover tooltip, got "${hoverTipText}"`);
+    await page.mouse.move(4, 4);
     assert(
       !layoutGeometry.timingRightClipped,
       `Timing tower rightmost status column clipped: wrapRight=${layoutGeometry.timingWrapRight}, statusRight=${layoutGeometry.statusCellRight}`,

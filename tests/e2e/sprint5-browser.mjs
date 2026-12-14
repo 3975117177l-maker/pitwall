@@ -78,6 +78,14 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
 
   await page.locator('[data-testid="start-race-btn"]').click();
   await page.locator('[data-testid="timing-table"]').waitFor({ state: 'visible' });
+  await page.waitForTimeout(450);
+
+  // Verify default-screen tyre chart comparison labels + right-panel zero clipping before clicking tabs
+  await page.locator('[data-testid="tyre-label-current-lap"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="tyre-label-stay"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid="tyre-label-pit"]').waitFor({ state: 'visible' });
+  const defaultDanubeShot = path.join(OUT_DIR, 'sprint5-desktop-danube-default.png');
+  await page.screenshot({ path: defaultDanubeShot, fullPage: false });
 
   // Zero scroll check at 1440x900
   const dim = await page.evaluate(() => ({
@@ -202,8 +210,43 @@ try {
 
     // Verify takeover boundary markers and real pre-takeover stints/history render on Hungary L38
     await page.locator('[data-testid="takeover-boundary-trace"]').first().waitFor({ state: 'attached' });
-    const traceBoundaryText = await page.locator('[data-testid="race-trace-chart"]').innerText();
-    assert(traceBoundaryText.includes('L38接管'), `Expected L38 takeover label in RaceTraceChart: ${traceBoundaryText}`);
+    const hunTraceMeta = await page.evaluate(() => {
+      const svg = document.querySelector('[data-testid="race-trace-chart"] svg')?.getBoundingClientRect();
+      const tk = document.querySelector('[data-testid="trace-takeover-axis-label"]');
+      const tkRect = tk?.getBoundingClientRect();
+      const endLabels = Array.from(document.querySelectorAll('[data-testid="trace-end-label"]')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: (el.textContent ?? '').trim(), centerY: (r.top + r.bottom) / 2 };
+      });
+      const legend = document.querySelector('[data-testid="race-trace-chart"] .curve-legend')?.textContent ?? '';
+      return {
+        tkText: (tk?.textContent ?? '').trim(),
+        tkRelY: tkRect && svg ? (tkRect.top + tkRect.bottom) / 2 - svg.top : 0,
+        svgH: svg?.height ?? 0,
+        endLabels,
+        legend,
+      };
+    });
+    assert(
+      hunTraceMeta.tkText === '第38圈接管' && hunTraceMeta.tkRelY >= hunTraceMeta.svgH * 0.78,
+      `Expected "第38圈接管" on bottom x-axis of Hungary RaceTraceChart, got ${JSON.stringify(hunTraceMeta)}`,
+    );
+    assert(
+      hunTraceMeta.endLabels.length >= 3 &&
+        hunTraceMeta.endLabels.every((l) => /^[+−-]?\d+\.\ds$/.test(l.text)),
+      `Expected gap-only end labels without LEC/RUS/SAI on Hungary RaceTraceChart, got ${JSON.stringify(hunTraceMeta.endLabels)}`,
+    );
+    const hunSortedY = [...hunTraceMeta.endLabels].sort((a, b) => a.centerY - b.centerY);
+    for (let i = 1; i < hunSortedY.length; i += 1) {
+      assert(
+        hunSortedY[i].centerY - hunSortedY[i - 1].centerY >= 9,
+        `Expected staggered Hungary trace end labels (>=9px apart), got ${JSON.stringify(hunSortedY)}`,
+      );
+    }
+    assert(
+      hunTraceMeta.legend.includes('LEC') && hunTraceMeta.legend.includes('SAI'),
+      `Expected driver abbreviations in Hungary trace legend, got "${hunTraceMeta.legend}"`,
+    );
     await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });
     const stintSubText = await page.locator('[data-testid="stint-history-chart"]').innerText();
     assert(stintSubText.includes('L38接管'), `Expected L38 takeover marker in StintHistoryChart: ${stintSubText}`);
@@ -233,8 +276,11 @@ try {
     await page.goto(`${BASE_URL}?scenario=hist-2022-monaco-01`, { waitUntil: 'networkidle' });
     await page.locator('[data-testid="start-race-btn"]').click();
     await page.locator('[data-testid="takeover-boundary-trace"]').first().waitFor({ state: 'attached' });
-    const monacoTraceText = await page.locator('[data-testid="race-trace-chart"]').innerText();
-    assert(monacoTraceText.includes('L16接管'), `Expected L16 takeover label in Monaco RaceTraceChart: ${monacoTraceText}`);
+    const monacoTakeoverLabel = (await page.locator('[data-testid="trace-takeover-axis-label"]').textContent())?.trim();
+    assert(
+      monacoTakeoverLabel === '第16圈接管',
+      `Expected "第16圈接管" on Monaco RaceTraceChart x-axis, got "${monacoTakeoverLabel}"`,
+    );
     await page.locator('[data-testid="takeover-boundary-stints"]').first().waitFor({ state: 'visible' });
     await ctx.close();
 

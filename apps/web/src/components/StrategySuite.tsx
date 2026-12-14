@@ -267,14 +267,16 @@ export function StrategySuite({
   const totalSpanOffsets = Math.max(1, horizonLaps - minHistOffset);
 
   const renderTyreSvg = (compact: boolean) => {
-    const svgW = compact ? 360 : 640;
-    const svgH = compact ? 84 : 205;
-    const padL = compact ? 38 : 44;
-    const padR = 14;
-    const padT = 12;
-    const padB = 18;
+    const svgW = compact ? 460 : 640;
+    const svgH = compact ? 100 : 210;
+    const padL = compact ? 40 : 48;
+    const padR = compact ? 10 : 16;
+    const padT = compact ? 15 : 18;
+    const padB = compact ? 18 : 22;
     const plotW = svgW - padL - padR;
     const plotH = svgH - padT - padB;
+    const axisFont = compact ? 9.5 : 11;
+    const labelFont = compact ? 9.5 : 11.5;
 
     const toX = (offset: number) => padL + ((offset - minHistOffset) / totalSpanOffsets) * plotW;
     const toY = (deltaMs: number) => svgH - padB - ((deltaMs - minDeltaMs) / spanMs) * plotH;
@@ -302,6 +304,22 @@ export function StrategySuite({
     );
     const cliffZoneX = firstCliffIdx >= 0 ? currentCoords[firstCliffIdx]?.x ?? svgW - padR : null;
 
+    const endStayYRaw = currentCoords[currentCoords.length - 1]?.y ?? yZero;
+    const endPitYRaw = candidateCoords[candidateCoords.length - 1]?.y ?? Math.max(padT + 14, yZero + 18);
+    let stayLabelY = Math.max(padT + 12, Math.min(svgH - padB - 4, endStayYRaw - 4));
+    let pitLabelY = Math.max(padT + 12, Math.min(svgH - padB - 4, endPitYRaw + 9));
+    if (Math.abs(stayLabelY - pitLabelY) < (compact ? 14 : 17)) {
+      if (endStayYRaw <= endPitYRaw) {
+        stayLabelY = Math.max(padT + 11, stayLabelY - 7);
+        pitLabelY = Math.min(svgH - padB - 3, stayLabelY + (compact ? 14 : 17));
+      } else {
+        pitLabelY = Math.max(padT + 11, pitLabelY - 7);
+        stayLabelY = Math.min(svgH - padB - 3, pitLabelY + (compact ? 14 : 17));
+      }
+    }
+    const stayColor = selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8';
+    const currentLapAnchorX = Math.min(svgW - padR - 46, Math.max(padL + 3, xNow + 4));
+
     return (
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
@@ -326,6 +344,7 @@ export function StrategySuite({
           stroke="#4B5263"
           strokeDasharray="3 2"
           strokeWidth="1"
+          data-testid="tyre-plot-baseline"
         />
         <line
           x1={xNow}
@@ -334,15 +353,15 @@ export function StrategySuite({
           y2={svgH - padB}
           stroke="#38BDF8"
           strokeDasharray="2 2"
-          strokeWidth="1"
+          strokeWidth="1.2"
         />
         {histAligned.map((h) => (
           <circle
             key={`hist-${h.lap}`}
             cx={toX(h.offset)}
             cy={toY(h.deltaMs)}
-            r={compact ? 2.4 : 3.2}
-            fill={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8'}
+            r={compact ? 2.6 : 3.4}
+            fill={stayColor}
             opacity="0.82"
           />
         ))}
@@ -350,7 +369,7 @@ export function StrategySuite({
           <polyline
             fill="none"
             stroke={targetMeta.color}
-            strokeWidth="2"
+            strokeWidth="2.1"
             strokeDasharray="4 2.5"
             points={candidatePolyline}
           />
@@ -358,8 +377,8 @@ export function StrategySuite({
         {currentPolyline && (
           <polyline
             fill="none"
-            stroke={selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8'}
-            strokeWidth="2.2"
+            stroke={stayColor}
+            strokeWidth="2.3"
             points={currentPolyline}
           />
         )}
@@ -368,33 +387,79 @@ export function StrategySuite({
             key={`cur-${pt.lapOffset}`}
             cx={x}
             cy={y}
-            r={pt.lapOffset === 0 ? 3.2 : 1.9}
+            r={pt.lapOffset === 0 ? 3.5 : 2.0}
             fill={pt.cliffRisk === 'cliff' || pt.cliffRisk === 'high' ? '#EF4444' : '#F3F4F6'}
           />
         ))}
-        <text x={2} y={padT + 5} fill="#8B92A1" fontSize="8">
+
+        {/* Direct on-chart comparison labels for instant default-screen readability */}
+        <text
+          x={currentLapAnchorX}
+          y={padT + 9}
+          fill="#7DD3FC"
+          fontSize={labelFont}
+          fontWeight="600"
+          stroke="#0A0C11"
+          strokeWidth="3.2"
+          paintOrder="stroke"
+          data-testid="tyre-label-current-lap"
+        >
+          当前圈 L{observation.leaderLap}
+        </text>
+        <text
+          x={svgW - padR - 4}
+          y={stayLabelY}
+          textAnchor="end"
+          fill={stayColor}
+          fontSize={labelFont}
+          fontWeight="700"
+          stroke="#0A0C11"
+          strokeWidth="3.4"
+          paintOrder="stroke"
+          data-testid="tyre-label-stay"
+        >
+          继续用当前胎({tyreAnalysis.currentCompound})
+        </text>
+        <text
+          x={svgW - padR - 4}
+          y={pitLabelY}
+          textAnchor="end"
+          fill={candidateCoords.length > 0 ? targetMeta.color : '#F59E0B'}
+          fontSize={labelFont}
+          fontWeight="700"
+          stroke="#0A0C11"
+          strokeWidth="3.4"
+          paintOrder="stroke"
+          data-testid="tyre-label-pit"
+        >
+          {candidateCoords.length > 0
+            ? `现在换胎(${selectedCompound})`
+            : `现在换胎(${selectedCompound}耗尽)`}
+        </text>
+
+        <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
           +{(maxDeltaMs / 1000).toFixed(1)}s
         </text>
         <text
-          x={2}
-          y={Math.max(padT + 13, Math.min(svgH - padB - 2, yZero + 3))}
+          x={3}
+          y={Math.max(padT + 15, Math.min(svgH - padB - 2, yZero + 3))}
           fill="#D1D5DB"
-          fontSize="8"
+          fontSize={axisFont}
         >
           0.0s
         </text>
-        <text x={2} y={svgH - padB} fill="#8B92A1" fontSize="8">
+        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
           {(minDeltaMs / 1000).toFixed(1)}s
         </text>
         {minHistOffset < 0 && (
-          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
+          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
             {minHistOffset}圈
           </text>
         )}
-        <text x={Math.max(padL + 18, xNow - 9)} y={svgH - 4} fill="#7DD3FC" fontSize="8">
+        <text x={Math.max(padL + 22, xNow - 10)} y={svgH - 4} fill="#7DD3FC" fontSize={axisFont}>
           当前
         </text>
-        <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
+        <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
           +{horizonLaps}圈
         </text>
       </svg>

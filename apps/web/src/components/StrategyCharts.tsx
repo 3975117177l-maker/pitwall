@@ -30,14 +30,15 @@ export function RaceTraceChart({
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const data: RaceTraceData = buildRaceTraceData(observation, referenceMode, dualPrediction);
-  const svgW = compact ? 360 : 640;
-  const svgH = compact ? 92 : 220;
-  const padL = 36;
-  const padR = 14;
-  const padT = 12;
-  const padB = 18;
+  const svgW = compact ? 460 : 640;
+  const svgH = compact ? 106 : 225;
+  const padL = compact ? 38 : 44;
+  const padR = compact ? 10 : 16;
+  const padT = compact ? 14 : 16;
+  const padB = compact ? 18 : 20;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
+  const axisFont = compact ? 9.5 : 11;
 
   const allVals = data.series.flatMap((s) => [
     ...s.points.map((p) => p.deltaVsRefSec),
@@ -55,6 +56,66 @@ export function RaceTraceChart({
   const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
   const effectiveHoverLap =
     hoverLap !== null && hoverLap >= data.minLap && hoverLap <= data.maxLap ? hoverLap : null;
+
+  const formatSignedGapSec = (val: number): string => {
+    if (Math.abs(val) < 0.05) return '0.0s';
+    return val > 0 ? `+${val.toFixed(1)}s` : `−${Math.abs(val).toFixed(1)}s`;
+  };
+
+  const getSeriesStroke = (driverId: string, teamColor: string | undefined, idx: number): string =>
+    driverId === playerIds[0]
+      ? '#F04438'
+      : driverId === playerIds[1]
+        ? '#F5B942'
+        : teamColor || (idx % 2 === 0 ? '#38BDF8' : '#8B92A1');
+
+  const hasTakeoverMarker =
+    data.takeoverLap !== undefined &&
+    data.takeoverLap > data.minLap &&
+    data.takeoverLap <= data.maxLap;
+  const takeoverX = hasTakeoverMarker ? toX(data.takeoverLap!) : 0;
+  const takeoverLabelW = compact ? 54 : 66;
+  const takeoverAnchor: 'start' | 'middle' | 'end' =
+    takeoverX + takeoverLabelW / 2 > svgW - padR
+      ? 'end'
+      : takeoverX - takeoverLabelW / 2 < padL
+        ? 'start'
+        : 'middle';
+  const takeoverTextX =
+    takeoverAnchor === 'end'
+      ? svgW - padR
+      : takeoverAnchor === 'start'
+        ? padL
+        : takeoverX;
+  const takeoverLeft =
+    takeoverAnchor === 'end'
+      ? takeoverTextX - takeoverLabelW
+      : takeoverAnchor === 'start'
+        ? takeoverTextX
+        : takeoverTextX - takeoverLabelW / 2;
+  const takeoverRight = takeoverLeft + takeoverLabelW;
+  const edgeLapClearance = compact ? 38 : 48;
+  const showMinLapLabel = !hasTakeoverMarker || takeoverLeft > padL + edgeLapClearance;
+  const showMaxLapLabel = !hasTakeoverMarker || takeoverRight < svgW - padR - edgeLapClearance;
+
+  const hoverItems =
+    effectiveHoverLap !== null
+      ? data.series
+          .slice(0, 3)
+          .map((s, idx) => {
+            const pt =
+              s.points.find((p) => p.lap === effectiveHoverLap) ??
+              s.predictedPitPoints?.find((p) => p.lap === effectiveHoverLap);
+            if (!pt) return null;
+            return {
+              driverId: s.driverId,
+              driverCode: s.driverCode,
+              stroke: getSeriesStroke(s.driverId, s.teamColor, idx),
+              val: pt.deltaVsRefSec,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+      : [];
 
   return (
     <div className="chart-block" data-testid="race-trace-chart">
@@ -119,6 +180,7 @@ export function RaceTraceChart({
           stroke="#4B5263"
           strokeDasharray="3 2"
           strokeWidth="1"
+          data-testid="trace-plot-baseline"
         />
         <line
           x1={toX(Math.min(data.maxLap, Math.max(data.minLap, data.observedUpToLap)))}
@@ -129,38 +191,34 @@ export function RaceTraceChart({
           strokeDasharray="2 2"
           strokeWidth="1"
         />
-        {data.takeoverLap !== undefined &&
-          data.takeoverLap > data.minLap &&
-          data.takeoverLap <= data.maxLap && (
-            <g>
-              <line
-                x1={toX(data.takeoverLap)}
-                y1={padT}
-                x2={toX(data.takeoverLap)}
-                y2={svgH - padB}
-                stroke="#F5B942"
-                strokeDasharray="3 2"
-                strokeWidth="1.2"
-                data-testid="takeover-boundary-trace"
-              />
-              <text
-                x={Math.min(svgW - padR - 36, toX(data.takeoverLap) + 3)}
-                y={padT + 9}
-                fill="#F5B942"
-                fontSize="7.5"
-              >
-                L{data.takeoverLap}接管
-              </text>
-            </g>
-          )}
+        {hasTakeoverMarker && (
+          <g>
+            <line
+              x1={takeoverX}
+              y1={padT}
+              x2={takeoverX}
+              y2={svgH - padB + 2}
+              stroke="#F5B942"
+              strokeDasharray="3 2"
+              strokeWidth="1.2"
+              data-testid="takeover-boundary-trace"
+            />
+            <text
+              x={takeoverTextX}
+              y={svgH - 4}
+              textAnchor={takeoverAnchor}
+              fill="#F5B942"
+              fontSize={axisFont}
+              fontWeight="600"
+              data-testid="trace-takeover-axis-label"
+            >
+              第{data.takeoverLap}圈接管
+            </text>
+          </g>
+        )}
 
         {data.series.map((s, sIdx) => {
-          const stroke =
-            s.driverId === playerIds[0]
-              ? '#F04438'
-              : s.driverId === playerIds[1]
-                ? '#F5B942'
-                : s.teamColor || (sIdx % 2 === 0 ? '#38BDF8' : '#8B92A1');
+          const stroke = getSeriesStroke(s.driverId, s.teamColor, sIdx);
           const preRaw = s.points.filter((p) => p.source === 'historical_pre_takeover');
           const simRaw = s.points.filter((p) => p.source !== 'historical_pre_takeover');
           const bridgePre =
@@ -174,8 +232,15 @@ export function RaceTraceChart({
           const predPts = (s.predictedPitPoints ?? [])
             .map((p) => `${toX(p.lap).toFixed(1)},${toY(p.deltaVsRefSec).toFixed(1)}`)
             .join(' ');
+          const lastSeriesPt =
+            s.predictedPitPoints?.[s.predictedPitPoints.length - 1] ??
+            s.points[s.points.length - 1];
           return (
             <g key={s.driverId}>
+              <title>
+                {s.driverCode}
+                {lastSeriesPt ? ` ${formatSignedGapSec(lastSeriesPt.deltaVsRefSec)}` : ''}
+              </title>
               {predPts && (
                 <polyline
                   fill="none"
@@ -221,49 +286,160 @@ export function RaceTraceChart({
           );
         })}
 
+        {(() => {
+          const yMin = padT + 10;
+          const yMax = svgH - padB - 3;
+          const minGap = compact ? 12 : 14;
+          const endMarkers = data.series
+            .slice(0, 3)
+            .map((s, sIdx) => {
+              const stroke = getSeriesStroke(s.driverId, s.teamColor, sIdx);
+              const lastPt =
+                s.predictedPitPoints?.[s.predictedPitPoints.length - 1] ??
+                s.points[s.points.length - 1];
+              if (!lastPt) return null;
+              return {
+                driverId: s.driverId,
+                driverCode: s.driverCode,
+                stroke,
+                val: lastPt.deltaVsRefSec,
+                y: Math.max(yMin, Math.min(yMax, toY(lastPt.deltaVsRefSec))),
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null)
+            .sort((a, b) => a.y - b.y);
+
+          for (let i = 1; i < endMarkers.length; i += 1) {
+            if (endMarkers[i]!.y - endMarkers[i - 1]!.y < minGap) {
+              endMarkers[i]!.y = endMarkers[i - 1]!.y + minGap;
+            }
+          }
+          if (endMarkers.length > 0 && endMarkers[endMarkers.length - 1]!.y > yMax) {
+            endMarkers[endMarkers.length - 1]!.y = yMax;
+            for (let i = endMarkers.length - 2; i >= 0; i -= 1) {
+              if (endMarkers[i + 1]!.y - endMarkers[i]!.y < minGap) {
+                endMarkers[i]!.y = endMarkers[i + 1]!.y - minGap;
+              }
+            }
+          }
+          for (const m of endMarkers) {
+            m.y = Math.max(yMin, Math.min(yMax, m.y));
+          }
+
+          return endMarkers.map((m) => (
+            <g key={`end-lbl-${m.driverId}`}>
+              <title>
+                {m.driverCode} {formatSignedGapSec(m.val)}
+              </title>
+              <text
+                x={svgW - padR - 2}
+                y={m.y}
+                textAnchor="end"
+                fill={m.stroke}
+                fontSize={axisFont}
+                fontWeight="700"
+                stroke="#0A0C11"
+                strokeWidth="3"
+                paintOrder="stroke"
+                data-testid="trace-end-label"
+              >
+                {formatSignedGapSec(m.val)}
+              </text>
+            </g>
+          ));
+        })()}
+
         {effectiveHoverLap !== null && (
-          <line
-            x1={toX(effectiveHoverLap)}
-            y1={padT}
-            x2={toX(effectiveHoverLap)}
-            y2={svgH - padB}
-            stroke="#FFFFFF"
-            strokeWidth="0.9"
-            opacity="0.45"
-          />
+          <g pointerEvents="none">
+            <line
+              x1={toX(effectiveHoverLap)}
+              y1={padT}
+              x2={toX(effectiveHoverLap)}
+              y2={svgH - padB}
+              stroke="#FFFFFF"
+              strokeWidth="0.9"
+              opacity="0.45"
+            />
+            {hoverItems.length > 0 &&
+              (() => {
+                const hoverX = toX(effectiveHoverLap);
+                const tipW = compact ? 76 : 96;
+                const rowH = compact ? 11.5 : 13.5;
+                const tipH = (compact ? 14 : 16) + hoverItems.length * rowH;
+                const placeLeft = hoverX + 8 + tipW > svgW - padR;
+                const tipX = placeLeft
+                  ? Math.max(padL + 2, hoverX - 8 - tipW)
+                  : Math.min(svgW - padR - tipW - 2, hoverX + 8);
+                const tipY = padT + 2;
+                return (
+                  <g data-testid="trace-hover-tooltip">
+                    <rect
+                      x={tipX}
+                      y={tipY}
+                      width={tipW}
+                      height={tipH}
+                      rx="3"
+                      fill="rgba(10, 12, 17, 0.92)"
+                      stroke="rgba(148, 163, 184, 0.35)"
+                      strokeWidth="0.8"
+                    />
+                    <text
+                      x={tipX + 5}
+                      y={tipY + (compact ? 10 : 12)}
+                      fill="#CBD5E1"
+                      fontSize={compact ? 8.5 : 10}
+                      fontWeight="700"
+                    >
+                      第{effectiveHoverLap}圈
+                    </text>
+                    {hoverItems.map((item, idx) => (
+                      <text
+                        key={`tip-${item.driverId}`}
+                        x={tipX + 5}
+                        y={tipY + (compact ? 21 : 25) + idx * rowH}
+                        fill={item.stroke}
+                        fontSize={compact ? 8.5 : 10}
+                        fontWeight="700"
+                      >
+                        {item.driverCode} {formatSignedGapSec(item.val)}
+                      </text>
+                    ))}
+                  </g>
+                );
+              })()}
+          </g>
         )}
 
-        <text x={3} y={padT + 5} fill="#8B92A1" fontSize="8">
+        <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
           +{maxVal.toFixed(0)}s
         </text>
         <text
           x={3}
-          y={Math.max(padT + 13, Math.min(svgH - padB - 2, yZero + 3))}
+          y={Math.max(padT + 15, Math.min(svgH - padB - 2, yZero + 3))}
           fill="#D1D5DB"
-          fontSize="8"
+          fontSize={axisFont}
         >
           0.0s
         </text>
-        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize="8">
+        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
           {minVal.toFixed(0)}s
         </text>
-        <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
-          第{data.minLap}圈
-        </text>
-        <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
-          第{data.maxLap}圈
-        </text>
+        {showMinLapLabel && (
+          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
+            第{data.minLap}圈
+          </text>
+        )}
+        {showMaxLapLabel && (
+          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
+            第{data.maxLap}圈
+          </text>
+        )}
       </svg>
 
       <div className="curve-legend muted-xs">
         <span className="legend-inline-series">
           {data.series.slice(0, 3).map((s, idx) => {
-            const color =
-              s.driverId === playerIds[0]
-                ? '#F04438'
-                : s.driverId === playerIds[1]
-                  ? '#F5B942'
-                  : s.teamColor || (idx % 2 === 0 ? '#38BDF8' : '#8B92A1');
+            const color = getSeriesStroke(s.driverId, s.teamColor, idx);
             return (
               <span key={s.driverId}>
                 <i className="legend-swatch" style={{ background: color }} />
@@ -271,25 +447,17 @@ export function RaceTraceChart({
               </span>
             );
           })}
-          <span className="muted-xs">实线=历史与实测 · 琥珀线=接管界线 · 虚线=进站预测</span>
+          {hoverItems.length > 0 ? (
+            <span className="mono" data-testid="trace-hover-readout">
+              L{effectiveHoverLap}:{' '}
+              {hoverItems
+                .map((item) => `${item.driverCode} ${formatSignedGapSec(item.val)}`)
+                .join(' · ')}
+            </span>
+          ) : (
+            <span className="muted-xs">实线=历史与实测 · 虚线=进站预测</span>
+          )}
         </span>
-        {effectiveHoverLap !== null && (
-          <span className="mono">
-            L{effectiveHoverLap}:{' '}
-            {data.series
-              .filter((s) => s.isPlayer)
-              .map((s) => {
-                const pt =
-                  s.points.find((p) => p.lap === effectiveHoverLap) ??
-                  s.predictedPitPoints?.find((p) => p.lap === effectiveHoverLap);
-                return pt
-                  ? `${s.driverCode} ${pt.deltaVsRefSec >= 0 ? '+' : ''}${pt.deltaVsRefSec.toFixed(1)}s`
-                  : null;
-              })
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        )}
       </div>
     </div>
   );
@@ -303,14 +471,15 @@ export function RacePaceChart({
   compact?: boolean;
 }) {
   const data: RacePaceData = buildRacePaceData(observation);
-  const svgW = compact ? 360 : 640;
-  const svgH = compact ? 92 : 220;
-  const padL = 40;
-  const padR = 14;
-  const padT = 12;
-  const padB = 18;
+  const svgW = compact ? 460 : 640;
+  const svgH = compact ? 106 : 225;
+  const padL = compact ? 42 : 48;
+  const padR = compact ? 10 : 16;
+  const padT = compact ? 14 : 16;
+  const padB = compact ? 18 : 20;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
+  const axisFont = compact ? 9.5 : 11;
 
   const allPts = data.series.flatMap((s) => s.points);
   const laps = allPts.map((p) => p.lap);
@@ -439,16 +608,16 @@ export function RacePaceChart({
             );
           })}
 
-          <text x={3} y={padT + 5} fill="#8B92A1" fontSize="8">
+          <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
             {maxSec.toFixed(1)}s
           </text>
-          <text x={3} y={svgH - padB} fill="#8B92A1" fontSize="8">
+          <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
             {minSec.toFixed(1)}s
           </text>
-          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize="8">
+          <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
             第{minLap}圈
           </text>
-          <text x={svgW - padR - 30} y={svgH - 4} fill="#8B92A1" fontSize="8">
+          <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
             第{maxLap}圈
           </text>
         </svg>
@@ -537,7 +706,7 @@ export function StintHistoryChart({
                     >
                       <span>
                         {stint.compound}
-                        {preLen >= 3 ? `·${preLen}` : ''}
+                        {preLen >= 2 && preWidth >= 6 ? `·${preLen}` : ''}
                       </span>
                     </div>,
                     <div
@@ -551,7 +720,7 @@ export function StintHistoryChart({
                       }}
                       title={`${row.driverCode} ${meta.shortLabel} [接管后模拟]: 第${simStart}–${end}圈（共${simLen}圈）`}
                     >
-                      <span>{simLen >= 3 ? `${stint.compound}·${simLen}` : ''}</span>
+                      <span>{simLen >= 2 && simWidth >= 6 ? `${stint.compound}·${simLen}` : ''}</span>
                     </div>,
                   ];
                 }
@@ -574,7 +743,7 @@ export function StintHistoryChart({
                   >
                     <span>
                       {stint.compound}
-                      {lapLen >= 3 ? `·${lapLen}` : ''}
+                      {lapLen >= 2 && widthPct >= 6 ? `·${lapLen}` : ''}
                       {stint.isRedFlagSwap ? 'RF' : ''}
                     </span>
                   </div>,
