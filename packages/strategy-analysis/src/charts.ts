@@ -246,12 +246,12 @@ export function buildStintHistoryData(
   multiStopPlans?: Record<string, MultiStopStrategySummary>,
 ): StintHistoryData {
   const lt = observation.liveTelemetry;
-  const featuredIds = selectFeaturedDriverIds(observation, 6);
+  const orderedCars = [...observation.cars].sort((a, b) => a.position - b.position);
   const currentLap = Math.max(1, observation.leaderLap);
   const scheduledLaps = observation.scheduledLaps;
 
-  const rows = featuredIds.map((driverId) => {
-    const carView = observation.cars.find((c) => c.driverId === driverId);
+  const rows = orderedCars.map((carView) => {
+    const driverId = carView.driverId;
     const driverStints = lt.stints
       .filter((s) => s.driverId === driverId)
       .sort((a, b) => a.stintIndex - b.stintIndex)

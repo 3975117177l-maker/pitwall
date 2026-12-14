@@ -15,8 +15,10 @@ import {
 interface TimingTowerProps {
   cars: CarStandingView[];
   selectedDriverId: string;
+  focusedRivalId?: string | null;
   playerDriverIds: [string, string];
   onSelectDriver: (driverId: string) => void;
+  onSelectRival?: (driverId: string) => void;
 }
 
 function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: string } {
@@ -31,8 +33,10 @@ function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: str
 export function TimingTower({
   cars,
   selectedDriverId,
+  focusedRivalId,
   playerDriverIds,
   onSelectDriver,
+  onSelectRival,
 }: TimingTowerProps) {
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
   const isDense = cars.length > 10;
@@ -80,6 +84,7 @@ export function TimingTower({
               const delta = formatDelta(car.positionDelta);
               const badge = getTrafficPriorityBadge(car);
               const isSelected = car.driverId === selectedDriverId;
+              const isRivalFocus = !car.isPlayer && car.driverId === focusedRivalId;
               const isExpanded = expandedDriverId === car.driverId;
               const playerSlot =
                 car.driverId === playerDriverIds[0]
@@ -93,10 +98,12 @@ export function TimingTower({
                 <Fragment key={car.driverId}>
                   <tr
                     data-testid={`timing-row-${car.driverId}`}
-                    className={`${car.isPlayer ? 'is-player' : ''} ${isSelected ? 'is-selected' : ''}`}
+                    className={`${car.isPlayer ? 'is-player' : 'is-rival-row'} ${isSelected ? 'is-selected' : ''} ${isRivalFocus ? 'is-rival-focus' : ''}`}
                     onClick={() => {
                       if (car.isPlayer) {
                         onSelectDriver(car.driverId);
+                      } else {
+                        onSelectRival?.(car.driverId);
                       }
                       setExpandedDriverId((prev) =>
                         prev === car.driverId ? null : car.driverId,
@@ -110,6 +117,7 @@ export function TimingTower({
                       <span className="driver-code">{car.driverCode}</span>
                       <span className="driver-num mono desktop-only-inline">#{car.driverNumber}</span>
                       {playerSlot && <span className="slot-badge">{playerSlot}</span>}
+                      {isRivalFocus && <span className="rival-focus-dot" title="当前对手策略分析对象" />}
                       {car.pendingPitCompound && (
                         <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
                       )}

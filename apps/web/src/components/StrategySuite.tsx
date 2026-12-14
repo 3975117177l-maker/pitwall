@@ -557,26 +557,41 @@ export function StrategySuite({
           </g>
         )}
 
-        <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
-          +{(maxDeltaMs / 1000).toFixed(1)}s
-        </text>
-        <text
-          x={3}
-          y={Math.max(padT + 15, Math.min(svgH - padB - 2, yZero + 3))}
-          fill="#D1D5DB"
-          fontSize={axisFont}
-        >
-          0.0s
-        </text>
-        <text x={3} y={svgH - padB} fill="#8B92A1" fontSize={axisFont}>
-          {(minDeltaMs / 1000).toFixed(1)}s
-        </text>
+        {(() => {
+          const topTickY = padT + 6;
+          const botTickY = svgH - padB;
+          const zeroTickY = Math.max(padT + 9, Math.min(svgH - padB - 2, yZero + 3));
+          const showTopTick = zeroTickY - topTickY >= 12;
+          const showBotTick = botTickY - zeroTickY >= 12;
+          return (
+            <>
+              {showTopTick && (
+                <text x={3} y={topTickY} fill="#8B92A1" fontSize={axisFont}>
+                  +{(maxDeltaMs / 1000).toFixed(1)}s
+                </text>
+              )}
+              <text x={3} y={zeroTickY} fill="#D1D5DB" fontSize={axisFont} fontWeight="600">
+                0.0s
+              </text>
+              {showBotTick && (
+                <text x={3} y={botTickY} fill="#8B92A1" fontSize={axisFont}>
+                  {formatSignedDeltaMs(minDeltaMs)}
+                </text>
+              )}
+            </>
+          );
+        })()}
         {minHistOffset < 0 && (
           <text x={padL} y={svgH - 4} fill="#8B92A1" fontSize={axisFont}>
             {minHistOffset}圈
           </text>
         )}
-        <text x={Math.max(padL + 22, xNow - 10)} y={svgH - 4} fill="#7DD3FC" fontSize={axisFont}>
+        <text
+          x={minHistOffset < 0 ? Math.max(padL + 26, xNow - 10) : padL}
+          y={svgH - 4}
+          fill="#7DD3FC"
+          fontSize={axisFont}
+        >
           当前
         </text>
         <text x={svgW - padR} y={svgH - 4} textAnchor="end" fill="#8B92A1" fontSize={axisFont}>
@@ -591,6 +606,14 @@ export function StrategySuite({
   const dryWidthPct = dryCross ?? 0;
   const interWidthPct =
     wetCross !== null ? Math.max(0, wetCross - dryWidthPct) : Math.max(0, 100 - dryWidthPct);
+  const wetWidthPct = Math.max(0, 100 - dryWidthPct - interWidthPct);
+  const activeWetZone: 'dry' | 'inter' | 'wet' =
+    wetCross !== null && crossover.currentWetnessPct > wetCross
+      ? 'wet'
+      : dryCross !== null && crossover.currentWetnessPct <= dryCross
+        ? 'dry'
+        : 'inter';
+  const recWetCompMeta = COMPOUND_META[crossover.recommendedCompound];
 
   const conflictPillMeta =
     dualPrediction?.conflictStatus === 'active_queue'
@@ -858,7 +881,7 @@ export function StrategySuite({
                   衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · 备胎 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
                 </span>
                 <span>
-                  干湿交叉：干胎 {dryCross !== null ? `<${dryCross}%` : '暂不适'} · 半雨 {dryCross ?? 0}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
+                  干湿交叉：干胎 {dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 {dryCross !== null ? `${dryCross + 1}` : '0'}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
                 </span>
               </div>
             )}
@@ -962,6 +985,7 @@ export function StrategySuite({
 
         <div
           className="crossover-bar-wrap"
+          data-testid="wetness-crossover-bar"
           role="button"
           tabIndex={0}
           onClick={() => setTyreDetailOpen((v) => !v)}
@@ -971,20 +995,43 @@ export function StrategySuite({
               setTyreDetailOpen((v) => !v);
             }
           }}
-          title={`${crossover.explanation}（干胎 ${dryCross !== null ? `<${dryCross}%` : '暂不适'} · 半雨 ${dryCross ?? 0}–${wetCross ?? 100}% · 全雨 ${wetCross !== null ? `>${wetCross}%` : '—'} · 点击展开/收起精确阈值）`}
+          title={`${crossover.explanation}（干胎 ${dryCross !== null ? `≤${dryCross}%` : '暂不适'} · 半雨 ${dryCross !== null ? `${dryCross + 1}` : '0'}–${wetCross ?? 100}% · 全雨 ${wetCross !== null ? `>${wetCross}%` : '—'} · 点击展开/收起精确阈值）`}
         >
-          <div className="crossover-labels">
-            <span>干胎</span>
-            <span>半雨</span>
-            <span>全雨</span>
+          <div className="crossover-head muted-xs">
+            <span>路面湿度适胎</span>
+            <span className="mono">
+              当前湿度 {crossover.currentWetnessPct}% ·{' '}
+              <strong style={{ color: recWetCompMeta.color }}>{recWetCompMeta.shortLabel}最优</strong>
+            </span>
           </div>
           <div className="crossover-track">
-            {dryWidthPct > 0 && <div className="crossover-zone-dry" style={{ width: `${dryWidthPct}%` }} />}
-            {interWidthPct > 0 && <div className="crossover-zone-inter" style={{ width: `${interWidthPct}%` }} />}
-            <div className="crossover-zone-wet" style={{ flex: 1 }} />
+            {dryWidthPct > 0 && (
+              <div
+                className={`crossover-zone crossover-zone-dry ${activeWetZone === 'dry' ? 'is-active' : ''}`}
+                style={{ width: `${dryWidthPct}%` }}
+              >
+                <span>干胎</span>
+              </div>
+            )}
+            {interWidthPct > 0 && (
+              <div
+                className={`crossover-zone crossover-zone-inter ${activeWetZone === 'inter' ? 'is-active' : ''}`}
+                style={{ width: `${interWidthPct}%` }}
+              >
+                <span>半雨</span>
+              </div>
+            )}
+            {wetWidthPct > 0 && (
+              <div
+                className={`crossover-zone crossover-zone-wet ${activeWetZone === 'wet' ? 'is-active' : ''}`}
+                style={{ width: `${wetWidthPct}%` }}
+              >
+                <span>全雨</span>
+              </div>
+            )}
             <div
               className="crossover-needle"
-              style={{ left: `${Math.min(98, Math.max(2, crossover.currentWetnessPct))}%` }}
+              style={{ left: `${Math.min(98.5, Math.max(1.5, crossover.currentWetnessPct))}%` }}
               title={`当前赛道湿度 ${crossover.currentWetnessPct}% · ${cliffMeta.label}`}
             />
           </div>

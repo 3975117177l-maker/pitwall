@@ -32,7 +32,7 @@ export function RaceTraceChart({
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
   const data: RaceTraceData = buildRaceTraceData(observation, referenceMode, dualPrediction);
   const svgW = compact ? 460 : 640;
-  const svgH = compact ? 106 : 225;
+  const svgH = compact ? 128 : 225;
   const padL = compact ? 38 : 44;
   const padR = compact ? 10 : 16;
   const padT = compact ? 14 : 16;
@@ -256,9 +256,9 @@ export function RaceTraceChart({
                 <polyline
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={1.6}
-                  strokeDasharray="3.5 2.5"
-                  opacity="0.88"
+                  strokeWidth={2.1}
+                  strokeDasharray="4 2.5"
+                  opacity="0.9"
                   points={predPts}
                 />
               )}
@@ -266,8 +266,8 @@ export function RaceTraceChart({
                 <polyline
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={s.isPlayer ? 1.8 : 1.1}
-                  opacity={s.isPlayer ? 0.68 : 0.45}
+                  strokeWidth={s.isPlayer ? 2.2 : 1.5}
+                  opacity={s.isPlayer ? 0.74 : 0.56}
                   points={prePts}
                 />
               )}
@@ -275,8 +275,8 @@ export function RaceTraceChart({
                 <polyline
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={s.isPlayer ? 2.2 : 1.2}
-                  opacity={s.isPlayer ? 1 : 0.72}
+                  strokeWidth={s.isPlayer ? 2.8 : 1.9}
+                  opacity={s.isPlayer ? 1 : 0.86}
                   points={simPts}
                 />
               )}
@@ -287,10 +287,10 @@ export function RaceTraceChart({
                     key={`${s.driverId}-pit-${p.lap}`}
                     cx={toX(p.lap)}
                     cy={toY(p.deltaVsRefSec)}
-                    r={compact ? 2.8 : 4}
+                    r={compact ? 3.4 : 4.2}
                     fill={stroke}
                     stroke="#080A0E"
-                    strokeWidth="1"
+                    strokeWidth="1.1"
                   />
                 ))}
             </g>
@@ -485,7 +485,7 @@ export function RacePaceChart({
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
   const data: RacePaceData = buildRacePaceData(observation);
   const svgW = compact ? 460 : 640;
-  const svgH = compact ? 106 : 225;
+  const svgH = compact ? 128 : 225;
   const padL = compact ? 42 : 48;
   const padR = compact ? 10 : 16;
   const padT = compact ? 14 : 16;
@@ -628,8 +628,8 @@ export function RacePaceChart({
                   <polyline
                     fill="none"
                     stroke={lineStroke}
-                    strokeWidth={s.isPlayer ? 1.6 : 1.1}
-                    opacity="0.68"
+                    strokeWidth={s.isPlayer ? 2.0 : 1.4}
+                    opacity="0.72"
                     points={preMedPts}
                   />
                 )}
@@ -637,7 +637,7 @@ export function RacePaceChart({
                   <polyline
                     fill="none"
                     stroke={lineStroke}
-                    strokeWidth={s.isPlayer ? 2.0 : 1.3}
+                    strokeWidth={s.isPlayer ? 2.5 : 1.8}
                     points={simMedPts}
                   />
                 )}
@@ -740,20 +740,20 @@ export function StintHistoryChart({
   const [hoverDetail, setHoverDetail] = useState<string | null>(null);
   const [pinnedDetail, setPinnedDetail] = useState<string | null>(null);
   const data: StintHistoryData = buildStintHistoryData(observation, multiStopPlans);
-  const rowsToShow = compact ? data.rows.slice(0, 4) : data.rows;
+  const rowsToShow = data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
   const takeoverBoundary = data.takeoverLap && data.takeoverLap > 1 ? data.takeoverLap : null;
   const activeDetail = hoverDetail ?? pinnedDetail;
 
   return (
     <div
-      className="chart-block"
+      className={`chart-block ${compact ? 'stint-chart-block' : ''}`}
       data-testid="stint-history-chart"
       onMouseLeave={() => setHoverDetail(null)}
     >
       <div className="chart-subhead">
         <span className="muted-xs">
-          <strong>胎段趋势</strong>（第1–{totalLaps}圈 · {takeoverBoundary ? `L${takeoverBoundary}接管` : `当前第${data.currentLap}圈`}）
+          <strong>胎段趋势</strong>（全部 {rowsToShow.length} 车 · 第1–{totalLaps}圈 · {takeoverBoundary ? `L${takeoverBoundary}接管` : `当前第${data.currentLap}圈`}）
         </span>
         <span className="muted-xs">
           {activeDetail ? (
@@ -761,12 +761,12 @@ export function StintHistoryChart({
               {activeDetail}
             </span>
           ) : (
-            '悬停/点按胎段看圈数与均速'
+            '可滚动 · 悬停/点按看详情'
           )}
         </span>
       </div>
 
-      <div className="stint-rows">
+      <div className="stint-rows" data-testid="stint-rows-scroll">
         {rowsToShow.map((row) => (
           <div key={row.driverId} className={`stint-row ${row.isPlayer ? 'is-player' : ''}`}>
             <span className="stint-driver mono">

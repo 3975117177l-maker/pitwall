@@ -110,16 +110,16 @@ export function computeTyreCrossover(
   const currentWetnessPct = Math.round(avgWetness * 100);
   let explanation = `当前湿度 ${currentWetnessPct}%，综合单圈速度最优配方为 ${season.compounds[bestComp].label} (${bestComp})。`;
   if (wetToInterThresholdPct !== null && currentWetnessPct > wetToInterThresholdPct) {
-    explanation = `当前积水 ${currentWetnessPct}% 高于全雨/半雨交叉点（${wetToInterThresholdPct}%），全雨胎 W 占优。`;
+    explanation = `当前积水 ${currentWetnessPct}% 高于半雨上限（>${wetToInterThresholdPct}%），全雨胎 W 占优。`;
   } else if (
     interToDryThresholdPct !== null &&
     currentWetnessPct > interToDryThresholdPct &&
     (wetToInterThresholdPct === null || currentWetnessPct <= wetToInterThresholdPct)
   ) {
     const upperLabel = wetToInterThresholdPct !== null ? `${wetToInterThresholdPct}%` : '100%';
-    explanation = `当前湿度 ${currentWetnessPct}% 处于半雨区间（交叉点 ${interToDryThresholdPct}%–${upperLabel}），半雨胎 I 单圈最优。`;
+    explanation = `当前湿度 ${currentWetnessPct}% 处于半雨区间（${interToDryThresholdPct + 1}%–${upperLabel}），半雨胎 I 单圈最优。`;
   } else if (interToDryThresholdPct !== null && currentWetnessPct <= interToDryThresholdPct) {
-    explanation = `当前湿度 ${currentWetnessPct}% 已低于干湿交叉点（${interToDryThresholdPct}%），${season.compounds[bestComp].label} (${bestComp}) 明显占优。`;
+    explanation = `当前湿度 ${currentWetnessPct}% 处于干胎区间（≤${interToDryThresholdPct}%），${season.compounds[bestComp].label} (${bestComp}) 明显占优。`;
   }
 
   return {
@@ -237,7 +237,7 @@ export function computeTyreStrategyAnalysis(
   const activeStint = [...observation.liveTelemetry.stints]
     .reverse()
     .find((s) => s.driverId === car.driverId && s.isActive);
-  const historicalPoints = observation.liveTelemetry.completedLaps
+  const rawHistoricalLaps = observation.liveTelemetry.completedLaps
     .filter(
       (r) =>
         r.driverId === car.driverId &&
@@ -246,14 +246,21 @@ export function computeTyreStrategyAnalysis(
         (!activeStint || r.setId === activeStint.setId),
     )
     .sort((a, b) => a.lap - b.lap)
-    .slice(-8)
-    .map((r) => ({
-      lap: r.lap,
-      ageLaps: r.tyreAgeLaps,
-      lapTimeMs: r.lapTimeMs,
-      deltaVsCurrentModelMs: r.lapTimeMs - baselineLapMs,
-      compound: r.compound,
-    }));
+    .slice(-8);
+  // Anchor historical clean-lap points to the car's own latest clean lap so
+  // team/driver base pace offset does not create a fake step-jump against the
+  // generic compound model baseline at lapOffset = 0.
+  const latestCleanLapMs =
+    rawHistoricalLaps.length > 0
+      ? rawHistoricalLaps[rawHistoricalLaps.length - 1]!.lapTimeMs
+      : baselineLapMs;
+  const historicalPoints = rawHistoricalLaps.map((r) => ({
+    lap: r.lap,
+    ageLaps: r.tyreAgeLaps,
+    lapTimeMs: r.lapTimeMs,
+    deltaVsCurrentModelMs: r.lapTimeMs - latestCleanLapMs,
+    compound: r.compound,
+  }));
 
   const candidateSets = car.tyreInventory
     .filter((s) => s.compound === candidateCompound && s.available)

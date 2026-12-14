@@ -285,3 +285,56 @@ export interface MultiStopStrategySummary {
   inventoryWarning?: string;
   plans: MultiStopPlanOption[];
 }
+
+export type RivalGapTrend =
+  | 'closing_on_rival'
+  | 'rival_closing'
+  | 'pulling_away'
+  | 'falling_behind'
+  | 'stable';
+
+export interface RivalStrategyAnalysis {
+  observedLap: number;
+  remainingLaps: number;
+  referenceDriverId: string;
+  referenceDriverCode: string;
+  referencePosition: number;
+  rivalDriverId: string;
+  rivalDriverCode: string;
+  rivalDriverName: string;
+  rivalTeamColor: string;
+  rivalPosition: number;
+  rivalIsPlayer: boolean;
+  isRivalAhead: boolean;
+  currentGapMs: number | null;
+  lapsDifference: number;
+  currentGapLabel: string;
+  playerRecentLapMs: number | null;
+  rivalRecentLapMs: number | null;
+  paceSampleLaps: number;
+  paceBasisLabel: string;
+  /** rivalRecentLapMs - playerRecentLapMs: positive = player faster, negative = rival faster */
+  relativePaceMsPerLap: number | null;
+  relativePaceLabel: string;
+  gapTrend: RivalGapTrend;
+  gapTrendLabel: string;
+  estimatedCatchLaps: number | null;
+  estimatedCatchLapNumber: number | null;
+  catchWithinRace: boolean;
+  catchSummary: string;
+  tyreCompound: TyreCompound;
+  tyreAgeLaps: number;
+  tyreWearPct: number;
+  remainingLifePct: number;
+  optimalWindowLaps: number | null;
+  cliffWearThresholdPct: number;
+  thermalStatus: TyreThermalStatus;
+  pitStops: number;
+  usedDryCompounds: TyreCompound[];
+  mandatoryDryCompounds: number;
+  dryRuleSatisfied: boolean;
+  stintSequence: string[];
+  availableDrySets: Partial<Record<TyreCompound, number>>;
+  strategyNote: string;
+  nearbyRivalIds: string[];
+}

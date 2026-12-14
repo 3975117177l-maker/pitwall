@@ -6,6 +6,7 @@ import type {
   TyreCompound,
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
+import { computeRivalStrategyAnalysis } from '@pitwall/strategy-analysis';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictionWorkerResponse } from './app/predictionWorker.js';
 import {
@@ -17,6 +18,7 @@ import {
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
 import { RadioPanel } from './components/RadioPanel.js';
+import { RivalAnalysisPanel } from './components/RivalAnalysisPanel.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
@@ -88,6 +90,7 @@ export function App() {
   const [selectedDriverId, setSelectedDriverId] = useState<string>(
     bundle.scenario.playerDriverIds[0],
   );
+  const [focusedRivalId, setFocusedRivalId] = useState<string | null>(null);
   const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>(() =>
     defaultCompoundsForBundle(bundle),
   );
@@ -256,6 +259,7 @@ export function App() {
     controllerRef.current = new GameController(nextBundle, 202604, difficulty);
     setSnapshot(controllerRef.current.getSnapshot());
     setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
+    setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(nextBundle));
   };
 
@@ -265,6 +269,7 @@ export function App() {
     setDualPredictionState(null);
     setSnapshot(next);
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
     setScreen('pitwall');
   };
@@ -274,6 +279,7 @@ export function App() {
     setDualPredictionState(null);
     setSnapshot(controllerRef.current!.restartSameSeed());
     setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
     setScreen('pitwall');
   };
@@ -370,6 +376,13 @@ export function App() {
   const tyreAnalysis = selectedDriverId === carBId ? tyreAnalysisB : tyreAnalysisA;
   const multiStopPlanA = controllerRef.current!.getMultiStopPlans(snapshot.observation, carAId);
   const multiStopPlanB = controllerRef.current!.getMultiStopPlans(snapshot.observation, carBId);
+  const rivalAnalysis = computeRivalStrategyAnalysis(
+    snapshot.observation,
+    bundle.circuit,
+    bundle.season,
+    selectedDriverId,
+    focusedRivalId,
+  );
 
   return (
     <div className="pitwall-shell">
@@ -428,8 +441,19 @@ export function App() {
           <TimingTower
             cars={snapshot.observation.cars}
             selectedDriverId={selectedDriverId}
+            focusedRivalId={rivalAnalysis?.rivalDriverId ?? focusedRivalId}
             playerDriverIds={bundle.scenario.playerDriverIds}
             onSelectDriver={setSelectedDriverId}
+            onSelectRival={(driverId) => setFocusedRivalId(driverId)}
+          />
+          <RivalAnalysisPanel
+            analysis={rivalAnalysis}
+            cars={snapshot.observation.cars}
+            playerDriverIds={bundle.scenario.playerDriverIds}
+            referencePlayerId={selectedDriverId}
+            focusedRivalId={focusedRivalId}
+            onSelectReferencePlayer={setSelectedDriverId}
+            onSelectRival={setFocusedRivalId}
           />
         </div>
 

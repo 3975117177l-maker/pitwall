@@ -142,6 +142,19 @@ try {
       const tyreBadgeB = document.querySelector('[data-testid="tyre-thermal-badge-B"]')?.textContent?.trim() ?? '';
       const tyreImpactA = document.querySelector('[data-testid="tyre-thermal-impact-A"]')?.textContent?.trim() ?? '';
       const tyreLegendText = document.querySelector('[data-testid="tyre-strategy-chart"] .curve-legend')?.textContent ?? '';
+      const stintScrollEl = document.querySelector('[data-testid="stint-rows-scroll"]');
+      const stintRowPositions = Array.from(document.querySelectorAll('[data-testid="stint-rows-scroll"] .stint-driver')).map((el) => {
+        const m = (el.textContent ?? '').match(/P(\d+)/);
+        return m ? Number(m[1]) : 0;
+      });
+      const timingPanelRect = document.querySelector('.timing-panel')?.getBoundingClientRect();
+      const rivalPanelEl = document.querySelector('[data-testid="rival-analysis-panel"]');
+      const rivalPanelRect = rivalPanelEl?.getBoundingClientRect();
+      const initialRivalId = rivalPanelEl?.getAttribute('data-rival-id') ?? '';
+      const rivalGapText = document.querySelector('[data-testid="rival-kpi-gap"]')?.textContent?.trim() ?? '';
+      const rivalPaceText = document.querySelector('[data-testid="rival-kpi-pace"]')?.textContent?.trim() ?? '';
+      const rivalCatchText = document.querySelector('[data-testid="rival-kpi-catch"]')?.textContent?.trim() ?? '';
+      const rivalTyreText = document.querySelector('[data-testid="rival-tyre-strategy"]')?.textContent?.trim() ?? '';
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
@@ -179,6 +192,15 @@ try {
         tyreBadgeB,
         tyreImpactA,
         tyreLegendText,
+        stintRowCount: stintRowPositions.length,
+        stintSorted: stintRowPositions.every((p, idx) => idx === 0 || p >= stintRowPositions[idx - 1]),
+        stintScrollable: Boolean(stintScrollEl && stintScrollEl.scrollHeight > stintScrollEl.clientHeight + 4),
+        rivalBelowTiming: Boolean(timingPanelRect && rivalPanelRect && rivalPanelRect.top >= timingPanelRect.bottom - 2),
+        initialRivalId,
+        rivalGapText,
+        rivalPaceText,
+        rivalCatchText,
+        rivalTyreText,
         visibleText: document.body.innerText,
       };
     });
@@ -193,9 +215,39 @@ try {
       `Right strategy panel vertical clipping: scroll=${layoutGeometry.stratScrollHeight}, client=${layoutGeometry.stratClientHeight}`,
     );
     assert(
-      layoutGeometry.degSvgH >= 92 && layoutGeometry.traceSvgH >= 98,
-      `Expected taller compact charts (deg>=92, trace>=98), got deg=${layoutGeometry.degSvgH}, trace=${layoutGeometry.traceSvgH}`,
+      layoutGeometry.degSvgH >= 90 && layoutGeometry.traceSvgH >= 122,
+      `Expected taller compact charts (deg>=90, trace>=122), got deg=${layoutGeometry.degSvgH}, trace=${layoutGeometry.traceSvgH}`,
     );
+    assert(
+      layoutGeometry.stintRowCount === 20 && layoutGeometry.stintSorted && layoutGeometry.stintScrollable,
+      `Expected all 20 cars sorted & independently scrollable in StintHistory, got count=${layoutGeometry.stintRowCount}, sorted=${layoutGeometry.stintSorted}, scrollable=${layoutGeometry.stintScrollable}`,
+    );
+    assert(
+      layoutGeometry.rivalBelowTiming &&
+        layoutGeometry.initialRivalId &&
+        layoutGeometry.rivalGapText.length > 4 &&
+        layoutGeometry.rivalPaceText.length > 4 &&
+        layoutGeometry.rivalCatchText.length > 4 &&
+        layoutGeometry.rivalTyreText.includes('停站'),
+      `Expected RivalAnalysisPanel below TimingTower with gap/pace/catch/tyre intel, got ${JSON.stringify({
+        below: layoutGeometry.rivalBelowTiming,
+        rivalId: layoutGeometry.initialRivalId,
+        gap: layoutGeometry.rivalGapText,
+        pace: layoutGeometry.rivalPaceText,
+        catch: layoutGeometry.rivalCatchText,
+        tyre: layoutGeometry.rivalTyreText,
+      })}`,
+    );
+    // Click another competitor row in TimingTower and verify RivalAnalysisPanel switches live!
+    const switchTargetId = layoutGeometry.initialRivalId === 'drv-sil' ? 'drv-bec' : 'drv-sil';
+    await page.locator(`[data-testid="timing-row-${switchTargetId}"]`).click();
+    const switchedRivalId = await page.locator('[data-testid="rival-analysis-panel"]').getAttribute('data-rival-id');
+    assert(
+      switchedRivalId === switchTargetId,
+      `Clicking timing row ${switchTargetId} should switch RivalAnalysisPanel target, got ${switchedRivalId}`,
+    );
+    // Reset back to nearest rival for clean default screenshot
+    await page.locator('[data-testid="rival-reset-auto"]').click();
     assert(
       layoutGeometry.degWidthFill >= 0.92 &&
         layoutGeometry.degPlotFill >= 0.8 &&

@@ -18,9 +18,11 @@ import {
   buildRaceTraceData,
   buildStintHistoryData,
   computeMultiStopPlans,
+  computeRivalStrategyAnalysis,
   computeTyreCrossover,
   computeTyreDegradationCurveForCar,
   computeTyreStrategyAnalysis,
+  pickDefaultRivalDriverId,
   predictDualCarStrategy,
   predictPitRejoin,
 } from './index.js';
@@ -471,5 +473,45 @@ describe('@pitwall/strategy-analysis — Isolated Predictions, Crossover & Deg C
     finishedObs.phase = 'finished';
     const stintFinished = buildStintHistoryData(finishedObs, { 'drv-lec': plansLec });
     expect(stintFinished.rows.find((r) => r.driverId === 'drv-lec')!.futureStints).toBeUndefined();
+  });
+
+  it('returns all 20 cars sorted by live rank in StintHistory, anchors tyre history cleanly, and computes observable rival strategy analysis', () => {
+    const hungary = getHist2022Hungary01Bundle();
+    const s0 = initialize(hungary, 202604);
+    const s1 = advanceUntil(s0, s0.simulationTimeMs + 105_000).state;
+    const obs = buildPlayerObservation(s1, []);
+
+    // 1. StintHistory includes all 20 participating drivers sorted ascending by live position
+    const stints = buildStintHistoryData(obs);
+    expect(stints.rows).toHaveLength(20);
+    for (let i = 1; i < stints.rows.length; i += 1) {
+      expect(stints.rows[i]!.position).toBeGreaterThanOrEqual(stints.rows[i - 1]!.position);
+    }
+
+    // 2. Historical clean-lap points anchor to the car's own latest clean lap (no fake ±2s model offset)
+    const an = computeTyreStrategyAnalysis(obs, hungary.circuit, hungary.season, hungary.drivers, 'drv-lec', 'S', 8);
+    if (an.historicalPoints.length > 0) {
+      expect(an.historicalPoints[an.historicalPoints.length - 1]!.deltaVsCurrentModelMs).toBe(0);
+    }
+
+    // 3. Rival strategy analysis defaults to nearest competitor around player car and supports explicit switching
+    const defaultRivalId = pickDefaultRivalDriverId(obs, 'drv-lec');
+    expect(defaultRivalId).toBeTruthy();
+    expect(defaultRivalId).not.toBe('drv-lec');
+    expect(defaultRivalId).not.toBe('drv-sai');
+
+    const defaultAnalysis = computeRivalStrategyAnalysis(obs, hungary.circuit, hungary.season, 'drv-lec', null);
+    expect(defaultAnalysis).not.toBeNull();
+    expect(defaultAnalysis!.rivalDriverId).toBe(defaultRivalId);
+    expect(defaultAnalysis!.currentGapLabel.length).toBeGreaterThan(2);
+    expect(defaultAnalysis!.relativePaceMsPerLap).not.toBeNull();
+    expect(defaultAnalysis!.stintSequence.length).toBeGreaterThan(0);
+
+    const switchedAnalysis = computeRivalStrategyAnalysis(obs, hungary.circuit, hungary.season, 'drv-lec', 'drv-ver');
+    expect(switchedAnalysis).not.toBeNull();
+    expect(switchedAnalysis!.rivalDriverId).toBe('drv-ver');
+    expect(switchedAnalysis!.rivalDriverCode).toBe('VER');
+    // Rival hidden inventory is not exposed in PlayerObservation -> never fabricate 0-set counts
+    expect(Object.keys(switchedAnalysis!.availableDrySets)).toHaveLength(0);
   });
 });
