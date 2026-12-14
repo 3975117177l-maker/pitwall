@@ -6,7 +6,13 @@ import type {
   TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
-import { CLIFF_RISK_META, COMPOUND_META, formatThermalZoneLabel } from './format.js';
+import {
+  CLIFF_RISK_META,
+  COMPOUND_META,
+  formatThermalImpactShort,
+  getCarThermalStatus,
+  THERMAL_DISPLAY_META,
+} from './format.js';
 
 interface DualCarCommandsProps {
   observation: PlayerObservation;
@@ -71,6 +77,9 @@ function CarCommandCard({
 }) {
   const currentTyre = COMPOUND_META[car.tyreCompound];
   const cliffMeta = CLIFF_RISK_META[car.tyreCliffRisk];
+  const thermalStatus = getCarThermalStatus(car, observation);
+  const thermalMeta = THERMAL_DISPLAY_META[thermalStatus.state];
+  const thermalImpact = formatThermalImpactShort(thermalStatus);
   const latestPitCmd = getLatestCarCommand(car, observation.playerCommands);
   const availableCount = (comp: TyreCompound) =>
     car.tyreInventory.filter((s) => s.compound === comp && s.available).length;
@@ -120,9 +129,23 @@ function CarCommandCard({
           >
             {car.tyreCompound}
           </span>
-          <span className="mono muted-xs">
-            磨损{car.tyreWearPct}% · {formatThermalZoneLabel(car.tyreTemperatureNorm).label}
+          <span className="mono muted-xs">磨损{car.tyreWearPct}%</span>
+          <span
+            className={`thermal-corner-badge is-${thermalMeta.tone}`}
+            data-testid={`cmd-thermal-${car.driverId}`}
+            title={
+              thermalImpact
+                ? `当前胎温 ${thermalMeta.badge}（${thermalImpact}，温标 ${Math.round(thermalStatus.temperatureNorm * 100)}%）`
+                : `当前胎温 ${thermalMeta.badge}（工作窗内，温标 ${Math.round(thermalStatus.temperatureNorm * 100)}%）`
+            }
+          >
+            {thermalMeta.badge}
           </span>
+          {(thermalStatus.state === 'cold' || thermalStatus.state === 'hot') && thermalImpact && (
+            <span className={`mono cmd-thermal-impact is-${thermalMeta.tone}`}>
+              {thermalImpact}
+            </span>
+          )}
           {(car.tyreCliffRisk === 'high' || car.tyreCliffRisk === 'cliff') && (
             <span className={`pill pill-${cliffMeta.tone}`}>{cliffMeta.label}</span>
           )}

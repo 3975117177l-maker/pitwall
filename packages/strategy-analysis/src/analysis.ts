@@ -15,7 +15,10 @@ import type {
 import {
   advanceTyreState,
   buildTyreDegradationCurve,
+  computeThermalPenaltyMs,
   evaluateCompoundLapTimeMs,
+  evaluateTyreThermalStatus,
+  getColdCompoundMetrics,
   getEffectiveWarmupLaps,
   getTyreThermalZone,
 } from '@pitwall/simulation';
@@ -300,6 +303,21 @@ export function computeTyreStrategyAnalysis(
     car.tyreWearPct / 100 >= currentSpec.cliffWearThreshold ? 0 : lapsToCliff;
   const warmupLapsEstimate =
     Math.round(getEffectiveWarmupLaps(candidateSpec, observation.weather.trackTempC) * 100) / 100;
+  const candidateOutLapThermalPenaltyMs = Math.round(
+    computeThermalPenaltyMs(0.3, candidateSpec, observation.weather.trackTempC),
+  );
+  const candidateColdTrackPenaltyActive =
+    getColdCompoundMetrics(candidateSpec, observation.weather.trackTempC).coldFactor > 0;
+  const thermalStatus = evaluateTyreThermalStatus({
+    temperatureNorm: car.tyreTemperatureNorm,
+    tyreAgeLaps: car.tyreAgeLaps,
+    isOutLap: car.isOutLap,
+    spec: currentSpec,
+    paceMode: car.paceMode,
+    avgWetness: observation.track.avgWetness,
+    trackTempC: observation.weather.trackTempC,
+    racePhase: observation.phase,
+  });
 
   const currentSteadyMs = evaluateCompoundLapTimeMs({
     circuit,
@@ -405,6 +423,9 @@ export function computeTyreStrategyAnalysis(
     totalAvailableSets,
     inventoryWarning,
     thermalZone: getTyreThermalZone(car.tyreTemperatureNorm),
+    thermalStatus,
+    candidateOutLapThermalPenaltyMs,
+    candidateColdTrackPenaltyActive,
     historicalPoints,
     currentCurve,
     candidateCurve,

@@ -1,5 +1,5 @@
 import type { RacePhase, TyreCompound } from './content.js';
-import type { TyreCliffRisk, TyreThermalZone } from './simulation.js';
+import type { TyreCliffRisk, TyreThermalStatus, TyreThermalZone } from './simulation.js';
 
 export interface PitPredictionRequest {
   driverId: string;
@@ -134,6 +134,9 @@ export interface TyreStrategyAnalysis {
   totalAvailableSets: number;
   inventoryWarning?: string;
   thermalZone: TyreThermalZone;
+  thermalStatus?: TyreThermalStatus;
+  candidateOutLapThermalPenaltyMs?: number;
+  candidateColdTrackPenaltyActive?: boolean;
   historicalPoints: TyreHistoricalPoint[];
   currentCurve: TyreDegCurvePoint[];
   candidateCurve: TyreDegCurvePoint[];

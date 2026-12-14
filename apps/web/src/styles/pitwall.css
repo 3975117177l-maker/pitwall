@@ -1003,7 +1003,7 @@ button:disabled {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 1px 5px;
+  padding: 2px 5px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1011,6 +1011,19 @@ button:disabled {
   font-size: 9.5px;
   color: var(--muted);
   min-width: 0;
+}
+
+.joint-seq-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  width: 100%;
+}
+
+.joint-seq-pos {
+  font-size: 9.5px;
+  color: #cbd5e1;
 }
 
 .joint-seq-chip span,
@@ -1033,23 +1046,168 @@ button:disabled {
   gap: 5px;
 }
 
-.tyre-health-pill {
+.tyre-car-card {
   background: var(--panel);
   border: 1px solid var(--border);
+  border-left-width: 3px;
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 3px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tyre-car-card.is-thermal-cold {
+  border-left-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.tyre-car-card.is-thermal-warming {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.tyre-car-card.is-thermal-optimal {
+  border-left-color: #34d399;
+}
+
+.tyre-car-card.is-thermal-hot {
+  border-left-color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.tyre-car-card.active {
+  border-top-color: rgba(243, 244, 246, 0.36);
+  border-right-color: rgba(243, 244, 246, 0.36);
+  border-bottom-color: rgba(243, 244, 246, 0.36);
+}
+
+.tyre-car-card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 4px;
   font-size: 10px;
+}
+
+.tyre-car-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.tyre-badge-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.thermal-corner-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  height: 15px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.thermal-corner-badge.is-cold {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+}
+
+.thermal-corner-badge.is-warming {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+}
+
+.thermal-corner-badge.is-optimal {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+}
+
+.thermal-corner-badge.is-hot {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.65);
+}
+
+.tyre-impact-line {
+  font-size: 9.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tyre-impact-line.is-cold {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.tyre-impact-line.is-warming {
+  color: #fcd34d;
+  font-weight: 600;
+}
+
+.tyre-impact-line.is-optimal {
   color: var(--muted);
 }
 
-.tyre-health-pill.active {
-  border-color: rgba(243, 244, 246, 0.34);
-  background: rgba(243, 244, 246, 0.11);
-  color: var(--text);
+.tyre-impact-line.is-hot {
+  color: #fda4af;
+  font-weight: 700;
+}
+
+.cmd-thermal-impact {
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cmd-thermal-impact.is-cold {
+  color: #7dd3fc;
+}
+
+.cmd-thermal-impact.is-hot {
+  color: #fda4af;
+}
+
+.chart-detail-drawer {
+  background: rgba(10, 12, 17, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 9.5px;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stint-detail-inline {
+  color: #e2e8f0;
+  font-size: 10px;
 }
 
 .analytics-split-card {
@@ -1154,11 +1312,17 @@ button:disabled {
   white-space: nowrap;
 }
 
-.dual-pred-note {
+.dual-pred-note,
+.dual-pred-warmup {
   font-size: 9.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dual-pred-warmup.is-warn {
+  color: #fcd34d;
+  font-weight: 600;
 }
 
 .dual-conflict-bar {
@@ -1264,6 +1428,7 @@ button:disabled {
   justify-content: center;
   overflow: hidden;
   z-index: 2;
+  cursor: pointer;
 }
 
 .stint-bar.is-pretakeover {
@@ -1353,10 +1518,10 @@ tr.is-exhausted-comp {
 }
 
 .pit-win-cell {
-  background: var(--panel);
+  background: var(--panel-well);
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 2px 4px;
+  padding: 2px 5px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1364,9 +1529,23 @@ tr.is-exhausted-comp {
   min-width: 0;
 }
 
+.pit-win-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.pit-win-pos {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
 .pit-win-cell.is-best {
-  border-color: rgba(52, 211, 153, 0.48);
-  background: rgba(52, 211, 153, 0.11);
+  border-color: rgba(52, 211, 153, 0.52);
+  background: rgba(52, 211, 153, 0.13);
 }
 
 .pit-win-cell.is-disabled {
@@ -1380,7 +1559,9 @@ tr.is-exhausted-comp {
 }
 
 .pit-win-val {
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
@@ -1510,6 +1691,7 @@ tr.is-exhausted-comp {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  cursor: pointer;
 }
 
 .crossover-labels {

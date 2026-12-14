@@ -11,6 +11,7 @@ import {
   computeStandings,
   computeThermalPenaltyMs,
   computeTyreWearPenaltyMs,
+  evaluateTyreThermalStatus,
   FIXED_STEP_MS,
   getTyreThermalZone,
   initialize,
@@ -176,6 +177,60 @@ describe('Sprint 3 — Rival AI, Mini-Sectors, Warmup & 20-Car 2022 Monaco Regre
     const atCliffMs = computeTyreWearPenaltyMs(softSpec.cliffWearThreshold, softSpec);
     const pastCliffMs = computeTyreWearPenaltyMs(softSpec.cliffWearThreshold + 0.08, softSpec);
     expect(pastCliffMs - atCliffMs).toBeGreaterThan(420);
+
+    // 5. evaluateTyreThermalStatus distinguishes cold / warming / optimal / hot with authentic penalties
+    const warmingStatus = evaluateTyreThermalStatus({
+      temperatureNorm: 0.55,
+      tyreAgeLaps: 0.2,
+      isOutLap: true,
+      spec: softSpec,
+      paceMode: 'normal',
+      avgWetness: 0,
+      trackTempC: 28,
+      racePhase: 'running',
+    });
+    expect(warmingStatus.state).toBe('warming');
+    expect(warmingStatus.lapTimePenaltyMs).toBeGreaterThan(200);
+
+    const coldScStatus = evaluateTyreThermalStatus({
+      temperatureNorm: 0.82,
+      tyreAgeLaps: 14,
+      isOutLap: false,
+      spec: softSpec,
+      paceMode: 'normal',
+      avgWetness: 0,
+      trackTempC: 25,
+      racePhase: 'safety_car',
+    });
+    expect(coldScStatus.state).toBe('cold');
+    expect(coldScStatus.lapTimePenaltyMs).toBeGreaterThan(50);
+
+    const optimalStatus = evaluateTyreThermalStatus({
+      temperatureNorm: 0.99,
+      tyreAgeLaps: 8,
+      isOutLap: false,
+      spec: softSpec,
+      paceMode: 'normal',
+      avgWetness: 0,
+      trackTempC: 28,
+      racePhase: 'running',
+    });
+    expect(optimalStatus.state).toBe('optimal');
+    expect(optimalStatus.overheatWearExtraPct).toBe(0);
+
+    const hotStatus = evaluateTyreThermalStatus({
+      temperatureNorm: 1.13,
+      tyreAgeLaps: 10,
+      isOutLap: false,
+      spec: softSpec,
+      paceMode: 'push',
+      avgWetness: 0,
+      trackTempC: 32,
+      racePhase: 'running',
+    });
+    expect(hotStatus.state).toBe('hot');
+    expect(hotStatus.lapTimePenaltyMs).toBeGreaterThan(50);
+    expect(hotStatus.overheatWearExtraPct).toBeGreaterThan(0);
   });
 
   it('passes regression across all 3 scenarios (wet synthetic, dry synthetic, 2022 Monaco) on same engine', () => {

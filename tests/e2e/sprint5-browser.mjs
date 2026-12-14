@@ -99,14 +99,89 @@ const partAResult = await runWithPreview({ VITE_ENABLE_PENDING_SCENARIOS: 'false
     `Desktop Danube overflow: ${JSON.stringify(dim)}`,
   );
 
+  // Verify initial cold tyre badges + real lap-time impact on Danube start (25.0C, temp=0.85 -> 偏冷)
+  const initThermalA = (await page.locator('[data-testid="tyre-thermal-badge-A"]').textContent())?.trim();
+  const initImpactA = (await page.locator('[data-testid="tyre-thermal-impact-A"]').textContent())?.trim();
+  assert(
+    initThermalA === '偏冷' && (initImpactA ?? '').includes('慢'),
+    `Expected initial cold badge + lap-time impact on Danube A, got badge="${initThermalA}" impact="${initImpactA}"`,
+  );
+
+  // Acceptance check: put Car A (VAN) and Car B (SAT) into DIFFERENT thermal states (push -> 过热 vs save -> 理想)
+  // and verify both while RUNNING and while PAUSED!
+  const cmdArea = page.locator('.desktop-dual-commands');
+  await cmdArea.locator('[data-testid="pace-drv-van-push"]').click();
+  await cmdArea.locator('[data-testid="pace-drv-sat-save"]').click();
+  await page.locator('[data-testid="speed-10x"]').click();
+
+  await page.waitForFunction(
+    () => {
+      const a = document.querySelector('[data-testid="tyre-card-A"]')?.getAttribute('data-thermal-state');
+      const b = document.querySelector('[data-testid="tyre-card-B"]')?.getAttribute('data-thermal-state');
+      return a === 'hot' && b === 'optimal';
+    },
+    null,
+    { timeout: 15000 },
+  );
+
+  const runningThermalDiff = await page.evaluate(() => ({
+    badgeA: document.querySelector('[data-testid="tyre-thermal-badge-A"]')?.textContent?.trim(),
+    impactA: document.querySelector('[data-testid="tyre-thermal-impact-A"]')?.textContent?.trim(),
+    badgeB: document.querySelector('[data-testid="tyre-thermal-badge-B"]')?.textContent?.trim(),
+    impactB: document.querySelector('[data-testid="tyre-thermal-impact-B"]')?.textContent?.trim(),
+  }));
+  assert(
+    runningThermalDiff.badgeA === '过热' &&
+      (runningThermalDiff.impactA ?? '').includes('慢') &&
+      runningThermalDiff.badgeB === '理想',
+    `Expected running thermal contrast (A=过热 with lap-time impact, B=理想), got ${JSON.stringify(runningThermalDiff)}`,
+  );
+  const thermalRunningShot = path.join(OUT_DIR, 'sprint5-thermal-diff-running.png');
+  await page.screenshot({ path: thermalRunningShot, fullPage: false });
+
+  // Pause and verify the exact same problem diagnosis remains immediately readable while paused
+  await page.locator('[data-testid="pause-toggle-btn"]').click();
+  await page.waitForTimeout(200);
+  const pausedThermalDiff = await page.evaluate(() => ({
+    pauseBtn: document.querySelector('[data-testid="pause-toggle-btn"]')?.textContent?.trim(),
+    badgeA: document.querySelector('[data-testid="tyre-thermal-badge-A"]')?.textContent?.trim(),
+    impactA: document.querySelector('[data-testid="tyre-thermal-impact-A"]')?.textContent?.trim(),
+    badgeB: document.querySelector('[data-testid="tyre-thermal-badge-B"]')?.textContent?.trim(),
+  }));
+  assert(
+    pausedThermalDiff.pauseBtn === '继续' &&
+      pausedThermalDiff.badgeA === '过热' &&
+      (pausedThermalDiff.impactA ?? '').includes('慢') &&
+      pausedThermalDiff.badgeB === '理想',
+    `Expected paused thermal contrast (A=过热, B=理想), got ${JSON.stringify(pausedThermalDiff)}`,
+  );
+  const thermalPausedShot = path.join(OUT_DIR, 'sprint5-thermal-diff-paused.png');
+  await page.screenshot({ path: thermalPausedShot, fullPage: false });
+
+  // Resume, pit Car B (SAT) for fresh S tyres while Car A stays push -> verify A=过热 vs B=升温中 live!
+  await page.locator('[data-testid="pause-toggle-btn"]').click();
+  await cmdArea.locator('[data-testid="tyre-drv-sat-S"]').click();
+  await cmdArea.locator('[data-testid="box-btn-drv-sat"]').click();
+  await page.locator('[data-testid="speed-20x"]').click();
+
+  await page.waitForFunction(
+    () => {
+      const a = document.querySelector('[data-testid="tyre-card-A"]')?.getAttribute('data-thermal-state');
+      const b = document.querySelector('[data-testid="tyre-card-B"]')?.getAttribute('data-thermal-state');
+      return a === 'hot' && b === 'warming';
+    },
+    null,
+    { timeout: 15000 },
+  );
+  const hotVsWarmingShot = path.join(OUT_DIR, 'sprint5-thermal-hot-vs-warming.png');
+  await page.screenshot({ path: hotVsWarmingShot, fullPage: false });
+
   // Verify W02 rubber telemetry + 20x speed + total clock
   const trackMeta = await page.locator('[data-testid="track-map-meta"]').innerText();
   assert(trackMeta.includes('橡胶'), `Missing W02 rubber readout: ${trackMeta}`);
   await page.locator('[data-testid="total-clock-countdown"]').waitFor({ state: 'visible' });
-  await page.locator('[data-testid="speed-20x"]').click();
 
   // Verify S02 team orders (HOLD + SWAP)
-  const cmdArea = page.locator('.desktop-dual-commands');
   await cmdArea.locator('[data-testid="order-drv-sat-hold"]').click();
   await page.waitForTimeout(250);
   const satHoldActive = await cmdArea.locator('[data-testid="order-drv-sat-hold"]').evaluate((el) =>

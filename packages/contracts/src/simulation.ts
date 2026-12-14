@@ -26,6 +26,20 @@ export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yi
 export type SegmentPerfStatus = 'none' | 'purple' | 'green' | 'yellow';
 export type TyreCliffRisk = 'low' | 'medium' | 'high' | 'cliff';
 export type TyreThermalZone = 'cold' | 'optimal' | 'hot';
+export type TyreThermalDisplayState = 'cold' | 'warming' | 'optimal' | 'hot';
+
+export interface TyreThermalStatus {
+  state: TyreThermalDisplayState;
+  zone: TyreThermalZone;
+  temperatureNorm: number;
+  equilibriumTempNorm: number;
+  /** Positive ms/lap currently lost due to cold, warming, or overheating */
+  lapTimePenaltyMs: number;
+  /** Extra wear percentage from overheating (0 when not hot) */
+  overheatWearExtraPct: number;
+  /** Estimated remaining laps to reach optimal thermal window (0 when optimal/hot) */
+  warmupLapsRemaining: number;
+}
 
 export type CommandStatus =
   | 'accepted'

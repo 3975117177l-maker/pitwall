@@ -9,6 +9,8 @@ import type {
   TyreCompound,
   TyreCompoundSpec,
   TyreDegCurvePoint,
+  TyreThermalDisplayState,
+  TyreThermalStatus,
   TyreThermalZone,
 } from '@pitwall/contracts';
 
@@ -77,6 +79,83 @@ export function getEffectiveWarmupLaps(spec: TyreCompoundSpec, trackTempC = 28):
   return getColdCompoundMetrics(spec, trackTempC).effectiveWarmupLaps;
 }
 
+export function computeTyreEquilibriumTemp(args: {
+  spec: TyreCompoundSpec;
+  paceMode: PaceMode;
+  avgWetness: number;
+  trackTempC: number;
+  racePhase: RacePhase;
+}): number {
+  const { spec, paceMode, avgWetness, trackTempC, racePhase } = args;
+  let equilibriumTemp = PACE_EQUILIBRIUM_TEMP[paceMode] + (trackTempC - 26) * 0.004;
+  if (racePhase === 'safety_car' || racePhase === 'vsc') {
+    equilibriumTemp = 0.8 + (trackTempC - 26) * 0.002;
+  } else {
+    if (spec.code === 'W' && avgWetness < 0.35) {
+      equilibriumTemp += 0.22;
+    } else if (spec.code === 'I' && avgWetness < 0.14) {
+      equilibriumTemp += 0.16;
+    }
+  }
+  return equilibriumTemp;
+}
+
+export function evaluateTyreThermalStatus(args: {
+  temperatureNorm: number;
+  tyreAgeLaps: number;
+  isOutLap: boolean;
+  spec: TyreCompoundSpec;
+  paceMode: PaceMode;
+  avgWetness: number;
+  trackTempC: number;
+  racePhase: RacePhase;
+}): TyreThermalStatus {
+  const zone = getTyreThermalZone(args.temperatureNorm);
+  const equilibriumTempNorm = computeTyreEquilibriumTemp({
+    spec: args.spec,
+    paceMode: args.paceMode,
+    avgWetness: args.avgWetness,
+    trackTempC: args.trackTempC,
+    racePhase: args.racePhase,
+  });
+  const coldMetrics = getColdCompoundMetrics(args.spec, args.trackTempC);
+  const lapTimePenaltyMs = Math.round(
+    computeThermalPenaltyMs(args.temperatureNorm, args.spec, args.trackTempC),
+  );
+  const overheatFactor = clamp((args.temperatureNorm - 1.05) / 0.25, 0, 1);
+  const overheatWearExtraPct = Math.round(overheatFactor * 35);
+
+  let state: TyreThermalDisplayState = zone;
+  let warmupLapsRemaining = 0;
+
+  if (zone === 'cold') {
+    const isActivelyWarming =
+      args.racePhase === 'running' &&
+      equilibriumTempNorm >= 0.92 &&
+      (args.isOutLap || args.tyreAgeLaps < Math.max(1.2, coldMetrics.effectiveWarmupLaps + 0.25));
+    const progress = clamp((args.temperatureNorm - 0.3) / (0.92 - 0.3), 0, 1);
+    if (isActivelyWarming) {
+      state = 'warming';
+      warmupLapsRemaining = Math.round(coldMetrics.effectiveWarmupLaps * (1 - progress) * 10) / 10;
+    } else {
+      state = 'cold';
+      if (equilibriumTempNorm >= 0.92) {
+        warmupLapsRemaining = Math.round(coldMetrics.effectiveWarmupLaps * (1 - progress) * 10) / 10;
+      }
+    }
+  }
+
+  return {
+    state,
+    zone,
+    temperatureNorm: args.temperatureNorm,
+    equilibriumTempNorm: Math.round(equilibriumTempNorm * 100) / 100,
+    lapTimePenaltyMs,
+    overheatWearExtraPct,
+    warmupLapsRemaining,
+  };
+}
+
 export function advanceTyreState(args: {
   wear: number;
   temperatureNorm: number;
@@ -100,16 +179,13 @@ export function advanceTyreState(args: {
     racePhase,
   } = args;
 
-  let equilibriumTemp = PACE_EQUILIBRIUM_TEMP[paceMode] + (trackTempC - 26) * 0.004;
-  if (racePhase === 'safety_car' || racePhase === 'vsc') {
-    equilibriumTemp = 0.8 + (trackTempC - 26) * 0.002;
-  } else {
-    if (spec.code === 'W' && avgWetness < 0.35) {
-      equilibriumTemp += 0.22;
-    } else if (spec.code === 'I' && avgWetness < 0.14) {
-      equilibriumTemp += 0.16;
-    }
-  }
+  const equilibriumTemp = computeTyreEquilibriumTemp({
+    spec,
+    paceMode,
+    avgWetness,
+    trackTempC,
+    racePhase,
+  });
 
   const coldMetrics = getColdCompoundMetrics(spec, trackTempC);
   const threshold = spec.coldTrackThresholdC ?? (spec.code === 'H' ? 27 : 0);

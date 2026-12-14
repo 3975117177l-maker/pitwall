@@ -15,7 +15,9 @@ import {
   CLIFF_RISK_META,
   COMPOUND_META,
   formatLapTime,
-  THERMAL_ZONE_META,
+  formatThermalImpactShort,
+  getCarThermalStatus,
+  THERMAL_DISPLAY_META,
 } from './format.js';
 import { RacePaceChart, RaceTraceChart, StintHistoryChart } from './StrategyCharts.js';
 
@@ -87,6 +89,7 @@ function DriverFullPredictionColumn({
   driverId,
   targetCompound,
   prediction,
+  tyreAnalysis,
   observation,
   isFocused,
   hideRecommendations,
@@ -97,6 +100,7 @@ function DriverFullPredictionColumn({
   driverId: string;
   targetCompound: TyreCompound;
   prediction: PitRejoinPrediction | null;
+  tyreAnalysis?: TyreStrategyAnalysis;
   observation: PlayerObservation;
   isFocused: boolean;
   hideRecommendations: boolean;
@@ -110,6 +114,34 @@ function DriverFullPredictionColumn({
   const driverCode = car?.driverCode ?? driverId;
   const paceFmt = pred ? formatPaceDeltaText(pred.projectedLapPaceDeltaMs) : null;
   const windowOpts = pred?.pitWindowComparison ?? FALLBACK_WINDOW_OPTIONS;
+
+  const targetAvailSets =
+    tyreAnalysis?.candidateAvailableSets ??
+    (car ? car.tyreInventory.filter((s) => s.compound === targetCompound && s.available).length : 0);
+  const warmupLaps = tyreAnalysis?.warmupLapsEstimate ?? observation.compounds[targetCompound]?.warmupLaps ?? 0.5;
+  const coldWarnActive = Boolean(tyreAnalysis?.candidateColdTrackPenaltyActive);
+  const outLapPenaltySec =
+    tyreAnalysis?.candidateOutLapThermalPenaltyMs !== undefined
+      ? (tyreAnalysis.candidateOutLapThermalPenaltyMs / 1000).toFixed(1)
+      : null;
+
+  const trafficShort = pred?.valid
+    ? pred.nearbyAheadDriverCode
+      ? `前${pred.nearbyAheadDriverCode} +${((pred.gapAheadMs ?? 0) / 1000).toFixed(1)}s`
+      : '洁净空气'
+    : null;
+
+  let candidateWarmupText = `换${targetCompound}出站升温约${warmupLaps.toFixed(1)}圈`;
+  let candidateWarmupWarn = false;
+  if (targetAvailSets === 0) {
+    candidateWarmupText = `候选 ${targetCompound} 胎库存耗尽（0套）`;
+    candidateWarmupWarn = true;
+  } else if (coldWarnActive && outLapPenaltySec) {
+    candidateWarmupText = `换${targetCompound}冷胎升温慢(约${warmupLaps.toFixed(1)}圈，首圈+${outLapPenaltySec}s)`;
+    candidateWarmupWarn = true;
+  } else if (trafficShort) {
+    candidateWarmupText = `换${targetCompound}升温约${warmupLaps.toFixed(1)}圈 · ${trafficShort}`;
+  }
 
   return (
     <div
@@ -141,46 +173,7 @@ function DriverFullPredictionColumn({
         </span>
       </div>
 
-      {!pred ? (
-        <div className="dual-pred-pending muted-xs">策略计算中...</div>
-      ) : !pred.valid ? (
-        <div className="dual-pred-body">
-          <div className="dual-pred-kpis mono">
-            <span>出站 —</span>
-            <span>进站 —</span>
-            <span className={paceFmt?.toneClass}>{paceFmt?.text}</span>
-          </div>
-          <div className="dual-pred-note text-warn">{pred.invalidReason ?? pred.note}</div>
-        </div>
-      ) : (
-        <div className="dual-pred-body">
-          <div className="dual-pred-kpis mono">
-            <span title="进站换胎后预计重返赛道的实时排名及波动区间">
-              出站<strong>P{pred.estimatedRejoinPosition}</strong>
-              <small className="muted-xs">
-                ({pred.rejoinPositionRange[0]}–{pred.rejoinPositionRange[1]})
-              </small>
-            </span>
-            <span title="维修区通道通行与停站换胎预计总耗时">
-              {pred.isRedFlagFreeSwap ? (
-                <strong className="text-ok">0.0s 免费</strong>
-              ) : (
-                <>进站{(pred.estimatedPitLossMs / 1000).toFixed(1)}s</>
-              )}
-            </span>
-            <span title="换上目标轮胎达到工作温度后，相对当前旧胎的单圈速度变化">
-              <strong className={paceFmt?.toneClass}>{paceFmt?.text}</strong>
-            </span>
-          </div>
-          <div className="dual-pred-note muted-xs">
-            {pred.undercutSummary ??
-              (pred.nearbyAheadDriverCode
-                ? `出站前方 ${pred.nearbyAheadDriverCode} +${((pred.gapAheadMs ?? 0) / 1000).toFixed(1)}s`
-                : '出站前方洁净空气')}
-          </div>
-        </div>
-      )}
-
+      {/* Primary Hero Row: Pit Window Options (Net Time Delta + Rejoin Position FIRST) */}
       <div className="pit-window-strip" data-testid={windowTestId}>
         {windowOpts.map((opt) => {
           const gainFmt = formatPitGainText(opt.netGainVsStayOutMs);
@@ -192,18 +185,60 @@ function DriverFullPredictionColumn({
               }`}
               title={
                 opt.reason ??
-                `${driverCode} ${opt.label} 相比继续不进站（未来 ${opt.horizonLaps} 圈累计净差：省时=正收益，慢=负收益）`
+                `${driverCode} ${opt.label} 相比继续不进站（未来 ${opt.horizonLaps} 圈累计净差：省时=正收益，慢=负收益；预计出站 P${opt.rejoinPosition ?? '-'}）`
               }
             >
-              <span className="pit-win-label">{opt.label}</span>
+              <div className="pit-win-top">
+                <span className="pit-win-label">{opt.label}</span>
+                <span className="pit-win-pos mono">
+                  {opt.valid && opt.rejoinPosition !== null ? `P${opt.rejoinPosition}` : '—'}
+                </span>
+              </div>
               <strong className={`mono pit-win-val ${gainFmt.isPositive ? 'text-ok' : 'muted-xs'}`}>
-                {opt.valid && opt.rejoinPosition !== null
-                  ? `${gainFmt.text}·P${opt.rejoinPosition}`
-                  : '—'}
+                {opt.valid && opt.rejoinPosition !== null ? gainFmt.text : '—'}
               </strong>
             </div>
           );
         })}
+      </div>
+
+      {/* Secondary Detail Row: Rejoin Position Range, Pit Loss & Steady Pace */}
+      {!pred ? (
+        <div className="dual-pred-pending muted-xs">策略计算中...</div>
+      ) : !pred.valid ? (
+        <div className="dual-pred-note text-warn">{pred.invalidReason ?? pred.note}</div>
+      ) : (
+        <div className="dual-pred-kpis mono">
+          <span title="进站换胎后预计重返赛道的实时排名及波动区间">
+            出站<strong>P{pred.estimatedRejoinPosition}</strong>
+            <small className="muted-xs">
+              ({pred.rejoinPositionRange[0]}–{pred.rejoinPositionRange[1]})
+            </small>
+          </span>
+          <span title="维修区通道通行与停站换胎预计总耗时">
+            {pred.isRedFlagFreeSwap ? (
+              <strong className="text-ok">0.0s 免费</strong>
+            ) : (
+              <>进站{(pred.estimatedPitLossMs / 1000).toFixed(1)}s</>
+            )}
+          </span>
+          <span title="换上目标轮胎达到工作温度后，相对当前旧胎的单圈速度变化">
+            <strong className={paceFmt?.toneClass}>{paceFmt?.text}</strong>
+          </span>
+        </div>
+      )}
+
+      {/* Candidate Tyre Out-Lap Warmup Hint */}
+      <div
+        className={`dual-pred-warmup ${candidateWarmupWarn ? 'is-warn' : 'muted-xs'}`}
+        data-testid={`candidate-warmup-hint-${slot}`}
+        title={
+          pred?.undercutSummary
+            ? `${candidateWarmupText} · ${pred.undercutSummary}`
+            : candidateWarmupText
+        }
+      >
+        {candidateWarmupText}
       </div>
     </div>
   );
@@ -227,6 +262,9 @@ export function StrategySuite({
   const isProMode = difficulty === 'pro';
   const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
   const [expandedOpen, setExpandedOpen] = useState(false);
+  const [tyreHoverOffset, setTyreHoverOffset] = useState<number | null>(null);
+  const [tyrePinnedOffset, setTyrePinnedOffset] = useState<number | null>(null);
+  const [tyreDetailOpen, setTyreDetailOpen] = useState(false);
 
   const playerCars = observation.cars.filter((c) => c.isPlayer);
   const carA = playerCars[0];
@@ -242,7 +280,6 @@ export function StrategySuite({
   const selectedSpec = selectedCar ? observation.compounds[selectedCar.tyreCompound] : undefined;
   const targetMeta = COMPOUND_META[selectedCompound];
   const cliffMeta = selectedCar ? CLIFF_RISK_META[selectedCar.tyreCliffRisk] : CLIFF_RISK_META.low;
-  const thermalMeta = THERMAL_ZONE_META[tyreAnalysis.thermalZone];
 
   const horizonLapsPred = dualPrediction?.carA.horizonLaps ?? dualPrediction?.carB.horizonLaps ?? 3;
 
@@ -319,13 +356,40 @@ export function StrategySuite({
     }
     const stayColor = selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8';
     const currentLapAnchorX = Math.min(svgW - padR - 46, Math.max(padL + 3, xNow + 4));
+    const activeOffsetRaw = tyreHoverOffset ?? tyrePinnedOffset;
+    const activeOffset =
+      activeOffsetRaw !== null && activeOffsetRaw >= 0 && activeOffsetRaw <= horizonLaps
+        ? activeOffsetRaw
+        : null;
+    const hoveredCurPt =
+      activeOffset !== null ? currentCurve.find((p) => p.lapOffset === activeOffset) : undefined;
+    const hoveredCandPt =
+      activeOffset !== null ? candidateCurve.find((p) => p.lapOffset === activeOffset) : undefined;
+    const formatSignedDeltaMs = (ms: number) => {
+      const s = ms / 1000;
+      if (Math.abs(s) < 0.05) return '0.0s';
+      return s > 0 ? `+${s.toFixed(1)}s` : `−${Math.abs(s).toFixed(1)}s`;
+    };
+    const pickOffsetFromClientX = (clientX: number, rect: DOMRect) => {
+      const x = ((clientX - rect.left) / Math.max(1, rect.width)) * svgW;
+      const rawOffset = Math.round(minHistOffset + ((x - padL) / Math.max(1, plotW)) * totalSpanOffsets);
+      return Math.max(0, Math.min(horizonLaps, rawOffset));
+    };
 
     return (
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
         className={compact ? 'deg-svg' : 'deg-svg-modal'}
         role="img"
-        aria-label="轮胎圈速变化趋势图：纵轴为相对现用胎当前圈速的秒差，横轴为距今圈数"
+        aria-label="轮胎圈速变化趋势图：纵轴为相对现用胎当前圈速的秒差，横轴为距今圈数，悬停或点按查看精确数值"
+        onMouseLeave={() => setTyreHoverOffset(null)}
+        onMouseMove={(e) => {
+          setTyreHoverOffset(pickOffsetFromClientX(e.clientX, e.currentTarget.getBoundingClientRect()));
+        }}
+        onClick={(e) => {
+          const picked = pickOffsetFromClientX(e.clientX, e.currentTarget.getBoundingClientRect());
+          setTyrePinnedOffset((prev) => (prev === picked ? null : picked));
+        }}
       >
         {cliffZoneX !== null && (
           <rect
@@ -437,6 +501,62 @@ export function StrategySuite({
             : `现在换胎(${selectedCompound}耗尽)`}
         </text>
 
+        {activeOffset !== null && hoveredCurPt && (
+          <g pointerEvents="none" data-testid="tyre-hover-tooltip">
+            <line
+              x1={toX(activeOffset)}
+              y1={padT}
+              x2={toX(activeOffset)}
+              y2={svgH - padB}
+              stroke="#FFFFFF"
+              strokeWidth="0.9"
+              opacity="0.45"
+            />
+            {(() => {
+              const hx = toX(activeOffset);
+              const tipW = compact ? 128 : 158;
+              const tipH = compact ? 42 : 52;
+              const placeLeft = hx + 8 + tipW > svgW - padR;
+              const tipX = placeLeft
+                ? Math.max(padL + 2, hx - 8 - tipW)
+                : Math.min(svgW - padR - tipW - 2, hx + 8);
+              const tipY = padT + 2;
+              const tipFont = compact ? 8.5 : 10;
+              return (
+                <g>
+                  <rect
+                    x={tipX}
+                    y={tipY}
+                    width={tipW}
+                    height={tipH}
+                    rx="3"
+                    fill="rgba(10, 12, 17, 0.94)"
+                    stroke="rgba(148, 163, 184, 0.4)"
+                    strokeWidth="0.8"
+                  />
+                  <text x={tipX + 5} y={tipY + (compact ? 10 : 12)} fill="#CBD5E1" fontSize={tipFont} fontWeight="700">
+                    +{activeOffset}圈 · 衰减阈值 {tyreAnalysis.cliffWearThresholdPct}%
+                  </text>
+                  <text x={tipX + 5} y={tipY + (compact ? 22 : 27)} fill={stayColor} fontSize={tipFont} fontWeight="700">
+                    现用{tyreAnalysis.currentCompound}: {formatSignedDeltaMs(hoveredCurPt.deltaVsStartMs)} (磨{hoveredCurPt.projectedWearPct}%)
+                  </text>
+                  <text
+                    x={tipX + 5}
+                    y={tipY + (compact ? 34 : 42)}
+                    fill={hoveredCandPt ? targetMeta.color : '#F59E0B'}
+                    fontSize={tipFont}
+                    fontWeight="700"
+                  >
+                    {hoveredCandPt
+                      ? `换${selectedCompound}: ${formatSignedDeltaMs(hoveredCandPt.deltaVsStartMs)} (磨${hoveredCandPt.projectedWearPct}%)`
+                      : `换${selectedCompound}: 库存耗尽`}
+                  </text>
+                </g>
+              );
+            })()}
+          </g>
+        )}
+
         <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
           +{(maxDeltaMs / 1000).toFixed(1)}s
         </text>
@@ -487,16 +607,16 @@ export function StrategySuite({
       aria-label="双车策略预测与图表分析"
       data-pro-mode={isProMode ? 'true' : 'false'}
     >
-      {/* Panel 1: Simultaneous Dual-Car Strategy Predictions + Both Pit Windows + Joint Conflict */}
+      {/* Panel 1: Top Priority — Pit Plan Net Time Deltas & Rejoin Positions + Candidate Warmup Hints */}
       <div className="strat-card" data-testid="pit-rejoin-card">
         <div className="strat-card-head" data-testid="dual-car-prediction-card">
-          <strong>双车进站策略预测（第 {dualPrediction?.observedLap ?? observation.leaderLap} 圈基准）</strong>
+          <strong>进站方案净差与出站位置（第 {dualPrediction?.observedLap ?? observation.leaderLap} 圈）</strong>
           <span className={`pill ${isPredictionStale || !dualPrediction ? 'pill-warn' : 'pill-info'}`}>
             {!dualPrediction
               ? '策略计算中'
               : isPredictionStale
                 ? `更新中 · 第${dualPrediction.observedLap}圈`
-                : `未来 ${horizonLapsPred} 圈对比`}
+                : `未来 ${horizonLapsPred} 圈净差`}
           </span>
         </div>
 
@@ -506,6 +626,7 @@ export function StrategySuite({
             driverId={carAId}
             targetCompound={compA}
             prediction={dualPrediction?.carA ?? null}
+            tyreAnalysis={tyreAnalyses?.[carAId]}
             observation={observation}
             isFocused={selectedDriverId === carAId}
             hideRecommendations={isProMode}
@@ -517,22 +638,13 @@ export function StrategySuite({
             driverId={carBId}
             targetCompound={compB}
             prediction={dualPrediction?.carB ?? null}
+            tyreAnalysis={tyreAnalyses?.[carBId]}
             observation={observation}
             isFocused={selectedDriverId === carBId}
             hideRecommendations={isProMode}
             windowTestId="pit-window-strip-B"
             onSelect={() => onSelectDriver(carBId)}
           />
-        </div>
-
-        <div
-          className={`dual-conflict-bar ${conflictPillMeta.tone === 'warn' ? 'is-warning' : ''}`}
-          data-testid="dual-conflict-bar"
-        >
-          <span className={`pill pill-${conflictPillMeta.tone}`}>{conflictPillMeta.label}</span>
-          <span className="dual-conflict-text">
-            {dualPrediction?.conflictSummary ?? '正在评估双车同圈进站排队与错峰收益...'}
-          </span>
         </div>
 
         {dualPrediction && dualPrediction.jointOptions.length > 0 && (
@@ -547,24 +659,39 @@ export function StrategySuite({
                     : opt.combinedTimeDeltaVsSameLapMs > 0
                       ? `省${(opt.combinedTimeDeltaVsSameLapMs / 1000).toFixed(1)}s`
                       : `慢${(Math.abs(opt.combinedTimeDeltaVsSameLapMs) / 1000).toFixed(1)}s`;
+              const isPositive =
+                opt.combinedTimeDeltaVsSameLapMs !== null && opt.combinedTimeDeltaVsSameLapMs >= 50;
               return (
                 <div
                   key={opt.planId}
                   className={`joint-seq-chip mono ${isBest ? 'is-best' : ''}`}
                   title={`方案 ${opt.label}：出站 P${opt.carARejoinPos ?? '-'} / P${opt.carBRejoinPos ?? '-'}，排队等待 ${(opt.queueWaitMs / 1000).toFixed(1)} 秒`}
                 >
-                  <span>{opt.label}</span>
-                  <strong>
-                    P{opt.carARejoinPos ?? '-'}/P{opt.carBRejoinPos ?? '-'} · {deltaFmt}
-                  </strong>
+                  <div className="joint-seq-top">
+                    <span>{opt.label}</span>
+                    <strong className={isPositive ? 'text-ok' : ''}>{deltaFmt}</strong>
+                  </div>
+                  <span className="joint-seq-pos">
+                    出站 P{opt.carARejoinPos ?? '-'}/P{opt.carBRejoinPos ?? '-'}
+                  </span>
                 </div>
               );
             })}
           </div>
         )}
+
+        <div
+          className={`dual-conflict-bar ${conflictPillMeta.tone === 'warn' ? 'is-warning' : ''}`}
+          data-testid="dual-conflict-bar"
+        >
+          <span className={`pill pill-${conflictPillMeta.tone}`}>{conflictPillMeta.label}</span>
+          <span className="dual-conflict-text">
+            {dualPrediction?.conflictSummary ?? '正在评估双车同圈进站排队与错峰收益...'}
+          </span>
+        </div>
       </div>
 
-      {/* Panel 2: Dual-Car Tyre Health + Tyre Performance Curve + Compound Table + Wet/Dry Crossover */}
+      {/* Panel 2: Dual-Car Tyre Status Cards (Live Thermal Badges) + Trend Curve + Hover/Tap Detail */}
       <div className="strat-card" data-testid="tyre-strategy-chart">
         <div className="strat-card-head">
           <strong>轮胎性能与换胎窗口</strong>
@@ -613,7 +740,7 @@ export function StrategySuite({
           </div>
         </div>
 
-        {/* Both player cars' tyre health visible side-by-side */}
+        {/* A & B Driver Tyre Status Cards with Live Thermal Corner Badges & Lap-Time Impact */}
         <div className="dual-tyre-health-row">
           {playerCars.map((car, idx) => {
             const slot = idx === 0 ? 'A' : 'B';
@@ -621,25 +748,60 @@ export function StrategySuite({
             const remainingPct = carAnalysis?.remainingLifePct ?? Math.max(0, 100 - car.tyreWearPct);
             const optLaps = carAnalysis?.optimalWindowLaps ?? carAnalysis?.lapsToCliff ?? null;
             const active = car.driverId === selectedCar?.driverId;
+            const thermalStatus = carAnalysis?.thermalStatus ?? getCarThermalStatus(car, observation);
+            const thermalMeta = THERMAL_DISPLAY_META[thermalStatus.state];
+            const impactText = formatThermalImpactShort(thermalStatus);
+            const curCompMeta = COMPOUND_META[car.tyreCompound];
+
+            let statusSubText =
+              optLaps === 0
+                ? '已入衰减区 · 建议换胎'
+                : optLaps !== null
+                  ? `工作窗内 · 窗余${optLaps}圈`
+                  : '工作窗内 · 状态正常';
+            if (thermalStatus.state === 'cold' && impactText) {
+              statusSubText = `偏冷：${impactText}`;
+            } else if (thermalStatus.state === 'hot' && impactText) {
+              statusSubText = `过热：${impactText}`;
+            } else if (thermalStatus.state === 'warming' && impactText) {
+              statusSubText = `升温中：${impactText}`;
+            }
+
             return (
               <button
                 key={car.driverId}
                 type="button"
-                className={`tyre-health-pill mono ${active ? 'active' : ''}`}
+                data-testid={`tyre-card-${slot}`}
+                data-thermal-state={thermalStatus.state}
+                className={`tyre-car-card mono is-thermal-${thermalMeta.tone} ${active ? 'active' : ''}`}
                 onClick={() => onSelectDriver(car.driverId)}
-                title={`点击下方查看 ${car.driverCode} 的详细圈速预测与性能衰减阈值（${carAnalysis?.cliffWearThresholdPct ?? 80}%磨损）`}
+                title={`${car.driverCode} 当前胎 ${car.tyreCompound}（已跑 ${Math.round(car.tyreAgeLaps)} 圈 · 剩余 ${remainingPct}% · 温标 ${Math.round(thermalStatus.temperatureNorm * 100)}% / 平衡 ${Math.round(thermalStatus.equilibriumTempNorm * 100)}% · 衰减阈值 ${carAnalysis?.cliffWearThresholdPct ?? 80}%）`}
               >
-                <span>
-                  {slot} {car.driverCode} ({car.tyreCompound})
-                </span>
-                <span>
-                  余{remainingPct}%
-                  {optLaps !== null
-                    ? optLaps === 0
-                      ? ' · 已入衰减区'
-                      : ` · 最佳窗余${optLaps}圈`
-                    : ''}
-                </span>
+                <div className="tyre-car-card-top">
+                  <span className="tyre-car-id">
+                    <b className="slot-tag">{slot}</b>
+                    <strong>{car.driverCode}</strong>
+                    <span
+                      className="tyre-badge-mini"
+                      style={{ backgroundColor: curCompMeta.color, color: curCompMeta.textColor }}
+                    >
+                      {car.tyreCompound}
+                    </span>
+                    <span className="muted-xs">余{remainingPct}%</span>
+                  </span>
+                  <span
+                    className={`thermal-corner-badge is-${thermalMeta.tone}`}
+                    data-testid={`tyre-thermal-badge-${slot}`}
+                  >
+                    {thermalMeta.badge}
+                  </span>
+                </div>
+                <div
+                  className={`tyre-impact-line is-${thermalMeta.tone}`}
+                  data-testid={`tyre-thermal-impact-${slot}`}
+                >
+                  {statusSubText}
+                </div>
               </button>
             );
           })}
@@ -649,11 +811,17 @@ export function StrategySuite({
           <>
             <div className="chart-subhead">
               <span className="muted-xs">
-                <strong>{selectedCar?.driverCode} 圈速变化</strong>（0.0秒=现用胎当前圈速 · 向下更快 · 衰减阈值 {tyreAnalysis.cliffWearThresholdPct}%）
+                <strong>{selectedCar?.driverCode} 圈速趋势</strong>（向下更快 · 虚线对比换 {selectedCompound} 胎）
               </span>
-              <span className={`muted-xs text-${thermalMeta.tone === 'info' ? 'ok' : thermalMeta.tone}`}>
-                {thermalMeta.label}
-              </span>
+              <button
+                type="button"
+                className={`btn-filter ${tyreDetailOpen ? 'active' : ''}`}
+                data-testid="tyre-detail-toggle"
+                onClick={() => setTyreDetailOpen((v) => !v)}
+                title="展开或收起衰减阈值、备胎数量与湿度交叉点等精确数值"
+              >
+                {tyreDetailOpen ? '收起数值' : '数值详情'}
+              </button>
             </div>
             {tyreAnalysis.inventoryWarning && (
               <div className="multi-stop-cold-warn mono" data-testid="tyre-inventory-warning">
@@ -662,24 +830,38 @@ export function StrategySuite({
             )}
             {renderTyreSvg(true)}
             <div className="curve-legend muted-xs">
-              <span>
-                <i
-                  className="legend-swatch"
-                  style={{
-                    background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8',
-                  }}
-                />
-                实线=现用 {tyreAnalysis.currentCompound} (点=实测有效圈 {historicalPoints.length}圈)
-              </span>
-              {candidateCurve.length > 0 ? (
+              <span className="legend-inline-series">
                 <span>
-                  <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
-                  虚线=换 {selectedCompound} 胎预测 (剩{tyreAnalysis.candidateAvailableSets}套 · 升温约{tyreAnalysis.warmupLapsEstimate}圈)
+                  <i
+                    className="legend-swatch"
+                    style={{
+                      background: selectedSpec ? COMPOUND_META[selectedSpec.code].color : '#38BDF8',
+                    }}
+                  />
+                  现用 {tyreAnalysis.currentCompound}
                 </span>
-              ) : (
-                <span className="text-warn">目标 {selectedCompound} 胎库存已耗尽（0 套可用）</span>
-              )}
+                {candidateCurve.length > 0 ? (
+                  <span>
+                    <i className="legend-swatch is-dashed" style={{ borderColor: targetMeta.color }} />
+                    换 {selectedCompound} 胎
+                  </span>
+                ) : (
+                  <span className="text-warn">{selectedCompound} 胎耗尽</span>
+                )}
+                <span className="muted-xs">浅红=衰减区</span>
+              </span>
+              <span className="muted-xs">悬停/点按看数值</span>
             </div>
+            {tyreDetailOpen && (
+              <div className="chart-detail-drawer mono" data-testid="tyre-detail-panel">
+                <span>
+                  衰减阈值 {tyreAnalysis.cliffWearThresholdPct}% · 备胎 {tyreAnalysis.candidateAvailableSets}套 · 实测有效圈 {historicalPoints.length}圈 · 赛温 {observation.weather.trackTempC.toFixed(1)}°C
+                </span>
+                <span>
+                  干湿交叉：干胎 {dryCross !== null ? `<${dryCross}%` : '暂不适'} · 半雨 {dryCross ?? 0}–{wetCross ?? 100}% · 全雨 {wetCross !== null ? `>${wetCross}%` : '—'}（当前湿度 {crossover.currentWetnessPct}%）
+                </span>
+              </div>
+            )}
           </>
         ) : tyreViewTab === 'table' ? (
           <div className="compound-table-wrap" data-testid="compound-strategy-table">
@@ -778,13 +960,23 @@ export function StrategySuite({
           </div>
         )}
 
-        <div className="crossover-bar-wrap">
-          <div className="crossover-labels mono">
-            <span>干胎 {dryCross !== null ? `<${dryCross}%` : '暂不适'}</span>
-            <span>
-              半雨 {dryCross !== null ? `${dryCross}` : '0'}–{wetCross !== null ? `${wetCross}%` : '100%'}
-            </span>
-            <span>全雨 {wetCross !== null ? `>${wetCross}%` : '—'}</span>
+        <div
+          className="crossover-bar-wrap"
+          role="button"
+          tabIndex={0}
+          onClick={() => setTyreDetailOpen((v) => !v)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTyreDetailOpen((v) => !v);
+            }
+          }}
+          title={`${crossover.explanation}（干胎 ${dryCross !== null ? `<${dryCross}%` : '暂不适'} · 半雨 ${dryCross ?? 0}–${wetCross ?? 100}% · 全雨 ${wetCross !== null ? `>${wetCross}%` : '—'} · 点击展开/收起精确阈值）`}
+        >
+          <div className="crossover-labels">
+            <span>干胎</span>
+            <span>半雨</span>
+            <span>全雨</span>
           </div>
           <div className="crossover-track">
             {dryWidthPct > 0 && <div className="crossover-zone-dry" style={{ width: `${dryWidthPct}%` }} />}
@@ -795,11 +987,6 @@ export function StrategySuite({
               style={{ left: `${Math.min(98, Math.max(2, crossover.currentWetnessPct))}%` }}
               title={`当前赛道湿度 ${crossover.currentWetnessPct}% · ${cliffMeta.label}`}
             />
-          </div>
-          <div className="muted-xs crossover-explain">
-            {isProMode
-              ? `实测赛温 ${observation.weather.trackTempC.toFixed(1)}°C · 路面湿度 ${crossover.currentWetnessPct}% · 磨损仅统计模拟实跑圈`
-              : crossover.explanation}
           </div>
         </div>
       </div>

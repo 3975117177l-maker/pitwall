@@ -17,8 +17,12 @@
   - Sprint 3 检查点：`acf797c` / `6b84abf` / `885bff8d8b3c21756624828876cd5f42b5050664`
   - Sprint 4 主基线检查点：`6bf828bf37626a2219f3d9b80fca17fca523d48f` / 配色升级基线：`d46106b84964847dced893f8245e437174bd6617`
   - **Sprint 5 完整交付**：
-    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036`
-    - **右侧数据区默认可读性与车距轨迹标签优化（随本交接提交）**：
+    - 功能与历史基线检查点：`9a5f1988c788084dbaa8b1ad67f9c8fd3946e254` / `49c6eb5f6c843bb319b326923e095a940210bf59` / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036` / `87dd76171737777debbb1aeced0fa8d5dda27156`
+    - **右侧信息层级重构与双车实时胎温状态卡（随本交接提交）**：
+      - 顶部「进站方案净差与出站位置」将 `本圈停 / +1圈停 / +2圈停` 及双车顺序方案的净时间差与出站位置置顶显示；候选胎出站升温提示（含冷胎升温慢与首圈损失）统一放在各自车手的换胎预测卡片内；
+      - 在引擎层封装统一四态胎温判定 `evaluateTyreThermalStatus`（[tyreModel.ts](packages/simulation/src/tyres/tyreModel.ts)），A/B 各自的轮胎卡与底部车手指令卡同步展示随模拟实时更新的胎温小角标（`偏冷`、`升温中`、`理想`、`过热`），偏冷或过热时直接基于实时模型显示简短圈速与额外磨损影响；
+      - 轮胎性能曲线、干湿交叉条、车距轨迹、单圈节奏与胎段历史回归「默认看趋势」，衰减阈值、备胎数量、干湿交叉点百分比与各圈/各胎段精确数值收纳至悬停浮层与点按详情。
+    - **右侧数据区默认可读性与车距轨迹标签优化（检查点 `87dd76171737777debbb1aeced0fa8d5dda27156`）**：
       - 扩展「轮胎性能与换胎窗口」（`viewBox="0 0 460 100"` / 高度 `94px`）与「赛况趋势」（`viewBox="0 0 460 106"` / 高度 `100px`）绘图区铺满卡片宽度（宽度填充率 `>=92%`、绘图区填充 `>=80%`），在性能图内直接标注「当前圈」「继续用当前胎」「现在换胎」并提升胎段时间轴行高至 `19px`，同时保持 `1440×900` 桌面零滚动零裁剪、`390×844` 移动端零溢出；
       - 优化「车距轨迹」末端标签：移除曲线右侧的 `LEC`/`RUS`/`SAI` 等车手缩写，仅保留与曲线同色的有符号秒差（如 `−6.0s`、`0.0s`），相邻秒差采用双向防重叠算法自动垂直错开；车手缩写保留在下方图例与图表悬停提示卡/读数中；将「第38圈接管」等接管标注移至对应琥珀竖线下方的横轴处并自动避让首尾圈数刻度。
     - **Sprint 5 最终收尾闭环（检查点 `07d82bd4fefa4cfba3d42f1066da3dff02f6d036`）**：
@@ -38,21 +42,20 @@
   2. **工程估算与后续阶段范围**：换胎故障尾翼、低温硬胎连续曲线与事故权重仍在公开事实锚点外保留 `[ENGINEERING-ESTIMATE]`；**ERS、燃油负载、DRS 与赛车碰撞损伤已明确列入 V0.5+ 后续阶段**，本阶段保持域外隔离。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity（完成右侧策略数据区默认可读性优化与「车距轨迹」末端秒差/横轴接管标记改造）。
+- 日期/交出方：2026-12-14 / Antigravity（完成右侧策略区信息层级调整、A/B 双车实时四态胎温角标与圈速影响展示、候选胎升温提示归位，以及曲线/胎段趋势与悬停点按详情分离）。
 - 接收方：用户人工试玩与 Sprint 5 阶段门评审。
-- 工作分支/上一代码检查点：main / `07d82bd4fefa4cfba3d42f1066da3dff02f6d036`。
+- 工作分支/上一代码检查点：main / `87dd76171737777debbb1aeced0fa8d5dda27156`。
 - 关键代码定位：
-  - 右侧性能图直接标注与满宽适配：`apps/web/src/components/StrategySuite.tsx`（`renderTyreSvg`）
-  - 车距轨迹无缩写同色秒差、双向防重叠、悬停提示与横轴接管标注、胎段行高展示：`apps/web/src/components/StrategyCharts.tsx`（`RaceTraceChart`、`StintHistoryChart`）
-  - 紧凑策略区样式与响应式高度：`apps/web/src/styles/pitwall.css`
-  - 浏览器端到端断言覆盖：`tests/e2e/sprint4-charts-browser.mjs`、`tests/e2e/sprint5-browser.mjs`
+  - 四态胎温与圈速/磨损影响模型：`packages/contracts/src/{simulation,strategy}.ts`、`packages/simulation/src/{tyres/tyreModel.ts,index.ts,sprint3.test.ts}`、`packages/strategy-analysis/src/analysis.ts`
+  - 右侧信息层级、A/B 胎温卡与趋势/详情交互：`apps/web/src/components/{format.ts,DualCarCommands.tsx,StrategySuite.tsx,StrategyCharts.tsx}`、`apps/web/src/styles/pitwall.css`
+  - 浏览器端到端验收：`tests/e2e/sprint4-charts-browser.mjs`、`tests/e2e/sprint5-browser.mjs`
 - 验证（本次改动完成后实测通过）：
-  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **9 文件 / 68 测试**全通过、`vite build` 通过）。
-  - 真实 Chrome 浏览器端到端全量回归（全部 **7 项**测试通过，`consoleErrorCount=0` / `pageErrorCount=0`）：
-    - [sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[sprint1-browser.mjs](tests/e2e/sprint1-browser.mjs)、[sprint2-browser.mjs](tests/e2e/sprint2-browser.mjs)、[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint4-browser.mjs](tests/e2e/sprint4-browser.mjs)、[sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)；
-    - 截图与几何实测核验：`1440×900` 桌面零滚动零裁剪、`390×844` 移动端零溢出；默认界面轮胎性能图直接可读「当前圈」「继续用当前胎」「现在换胎」；匈牙利（`第38圈接管` 位于琥珀竖线下方横轴，右侧 `−4.8s`/`−4.9s`/`−13.1s` 同色错开无车手缩写）、蔚蓝港湾（`第14圈接管` 居中位于横轴，右侧 `−3.0s`/`−6.8s`/`−7.9s`）、摩纳哥与多瑙河谷均清晰无遮挡，悬停提示卡与图例完整显示车手缩写。
+  - `npm run verify`：通过（`tsc -b`、`node scripts/check-boundaries.mjs`、`vitest run` **9 文件 / 68 测试**全通过，含四态胎温与热损耗新增单测、`vite build` 通过）。
+  - 真实 Chrome 浏览器端到端验收（**6 项**回归与新验收全通过，`consoleErrorCount=0` / `pageErrorCount=0`）：
+    - [sprint0-browser.mjs](tests/e2e/sprint0-browser.mjs)、[sprint1-browser.mjs](tests/e2e/sprint1-browser.mjs)、[sprint2-browser.mjs](tests/e2e/sprint2-browser.mjs)、[sprint3-browser.mjs](tests/e2e/sprint3-browser.mjs)、[sprint4-charts-browser.mjs](tests/e2e/sprint4-charts-browser.mjs)、[sprint5-browser.mjs](tests/e2e/sprint5-browser.mjs)；
+    - 双车不同胎温实测截图核验：在多瑙河谷场景实操将 A 车调为推进、B 车调为省胎及进站换胎，真实触发「A 车 `过热`（慢 +0.1s/圈 · 磨损+10%）vs B 车 `理想`」「A 车 `过热` vs B 车 `升温中`（出站慢 +0.4s/圈）」与初始「`偏冷`（慢 +0.1s/圈）」，验证比赛推进与暂停状态下均能一眼分辨问题车及圈速影响；`1440×900` 桌面零滚动零裁剪、`390×844` 移动端零溢出。
   - 公开构建隔离与本地服务校验：`apps/web/dist/assets/*.js` 仅包含 `syn-riviera-gp-01` 与 `syn-danube-gp-01`，严格排除 `hist-2022-monaco-01`、`hist-2022-hungary-01` 及 `jolpica` 数据；本地 `http://localhost:5173/` 返回 HTTP `200`。
-  - 未重新运行的测试：离线 Python 校准单测（`tools/data-pipeline/tests`）本次未重跑（本次仅改动前端展示与端到端脚本，未触及模拟器及校准管线）。
+  - 未重新运行的测试：`tests/e2e/sprint4-browser.mjs`（完整长赛程结算回归）与离线 Python 校准单测（`tools/data-pipeline/tests`）本次未改动赛程结算与校准管线，未重复运行。
 - 明确下一步：
   1. 停止于 Sprint 5 阶段门等待用户人工试玩及评审。
   2. 评审通过后按 `ROADMAP.md` 进入下一阶段（ERS / 燃油 / DRS / 损伤系统按后续阶段推进）。

@@ -1,9 +1,14 @@
 import type {
+  CarStandingView,
+  PlayerObservation,
   SegmentPerfStatus,
   TyreCliffRisk,
   TyreCompound,
+  TyreThermalDisplayState,
+  TyreThermalStatus,
   TyreThermalZone,
 } from '@pitwall/contracts';
+import { evaluateTyreThermalStatus } from '@pitwall/simulation';
 
 export const COMPOUND_META: Record<
   TyreCompound,
@@ -31,10 +36,54 @@ export const CLIFF_RISK_META: Record<TyreCliffRisk, { label: string; tone: strin
 };
 
 export const THERMAL_ZONE_META: Record<TyreThermalZone, { label: string; tone: string }> = {
-  cold: { label: '胎温偏低', tone: 'info' },
-  optimal: { label: '胎温理想', tone: 'ok' },
-  hot: { label: '胎温过热', tone: 'danger' },
+  cold: { label: '偏冷', tone: 'info' },
+  optimal: { label: '理想', tone: 'ok' },
+  hot: { label: '过热', tone: 'danger' },
 };
+
+export const THERMAL_DISPLAY_META: Record<
+  TyreThermalDisplayState,
+  { badge: string; tone: 'cold' | 'warming' | 'optimal' | 'hot' }
+> = {
+  cold: { badge: '偏冷', tone: 'cold' },
+  warming: { badge: '升温中', tone: 'warming' },
+  optimal: { badge: '理想', tone: 'optimal' },
+  hot: { badge: '过热', tone: 'hot' },
+};
+
+export function getCarThermalStatus(
+  car: CarStandingView,
+  observation: PlayerObservation,
+): TyreThermalStatus {
+  const spec = observation.compounds[car.tyreCompound];
+  return evaluateTyreThermalStatus({
+    temperatureNorm: car.tyreTemperatureNorm,
+    tyreAgeLaps: car.tyreAgeLaps,
+    isOutLap: car.isOutLap,
+    spec,
+    paceMode: car.paceMode,
+    avgWetness: observation.track.avgWetness,
+    trackTempC: observation.weather.trackTempC,
+    racePhase: observation.phase,
+  });
+}
+
+export function formatThermalImpactShort(status: TyreThermalStatus): string | null {
+  const sec = (status.lapTimePenaltyMs / 1000).toFixed(1);
+  if (status.state === 'cold') {
+    return status.lapTimePenaltyMs >= 50 ? `慢 +${sec}s/圈` : '慢 <0.1s/圈';
+  }
+  if (status.state === 'hot') {
+    const paceStr = status.lapTimePenaltyMs >= 50 ? `慢 +${sec}s/圈` : '慢 <0.1s/圈';
+    return status.overheatWearExtraPct > 0
+      ? `${paceStr} · 磨损+${status.overheatWearExtraPct}%`
+      : paceStr;
+  }
+  if (status.state === 'warming') {
+    return status.lapTimePenaltyMs >= 50 ? `出站慢 +${sec}s/圈` : '即将入窗';
+  }
+  return null;
+}
 
 export function formatThermalZoneLabel(tempNorm: number): { zone: TyreThermalZone; label: string; tone: string } {
   const zone: TyreThermalZone = tempNorm < 0.92 ? 'cold' : tempNorm <= 1.05 ? 'optimal' : 'hot';

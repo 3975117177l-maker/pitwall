@@ -134,6 +134,14 @@ try {
       const takeoverLabelEl = document.querySelector('[data-testid="trace-takeover-axis-label"]');
       const takeoverLabelRect = takeoverLabelEl?.getBoundingClientRect();
       const traceLegendText = document.querySelector('[data-testid="race-trace-chart"] .curve-legend')?.textContent ?? '';
+      const winARect = document.querySelector('[data-testid="pit-window-strip"]')?.getBoundingClientRect();
+      const warmupARect = document.querySelector('[data-testid="candidate-warmup-hint-A"]')?.getBoundingClientRect();
+      const warmupAText = document.querySelector('[data-testid="candidate-warmup-hint-A"]')?.textContent ?? '';
+      const warmupBText = document.querySelector('[data-testid="candidate-warmup-hint-B"]')?.textContent ?? '';
+      const tyreBadgeA = document.querySelector('[data-testid="tyre-thermal-badge-A"]')?.textContent?.trim() ?? '';
+      const tyreBadgeB = document.querySelector('[data-testid="tyre-thermal-badge-B"]')?.textContent?.trim() ?? '';
+      const tyreImpactA = document.querySelector('[data-testid="tyre-thermal-impact-A"]')?.textContent?.trim() ?? '';
+      const tyreLegendText = document.querySelector('[data-testid="tyre-strategy-chart"] .curve-legend')?.textContent ?? '';
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
@@ -164,6 +172,13 @@ try {
             ? (takeoverLabelRect.top + takeoverLabelRect.bottom) / 2 - traceSvgEl.top
             : 0,
         traceLegendText,
+        pitWinAboveWarmup: Boolean(winARect && warmupARect && winARect.top < warmupARect.top),
+        warmupAText,
+        warmupBText,
+        tyreBadgeA,
+        tyreBadgeB,
+        tyreImpactA,
+        tyreLegendText,
         visibleText: document.body.innerText,
       };
     });
@@ -217,6 +232,41 @@ try {
         `Expected takeover label on bottom x-axis, got text="${layoutGeometry.takeoverAxisText}", relY=${layoutGeometry.takeoverAxisRelY}/${layoutGeometry.traceSvgH}`,
       );
     }
+    assert(
+      layoutGeometry.pitWinAboveWarmup,
+      'Expected pit window options (net time delta + rejoin position) to appear above secondary warmup note',
+    );
+    assert(
+      layoutGeometry.warmupAText.includes('升温') && layoutGeometry.warmupBText.includes('升温'),
+      `Expected candidate out-lap warmup hint inside A/B pit prediction cards, got A="${layoutGeometry.warmupAText}" B="${layoutGeometry.warmupBText}"`,
+    );
+    assert(
+      !layoutGeometry.tyreLegendText.includes('升温约'),
+      `Candidate warmup text should live in pit prediction card, not tyre curve legend: "${layoutGeometry.tyreLegendText}"`,
+    );
+    assert(
+      ['偏冷', '升温中', '理想', '过热'].includes(layoutGeometry.tyreBadgeA) &&
+        ['偏冷', '升温中', '理想', '过热'].includes(layoutGeometry.tyreBadgeB),
+      `Expected A/B tyre corner thermal badges, got A="${layoutGeometry.tyreBadgeA}" B="${layoutGeometry.tyreBadgeB}"`,
+    );
+    // Verify tap/hover details on tyre curve and stint bars
+    await page.locator('[data-testid="tyre-detail-toggle"]').click();
+    await page.locator('[data-testid="tyre-detail-panel"]').waitFor({ state: 'visible' });
+    const tyreDetailText = await page.locator('[data-testid="tyre-detail-panel"]').innerText();
+    assert(
+      tyreDetailText.includes('衰减阈值') && tyreDetailText.includes('干湿交叉'),
+      `Expected exact thresholds inside tyre detail drawer, got "${tyreDetailText}"`,
+    );
+    await page.locator('[data-testid="tyre-detail-toggle"]').click();
+    const degSvgBox = await page.locator('.deg-svg').boundingBox();
+    assert(degSvgBox, 'Missing tyre deg SVG bounding box');
+    await page.mouse.move(degSvgBox.x + degSvgBox.width * 0.65, degSvgBox.y + degSvgBox.height * 0.5);
+    await page.locator('[data-testid="tyre-hover-tooltip"]').waitFor({ state: 'visible' });
+    await page.mouse.move(4, 4);
+    await page.locator('[data-testid="stint-history-chart"] .stint-bar').first().click();
+    await page.locator('[data-testid="stint-detail-readout"]').waitFor({ state: 'visible' });
+    await page.locator('[data-testid="stint-history-chart"] .stint-bar').first().click();
+
     assert(
       /[A-Z]{3}/.test(layoutGeometry.traceLegendText),
       `Expected driver abbreviations in trace legend, got "${layoutGeometry.traceLegendText}"`,

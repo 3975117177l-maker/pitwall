@@ -24,8 +24,11 @@ export {
   computeThermalPenaltyMs,
   computeTyreCliffRisk,
   computeTyreDeltaMs,
+  computeTyreEquilibriumTemp,
   computeTyreWearPenaltyMs,
   evaluateCompoundLapTimeMs,
+  evaluateTyreThermalStatus,
+  getColdCompoundMetrics,
   getEffectiveWarmupLaps,
   getTyreThermalZone,
 } from './tyres/tyreModel.js';

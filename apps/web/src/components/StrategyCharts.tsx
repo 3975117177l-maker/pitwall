@@ -13,7 +13,7 @@ import {
   buildStintHistoryData,
 } from '@pitwall/strategy-analysis';
 import { useState } from 'react';
-import { COMPOUND_META } from './format.js';
+import { COMPOUND_META, formatLapTime } from './format.js';
 
 export function RaceTraceChart({
   observation,
@@ -29,6 +29,7 @@ export function RaceTraceChart({
   compact?: boolean;
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
+  const [pinnedLap, setPinnedLap] = useState<number | null>(null);
   const data: RaceTraceData = buildRaceTraceData(observation, referenceMode, dualPrediction);
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 106 : 225;
@@ -54,8 +55,11 @@ export function RaceTraceChart({
   const yZero = toY(0);
 
   const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const activeInspectLap = hoverLap ?? pinnedLap;
   const effectiveHoverLap =
-    hoverLap !== null && hoverLap >= data.minLap && hoverLap <= data.maxLap ? hoverLap : null;
+    activeInspectLap !== null && activeInspectLap >= data.minLap && activeInspectLap <= data.maxLap
+      ? activeInspectLap
+      : null;
 
   const formatSignedGapSec = (val: number): string => {
     if (Math.abs(val) < 0.05) return '0.0s';
@@ -120,8 +124,8 @@ export function RaceTraceChart({
   return (
     <div className="chart-block" data-testid="race-trace-chart">
       <div className="chart-subhead">
-        <span className="muted-xs">
-          <strong>车距轨迹</strong> · 0秒={data.referenceLabel}（向上=拉近领先 / 向下=落后，秒）
+        <span className="muted-xs" title={`0秒基准：${data.referenceLabel}（悬停或点按曲线查看各圈精确秒差）`}>
+          <strong>车距轨迹</strong>（向上拉近 / 向下落后）
         </span>
         <div className="radio-filter-row" role="group" aria-label="车距轨迹参照车">
           {(
@@ -148,13 +152,20 @@ export function RaceTraceChart({
         viewBox={`0 0 ${svgW} ${svgH}`}
         className={compact ? 'deg-svg-trace' : 'deg-svg-modal'}
         role="img"
-        aria-label="相对参照车累计时间差轨迹图，纵轴为秒差，横轴为圈数"
+        aria-label="相对参照车累计时间差轨迹图，纵轴为秒差，横轴为圈数，悬停或点按查看精确数值"
         onMouseLeave={() => setHoverLap(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * svgW;
           const lap = Math.round(data.minLap + ((x - padL) / Math.max(1, plotW)) * lapSpan);
           setHoverLap(Math.max(data.minLap, Math.min(data.maxLap, lap)));
+        }}
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * svgW;
+          const lap = Math.round(data.minLap + ((x - padL) / Math.max(1, plotW)) * lapSpan);
+          const clamped = Math.max(data.minLap, Math.min(data.maxLap, lap));
+          setPinnedLap((prev) => (prev === clamped ? null : clamped));
         }}
       >
         {data.flagSpans.map((span, idx) => {
@@ -470,6 +481,8 @@ export function RacePaceChart({
   observation: PlayerObservation;
   compact?: boolean;
 }) {
+  const [hoverLap, setHoverLap] = useState<number | null>(null);
+  const [pinnedLap, setPinnedLap] = useState<number | null>(null);
   const data: RacePaceData = buildRacePaceData(observation);
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 106 : 225;
@@ -500,24 +513,34 @@ export function RacePaceChart({
     svgH - padB - ((Math.min(maxSec, Math.max(minSec, sec)) - minSec) / secSpan) * plotH;
 
   const playerIds = observation.cars.filter((c) => c.isPlayer).map((c) => c.driverId);
+  const inspectLap = hoverLap ?? pinnedLap;
+  const effectivePaceLap =
+    inspectLap !== null && inspectLap >= minLap && inspectLap <= maxLap ? inspectLap : null;
+  const paceHoverItems =
+    effectivePaceLap !== null
+      ? data.series
+          .slice(0, 3)
+          .map((s) => {
+            const pt = s.points.find((p) => p.lap === effectivePaceLap);
+            if (!pt) return null;
+            const stroke =
+              s.driverId === playerIds[0]
+                ? '#F04438'
+                : s.driverId === playerIds[1]
+                  ? '#F5B942'
+                  : '#38BDF8';
+            return { driverId: s.driverId, driverCode: s.driverCode, stroke, sec: pt.lapTimeSec };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+      : [];
 
   return (
     <div className="chart-block" data-testid="race-pace-chart">
       <div className="chart-subhead">
         <span className="muted-xs">
-          <strong>单圈节奏与5圈中位数</strong>（纵轴向下=更快，单位：秒/圈）
+          <strong>单圈节奏趋势</strong>（向下更快 · 折线=5圈中位数）
         </span>
-        <span className="muted-xs mono">
-          {data.series
-            .filter((s) => s.isPlayer)
-            .map(
-              (s) =>
-                `${s.driverCode} ${s.cleanSampleCount}圈${
-                  s.latestMedianSec !== null ? ` (${s.latestMedianSec.toFixed(1)}s)` : ''
-                }`,
-            )
-            .join(' · ')}
-        </span>
+        <span className="muted-xs">悬停/点按看单圈秒数</span>
       </div>
 
       {allPts.length === 0 ? (
@@ -529,7 +552,21 @@ export function RacePaceChart({
           viewBox={`0 0 ${svgW} ${svgH}`}
           className={compact ? 'deg-svg-trace' : 'deg-svg-modal'}
           role="img"
-          aria-label="车手单圈圈速与近5圈中位数变化图，纵轴为单圈秒数，横轴为圈数"
+          aria-label="车手单圈圈速与近5圈中位数变化图，纵轴为单圈秒数，横轴为圈数，悬停或点按查看精确数值"
+          onMouseLeave={() => setHoverLap(null)}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * svgW;
+            const lap = Math.round(minLap + ((x - padL) / Math.max(1, plotW)) * lapSpan);
+            setHoverLap(Math.max(minLap, Math.min(maxLap, lap)));
+          }}
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * svgW;
+            const lap = Math.round(minLap + ((x - padL) / Math.max(1, plotW)) * lapSpan);
+            const clamped = Math.max(minLap, Math.min(maxLap, lap));
+            setPinnedLap((prev) => (prev === clamped ? null : clamped));
+          }}
         >
           <line x1={padL} y1={padT} x2={padL} y2={svgH - padB} stroke="#2B303B" strokeWidth="1" />
           <line
@@ -608,6 +645,67 @@ export function RacePaceChart({
             );
           })}
 
+          {effectivePaceLap !== null && (
+            <g pointerEvents="none">
+              <line
+                x1={toX(effectivePaceLap)}
+                y1={padT}
+                x2={toX(effectivePaceLap)}
+                y2={svgH - padB}
+                stroke="#FFFFFF"
+                strokeWidth="0.9"
+                opacity="0.45"
+              />
+              {paceHoverItems.length > 0 &&
+                (() => {
+                  const hx = toX(effectivePaceLap);
+                  const tipW = compact ? 86 : 108;
+                  const rowH = compact ? 11.5 : 13.5;
+                  const tipH = (compact ? 14 : 16) + paceHoverItems.length * rowH;
+                  const placeLeft = hx + 8 + tipW > svgW - padR;
+                  const tipX = placeLeft
+                    ? Math.max(padL + 2, hx - 8 - tipW)
+                    : Math.min(svgW - padR - tipW - 2, hx + 8);
+                  const tipY = padT + 2;
+                  return (
+                    <g data-testid="pace-hover-tooltip">
+                      <rect
+                        x={tipX}
+                        y={tipY}
+                        width={tipW}
+                        height={tipH}
+                        rx="3"
+                        fill="rgba(10, 12, 17, 0.92)"
+                        stroke="rgba(148, 163, 184, 0.35)"
+                        strokeWidth="0.8"
+                      />
+                      <text
+                        x={tipX + 5}
+                        y={tipY + (compact ? 10 : 12)}
+                        fill="#CBD5E1"
+                        fontSize={compact ? 8.5 : 10}
+                        fontWeight="700"
+                      >
+                        第{effectivePaceLap}圈
+                      </text>
+                      {paceHoverItems.map((item, idx) => (
+                        <text
+                          key={`pace-tip-${item.driverId}`}
+                          x={tipX + 5}
+                          y={tipY + (compact ? 21 : 25) + idx * rowH}
+                          fill={item.stroke}
+                          fontSize={compact ? 8.5 : 10}
+                          fontWeight="700"
+                        >
+                          {item.driverCode} {formatLapTime(item.sec * 1000)}
+                        </text>
+                      ))}
+                    </g>
+                  );
+                })()}
+            </g>
+          )}
+
           <text x={3} y={padT + 6} fill="#8B92A1" fontSize={axisFont}>
             {maxSec.toFixed(1)}s
           </text>
@@ -639,21 +737,32 @@ export function StintHistoryChart({
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
   compact?: boolean;
 }) {
+  const [hoverDetail, setHoverDetail] = useState<string | null>(null);
+  const [pinnedDetail, setPinnedDetail] = useState<string | null>(null);
   const data: StintHistoryData = buildStintHistoryData(observation, multiStopPlans);
   const rowsToShow = compact ? data.rows.slice(0, 4) : data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);
   const takeoverBoundary = data.takeoverLap && data.takeoverLap > 1 ? data.takeoverLap : null;
+  const activeDetail = hoverDetail ?? pinnedDetail;
 
   return (
-    <div className="chart-block" data-testid="stint-history-chart">
+    <div
+      className="chart-block"
+      data-testid="stint-history-chart"
+      onMouseLeave={() => setHoverDetail(null)}
+    >
       <div className="chart-subhead">
         <span className="muted-xs">
-          <strong>胎段历史</strong>（第1–{totalLaps}圈 · 当前第{data.currentLap}圈）
+          <strong>胎段趋势</strong>（第1–{totalLaps}圈 · {takeoverBoundary ? `L${takeoverBoundary}接管` : `当前第${data.currentLap}圈`}）
         </span>
         <span className="muted-xs">
-          {takeoverBoundary
-            ? `斜纹=接管前 · 实色=模拟 · 黄线=L${takeoverBoundary}接管 · 虚线=计划/预测`
-            : '实色=模拟已跑 · 虚线=计划/预测'}
+          {activeDetail ? (
+            <span className="mono stint-detail-inline" data-testid="stint-detail-readout">
+              {activeDetail}
+            </span>
+          ) : (
+            '悬停/点按胎段看圈数与均速'
+          )}
         </span>
       </div>
 
@@ -678,6 +787,7 @@ export function StintHistoryChart({
                 const start = Math.max(1, stint.startLap);
                 const end = Math.max(start, stint.endLap);
                 const meta = COMPOUND_META[stint.compound];
+                const avgText = stint.avgCleanLapMs ? ` · 均速 ${formatLapTime(stint.avgCleanLapMs)}` : '';
                 const straddlesTakeover =
                   takeoverBoundary !== null && start < takeoverBoundary && end >= takeoverBoundary;
 
@@ -686,11 +796,13 @@ export function StintHistoryChart({
                   const preLen = Math.max(1, preEnd - start + 1);
                   const preLeft = ((start - 1) / totalLaps) * 100;
                   const preWidth = Math.min(100 - preLeft, (preLen / totalLaps) * 100);
+                  const preDetail = `${row.driverCode} ${meta.shortLabel} 接管前 L${start}–${preEnd} (${preLen}圈)`;
 
                   const simStart = takeoverBoundary;
                   const simLen = Math.max(1, end - simStart + 1);
                   const simLeft = ((simStart - 1) / totalLaps) * 100;
                   const simWidth = Math.min(100 - simLeft, (simLen / totalLaps) * 100);
+                  const simDetail = `${row.driverCode} ${meta.shortLabel} 模拟 L${simStart}–${end} (${simLen}圈${avgText})`;
 
                   return [
                     <div
@@ -702,7 +814,9 @@ export function StintHistoryChart({
                         backgroundColor: meta.color,
                         color: meta.textColor,
                       }}
-                      title={`${row.driverCode} ${meta.shortLabel} [接管前]: 第${start}–${preEnd}圈（共${preLen}圈）`}
+                      title={preDetail}
+                      onMouseEnter={() => setHoverDetail(preDetail)}
+                      onClick={() => setPinnedDetail((prev) => (prev === preDetail ? null : preDetail))}
                     >
                       <span>
                         {stint.compound}
@@ -718,7 +832,9 @@ export function StintHistoryChart({
                         backgroundColor: meta.color,
                         color: meta.textColor,
                       }}
-                      title={`${row.driverCode} ${meta.shortLabel} [接管后模拟]: 第${simStart}–${end}圈（共${simLen}圈）`}
+                      title={simDetail}
+                      onMouseEnter={() => setHoverDetail(simDetail)}
+                      onClick={() => setPinnedDetail((prev) => (prev === simDetail ? null : simDetail))}
                     >
                       <span>{simLen >= 2 && simWidth >= 6 ? `${stint.compound}·${simLen}` : ''}</span>
                     </div>,
@@ -729,6 +845,7 @@ export function StintHistoryChart({
                 const leftPct = ((start - 1) / totalLaps) * 100;
                 const lapLen = Math.max(1, end - start + 1);
                 const widthPct = Math.min(100 - leftPct, (lapLen / totalLaps) * 100);
+                const stintDetail = `${row.driverCode} ${meta.shortLabel} L${start}–${end} (${lapLen}圈${avgText})${stint.isRedFlagSwap ? ' [红旗换]' : ''}`;
                 return [
                   <div
                     key={`${row.driverId}-s${stint.stintIndex}`}
@@ -739,7 +856,9 @@ export function StintHistoryChart({
                       backgroundColor: meta.color,
                       color: meta.textColor,
                     }}
-                    title={`${row.driverCode} ${meta.shortLabel}: 第${start}–${end}圈（共${lapLen}圈）${stint.isRedFlagSwap ? ' [红旗免费换]' : ''}`}
+                    title={stintDetail}
+                    onMouseEnter={() => setHoverDetail(stintDetail)}
+                    onClick={() => setPinnedDetail((prev) => (prev === stintDetail ? null : stintDetail))}
                   >
                     <span>
                       {stint.compound}
@@ -756,6 +875,7 @@ export function StintHistoryChart({
                 const lapLen = Math.max(1, end - start + 1);
                 const widthPct = Math.max(4, Math.min(100 - leftPct, (lapLen / totalLaps) * 100));
                 const meta = COMPOUND_META[fut.compound];
+                const futDetail = `${row.driverCode} ${fut.label} L${start}–${end} (${fut.kind === 'planned' ? '已排计划' : '策略预测'})`;
                 return (
                   <div
                     key={`${row.driverId}-fut-${fIdx}`}
@@ -767,7 +887,9 @@ export function StintHistoryChart({
                       borderColor: meta.color,
                       color: meta.color,
                     }}
-                    title={`${row.driverCode} ${fut.label}（第${start}–${end}圈，${fut.kind === 'planned' ? '已排定计划' : '策略预测'}）`}
+                    title={futDetail}
+                    onMouseEnter={() => setHoverDetail(futDetail)}
+                    onClick={() => setPinnedDetail((prev) => (prev === futDetail ? null : futDetail))}
                   >
                     <span>
                       {fut.kind === 'planned' ? '计划 ' : '预测 '}
