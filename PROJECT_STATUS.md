@@ -15,7 +15,7 @@
   - Sprint 4 历史事实、版权许可与 22 项变量盘点：[docs/reports/SPRINT_4_HISTORICAL_AND_LICENSE_AUDIT.md](docs/reports/SPRINT_4_HISTORICAL_AND_LICENSE_AUDIT.md)
   - Sprint 4 真引擎离线校准、留出验证与反事实基准：[docs/reports/SPRINT_4_CALIBRATION_AND_BENCHMARK.md](docs/reports/SPRINT_4_CALIBRATION_AND_BENCHMARK.md)
   - Sprint 3 研究与审计基线：[docs/reports/SPRINT_3_UI_REDESIGN.md](docs/reports/SPRINT_3_UI_REDESIGN.md)、[docs/reports/SPRINT_3_MONACO_DATA_AUDIT.md](docs/reports/SPRINT_3_MONACO_DATA_AUDIT.md)、[docs/reports/SPRINT_3_F1M24_TYRE_STRATEGY_AUDIT.md](docs/reports/SPRINT_3_F1M24_TYRE_STRATEGY_AUDIT.md)
-- 仓库：3975117177l-maker/pitwall，公开；默认分支 `main`（本交接随本次提交并推送 `origin/main`）。
+- 仓库：3975117177l-maker/pitwall，公开；默认分支 `main`（接管前代码检查点已核对 `origin/main`）。
 - 真实完成：
   - Sprint 0 检查点：`e1f8f615f38da482713c58c4ea0d981cea3b8204`
   - Sprint 1 检查点：`f9a9c94b57e53e419cb221befb30235791b7e2c6`
@@ -45,28 +45,16 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套零 PII 本地漏斗 [telemetryFunnel.ts](apps/web/src/app/telemetryFunnel.ts)、运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制保留**：2022 摩纳哥与 2022 匈牙利已授权公开（`licensed`），`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续保留用于后续新增未授权分站草稿。
-  2. **产物体积优化空间**：公开主包 JS 为 `822 KB`、CSS `65.9 KB`，符合发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
+  2. **产物体积优化空间**：公开主包 JS 为 `826,220 B`、CSS `70,211 B`，符合发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期/交出方：2026-12-14 / Antigravity + Codex（本轮以 `gpt-6.3-astra` + `model_reasoning_effort=high` 委派 Codex 正式确立并重构 Pitwall 为 **Racing Red & Carbon Black（竞速红与碳黑）** 视觉体系；Codex 完成全部设计令牌与样式重构、移除紫蓝渐变/荧光黄绿/外发光与卡通矢量车，在收尾前命中配额上限后由 Antigravity 接手完成全量回归验证、10 张真实 Chrome 截图复核、GitHub 同步与新加坡线上服务器部署）。
-- 接收方：用户线上试玩与持续迭代评审。
-- 工作分支/上一代码检查点：main / `79bf57e`。
-- 关键代码定位：
-  - Racing Red & Carbon Black 统一设计变量：`apps/web/src/styles/design-tokens.css`（`--brand: #e10600`、`--bg: #090a0c`、`--panel: #16191e`、`--panel-elev: #1f232a`、`--text: #f7f8fa`）
-  - 全站视觉与质感统一：`apps/web/src/styles/{race-entry.css,pitwall.css}`（已删除 `apps/web/src/styles/grid-runner.svg`）
-- 实际变更摘要：
-  - 彻底移除紫蓝渐变（`#5034FF` / `#050720` / `#10183E`）、荧光黄绿（`#CEFF19`）、廉价外发光及大厅卡通矢量插画，改由纯正碳黑与石墨灰分层背景 + 高饱和竞速红（`#E10600`）品牌强调色 + 纯白主文字色驱动全站。
-  - 明确竞速红主次边界：品牌红仅聚焦品牌标识、核心 CTA（`接管策略组` / `继续比赛` / `BOX`）、精炼双斜杠与 2px 选中底线；高对比白底黑字圈数牌与中性面板确保车队涂装、真实胎种（软/中/硬/半雨/全雨）、旗帜、紫/绿/黄赛段、DRS 绿线、ERS 蓝与燃油橙/红清晰独立。
-- 验证（全部实测通过）：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、`vitest run` **12 文件 / 89 测试**全通过、`vite build` 通过、`scenarios:validate` **2/2 现实关卡**通过）。
-  - `node tests/e2e/sprint6-browser.mjs`（含 `strategy-continuity.mjs`）：通过（`consoleErrorCount=0` / `pageErrorCount=0`；四桌面分辨率有档/无档零纵向滚动、两站计时塔 20/20 行完整、右侧策略面板零溢出、`tyreTabStability: { baseStageH: 142.2, maxDriftPx: 0 }`、`tableOverflow=0`、移动端零横向溢出）。
-  - `node tests/e2e/v05-drs-map-browser.mjs`：通过（两站 DRS 自动开关、检测点与绿线亮标 0 错配）。
-  - 真实 Chrome 截图目视复核：已逐张审阅大厅、简报、匈牙利/摩纳哥工作台、五胎对比、多停规划、换胎浮层、暂停菜单、系统设置与移动端大厅/工作台，无紫蓝/荧光绿残留与外发光污染。
-- 线上部署与访问统计（新加坡阿里云 `pitwall-sg` / `47.84.122.212`）：
-  - 使用公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build --workspace=@pitwall/web` 原子更新 `/var/www/pitwall`（保留 `/var/www/pitwall-prev` 回退备份，不影响 `https://shiyingg.site/`）。
-  - 服务器已为 Pitwall 开启 Caddy JSON 访问日志（写入 `systemd-journald`）并安装 `/usr/local/bin/pitwall-stats`（通过 `ssh pitwall-sg pitwall-stats` 查看 PV/UV/趋势）。
-  - 线上访问地址：`https://pitwall.47-84-122-212.sslip.io/` 与 `http://47.84.122.212/`。
-- 明确下一步：
-  1. 刷新线上地址 `https://pitwall.47-84-122-212.sslip.io/` 体验正式版 Racing Red & Carbon Black 视觉效果。
-  2. 根据后续实际试玩反馈继续迭代功能或细节。
+- 日期与接收方：2026-12-15，Codex 接手 Pitwall 策略模拟项目。接管前 `main` 工作区干净，本地与 GitHub `origin/main` 的代码检查点均为 `ce04a36cae0fc69eec09fba0b2dbd21e66ab1d29`。关联 Antigravity 会话摘要显示空闲。
+- 上一轮交付：`ce04a36` 确立竞速红与碳黑视觉体系。设计变量位于 `apps/web/src/styles/design-tokens.css`，页面样式位于 `apps/web/src/styles/race-entry.css` 与 `apps/web/src/styles/pitwall.css`。上一轮部署与截图详情保存在该提交的交接记录。
+- 本轮实际验证：
+  - `npm run verify` 通过。12 个测试文件、89 项测试全通过，两个历史关卡校验通过。
+  - `npm run release:check` 通过，包括公开构建、包体预算、关卡隔离检查与 Python 离线测试。
+  - `node tests/e2e/sprint6-browser.mjs` 通过。Chrome 覆盖两站策略交互、20 倍速、存档恢复、完赛战报和桌面及移动视口，无控制台或页面异常。脚本已更新固定测试输出目录中的截图，本轮未逐张人工审图，也未单独重跑 DRS 地图脚本或使用实体手机试玩。
+  - [线上试玩入口](https://pitwall.47-84-122-212.sslip.io/) 返回 HTTP 200。线上主 JS 和 CSS 的 SHA-256 与本地公开构建一致。部署和访问统计操作沿用 `ce04a36` 交接。
+- 本轮仅更新并提交本地交接记录，未推送、修改产品代码或操作服务器。
+- 下一步：保留 Sprint 6 阶段门，收集摩纳哥和匈牙利的实际试玩反馈，按确认的反馈继续迭代。正式发布及发布窗口仍待人工审批。
