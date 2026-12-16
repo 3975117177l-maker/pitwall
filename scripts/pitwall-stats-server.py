@@ -179,6 +179,42 @@ def ranked_breakdown(counts, total, limit=8):
     return rows
 
 
+def visitor_key(raw_ip):
+    try:
+        address = ip_address(raw_ip)
+    except ValueError:
+        return None
+    if address.version == 6 and address.ipv4_mapped:
+        return address.ipv4_mapped
+    return address
+
+
+def summarize_retention(visit_dates, start_date, today_date):
+    active = returning = 0
+    cohorts = {n: {'eligible': 0, 'returned': 0} for n in (1, 7)}
+    offsets = {n: timedelta(days=n) for n in cohorts}
+    for dates in visit_dates.values():
+        if max(dates) < start_date:
+            continue
+        active += 1
+        first = min(dates)
+        if len(dates) > 1:
+            returning += 1
+        if first < start_date:
+            continue
+        for n, cohort in cohorts.items():
+            follow_up = first + offsets[n]
+            if follow_up < today_date:
+                cohort['eligible'] += 1
+                cohort['returned'] += follow_up in dates
+    return {
+        'active': active,
+        'returning': returning,
+        'd1': cohorts[1],
+        'd7': cohorts[7],
+    }
+
+
 def collect_stats(days: int) -> dict:
     # days == 0 means "since launch (2026-12-14)"
     now = datetime.now(CST)
@@ -198,7 +234,7 @@ def collect_stats(days: int) -> dict:
     if cached and (now_mono - cached[0]) < CACHE_TTL_SEC:
         return cached[1]
 
-    since_arg = start_dt.strftime('%Y-%m-%d %H:%M:%S %z')
+    since_arg = LAUNCH_DT.strftime('%Y-%m-%d %H:%M:%S %z')
     proc = subprocess.run(
         ['journalctl', '-u', 'caddy', '--since', since_arg, '-o', 'cat', '--no-pager'],
         capture_output=True, text=True, check=True, timeout=15,
@@ -223,6 +259,7 @@ def collect_stats(days: int) -> dict:
     region_visitors = defaultdict(set)
     channels = Counter()
     sources = Counter()
+    visit_dates = defaultdict(set)
 
     for line in proc.stdout.splitlines():
         line = line.strip()
@@ -246,7 +283,7 @@ def collect_stats(days: int) -> dict:
             continue
 
         dt = datetime.fromtimestamp(float(ts), CST)
-        if dt < start_dt:
+        if not LAUNCH_DT <= dt <= now:
             continue
 
         day = dt.strftime('%Y-%m-%d')
@@ -259,38 +296,45 @@ def collect_stats(days: int) -> dict:
         ref_list = headers.get('Referer') or ['']
         ref = ref_list[0] if isinstance(ref_list, list) and ref_list else str(ref_list)
 
-        if is_page_view(uri, method, status) and not is_bot(ua, uri):
-            pv_human += 1
-            uv_human.add(ip)
-            daily_pv[day] += 1
-            daily_uv[day].add(ip)
-            dev = device_type(ua)
-            devices[dev] += 1
-            hosts[host] += 1
-            path = uri.split('?', 1)[0]
-            paths[path] += 1
-            region = region_code(ip)
-            source, channel = attribution(uri, ref)
-            regions[region] += 1
-            region_visitors[region].add(ip)
-            channels[channel] += 1
-            sources[source] += 1
-            statuses[str(status)] += 1
-            if dt >= cutoff_24h:
-                hourly_24[dt.strftime('%m-%d %H:00')] += 1
-            region_devices[region][dev] += 1
-            region_sources[region][source] += 1
-            visit = {
-                'time': dt.strftime('%Y-%m-%d %H:%M:%S'),
-                'region': region,
-                'device': dev,
-                'host': host,
-                'uri': path,
-                'source': source,
-                'channel': channel,
-            }
-            recent_human.append(visit)
-            region_recent[region].append(visit)
+        if not is_page_view(uri, method, status) or is_bot(ua, uri):
+            continue
+        visitor = visitor_key(ip)
+        if visitor is not None:
+            visit_dates[visitor].add(dt.date())
+        if dt < start_dt:
+            continue
+
+        pv_human += 1
+        uv_human.add(ip)
+        daily_pv[day] += 1
+        daily_uv[day].add(ip)
+        dev = device_type(ua)
+        devices[dev] += 1
+        hosts[host] += 1
+        path = uri.split('?', 1)[0]
+        paths[path] += 1
+        region = region_code(ip)
+        source, channel = attribution(uri, ref)
+        regions[region] += 1
+        region_visitors[region].add(ip)
+        channels[channel] += 1
+        sources[source] += 1
+        statuses[str(status)] += 1
+        if dt >= cutoff_24h:
+            hourly_24[dt.strftime('%m-%d %H:00')] += 1
+        region_devices[region][dev] += 1
+        region_sources[region][source] += 1
+        visit = {
+            'time': dt.strftime('%Y-%m-%d %H:%M:%S'),
+            'region': region,
+            'device': dev,
+            'host': host,
+            'uri': path,
+            'source': source,
+            'channel': channel,
+        }
+        recent_human.append(visit)
+        region_recent[region].append(visit)
 
     daily_series = []
     cur = start_date
@@ -331,6 +375,7 @@ def collect_stats(days: int) -> dict:
             'desktopPv': devices['桌面端'],
             'mobilePv': devices['移动端'],
         },
+        'retention': summarize_retention(visit_dates, start_date, today_date),
         'regions': [
             {
                 'code': key, 'pv': count, 'uv': len(region_visitors[key]),
@@ -425,6 +470,11 @@ DASHBOARD_HTML = """<!doctype html>
   .kpi-sub { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
   .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; margin-bottom: 16px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .retention { margin-bottom: 16px; }
+  .retention .kpis { margin: 0; }
+  .retention .card { background: var(--well); min-width: 0; }
+  .retention .kpi-val { font-size: clamp(20px, 3vw, 27px); }
+  .retention-note { margin: 12px 0 0; line-height: 1.55; }
   .world-grid { align-items: start; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
   .world-map { width: 100%; aspect-ratio: 900 / 365; display: block; background: var(--well); border-radius: 6px; }
   .map-legend a { color: inherit; }
@@ -520,6 +570,33 @@ DASHBOARD_HTML = """<!doctype html>
       <div class="kpi-val" id="kDev">-</div>
       <div class="kpi-sub" id="kDevSub">桌面 / 移动</div>
     </div>
+  </section>
+
+  <section class="card retention" aria-labelledby="retentionTitle">
+    <h2 class="card-title" id="retentionTitle"><span class="t-left">回头客与留存</span><span class="t-sub">北京时间 · 去重 IP 估算</span></h2>
+    <div class="kpis">
+      <div class="card">
+        <div class="kpi-label">回头客</div>
+        <div class="kpi-val" id="retReturning">—</div>
+        <div class="kpi-sub" id="retReturningSub">所选时段内跨日回访</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">回头客占比</div>
+        <div class="kpi-val" id="retShare">—</div>
+        <div class="kpi-sub" id="retShareSub">回访 IP / 活跃 IP</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">次日留存</div>
+        <div class="kpi-val" id="retD1">—</div>
+        <div class="kpi-sub" id="retD1Sub">首次到访后的第 1 天</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">第 7 日留存</div>
+        <div class="kpi-val" id="retD7">—</div>
+        <div class="kpi-sub" id="retD7Sub">首次到访后的第 7 天</div>
+      </div>
+    </div>
+    <p class="kpi-sub retention-note">同一 IP 在不同日期访问才算回访。留存仅统计所选时段首次出现、且已完整观察到目标日的访客。首次出现以 12 月 14 日起保留的访问日志为准。</p>
   </section>
 
   <section class="grid-2 world-grid" aria-label="用户地域分布">
@@ -839,6 +916,20 @@ DASHBOARD_HTML = """<!doctype html>
   new ResizeObserver(paintMap).observe(worldMap);
   loadWorldMap();
 
+  function renderRetention(data) {
+    const percent = (part, total) => total ? (100 * part / total).toFixed(1) + '%' : '—';
+    document.getElementById('retReturning').textContent = data.returning;
+    document.getElementById('retReturningSub').textContent = data.returning + ' 个 IP 在所选时段再次到访';
+    document.getElementById('retShare').textContent = percent(data.returning, data.active);
+    document.getElementById('retShareSub').textContent = data.returning + ' / ' + data.active + ' 个活跃 IP';
+    for (const [id, cohort] of [['retD1', data.d1], ['retD7', data.d7]]) {
+      document.getElementById(id).textContent = percent(cohort.returned, cohort.eligible);
+      document.getElementById(id + 'Sub').textContent = cohort.eligible
+        ? cohort.returned + ' / ' + cohort.eligible + ' 个符合观察条件的 IP'
+        : '所选时段暂无完整观察样本';
+    }
+  }
+
   let latestRequest = 0;
 
   async function loadStats() {
@@ -862,6 +953,7 @@ DASHBOARD_HTML = """<!doctype html>
       document.getElementById('kDev').textContent = devTotal ? `${deskPct}% / ${mobPct}%` : '暂无';
       document.getElementById('kDevSub').textContent = `桌面 ${s.desktopPv} 次 · 移动 ${s.mobilePv} 次`;
 
+      renderRetention(data.retention);
       renderDailyChart(data.daily);
       renderHourlyChart(data.hourly24);
       updateRegions(data.regions);
