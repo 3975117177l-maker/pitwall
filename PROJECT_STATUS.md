@@ -49,12 +49,10 @@
   3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
-- 日期与接收方：2026-12-15，Codex 接手 Pitwall 策略模拟项目。接管前 `main` 工作区干净，本地与 GitHub `origin/main` 的代码检查点均为 `ce04a36cae0fc69eec09fba0b2dbd21e66ab1d29`。关联 Antigravity 会话摘要显示空闲。
-- 上一轮交付：`ce04a36` 确立竞速红与碳黑视觉体系。设计变量位于 `apps/web/src/styles/design-tokens.css`，页面样式位于 `apps/web/src/styles/race-entry.css` 与 `apps/web/src/styles/pitwall.css`。上一轮部署与截图详情保存在该提交的交接记录。
-- 本轮实际验证：
-  - `npm run verify` 通过。12 个测试文件、89 项测试全通过，两个历史关卡校验通过。
-  - `npm run release:check` 通过，包括公开构建、包体预算、关卡隔离检查与 Python 离线测试。
-  - `node tests/e2e/sprint6-browser.mjs` 通过。Chrome 覆盖两站策略交互、20 倍速、存档恢复、完赛战报和桌面及移动视口，无控制台或页面异常。脚本已更新固定测试输出目录中的截图，本轮未逐张人工审图，也未单独重跑 DRS 地图脚本或使用实体手机试玩。
-  - [线上试玩入口](https://pitwall.47-84-122-212.sslip.io/) 返回 HTTP 200。线上主 JS 和 CSS 的 SHA-256 与本地公开构建一致。部署和访问统计操作沿用 `ce04a36` 交接。
-- 本轮仅更新并提交本地交接记录，未推送、修改产品代码或操作服务器。
-- 下一步：保留 Sprint 6 阶段门，收集摩纳哥和匈牙利的实际试玩反馈，按确认的反馈继续迭代。正式发布及发布窗口仍待人工审批。
+
+- 日期与接收方：2026-12-16，Codex 接手 Antigravity 的 Pitwall 私有访问统计任务。上一产品代码检查点为 `ce04a36cae0fc69eec09fba0b2dbd21e66ab1d29`，上一交接提交为 `19c6e44`。
+- 实现：[私有访问统计服务](scripts/pitwall-stats-server.py) 增加地域 PV/UV、分享渠道和来源分类。数据来自 2026-12-14 起服务器仍保留的 Caddy 日志，沿用 PV 和去重 IP 口径。地域使用 DB-IP Country Lite 在服务器本地匹配。来源优先采用 UTM，其次根据来源域名归类。最近访问列表与接口用地域代替原始访客 IP，访问路径省略查询参数。
+- 部署：已更新 `pitwall-sg` 的 `/usr/local/bin/pitwall-stats-server`，DB-IP 2026-12 数据位于 `/var/lib/pitwall-stats/dbip-country-lite.csv.gz`。旧版备份为 `/usr/local/bin/pitwall-stats-server.bak-codex-20261216-120621`。沿用现有私有入口 `/_stats/` 和回环监听 `127.0.0.1:18788`。本轮仅发布现有私有看板更新，公开游戏正式发布仍待阶段审批。
+- 验证：`npm run verify` 通过（89 项测试、两个关卡校验通过）。Python 合成日志验证机器人过滤、UTC+8 时段下的统计、UTM/来源分类、IPv4/IPv6 和各统计合计。线上 API 回算成功，12:07 的截图记录 871 PV、590 个去重 IP。Chrome 经 SSH 隧道验证 1440px 和 390px，确认三块数据、日期切换、零页面横向溢出和零浏览器报错。公开访问验证后台页面与 API 未登录均返回 401，游戏首页返回 200。
+- 边界：地域是 IP 所属国家或地区的估算。未传递 UTM 或来源的历史访问无法精确拆分。访问筛选基于日志规则，保留时间受 journald 轮转影响。本轮未单独重跑赛事浏览器回归，也未使用管理员密码验证公开网关的登录流程。
+- 下一步：按实际推广渠道使用 `utm_source` 标记链接，例如抖音使用 `utm_source=douyin&utm_medium=share`，之后可在私有看板核对渠道数据。本次仓库提交仅在本地。
