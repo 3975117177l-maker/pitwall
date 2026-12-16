@@ -52,6 +52,8 @@ export interface PitLaneDef {
   laneLengthM: number;
   baseTransitMs: number;
   baseServiceMs: number;
+  /** Estimate rival opportunity cost from the authored entry/exit geometry and phase pace. */
+  rivalPitLossModel?: 'track_bypass';
   doubleStackResetMs?: number;
   normalSigmaMs?: number;
   slowStopProb?: number;
@@ -199,6 +201,9 @@ export interface InitialTyreSetSpec {
 
 export interface InitialCarSpec {
   driverId: string;
+  retirementReason?: string;
+  /** Estimated pace loss for damage sustained before the takeover. */
+  damagePaceLossMs?: number;
   completedLaps: number;
   lapDistanceM: number;
   currentLapTimeMs: number;
@@ -284,6 +289,10 @@ export interface WeatherScheduleEvent {
 export interface RaceControlScheduleEvent {
   id: string;
   atMs: number;
+  /** Optional race-progress guard, using the leader's current lap. */
+  atLeaderLap?: number;
+  /** A car to retire when this historical safety-car event is triggered. */
+  retireDriverId?: string;
   kind:
     | 'LOCAL_YELLOW_ON'
     | 'LOCAL_YELLOW_OFF'
@@ -299,6 +308,7 @@ export interface ScenarioObjective {
   id: string;
   label: string;
   targetPosition: number;
+  targetTeamPoints?: number;
   description: string;
 }
 
@@ -389,6 +399,7 @@ export interface ScenarioCatalogEntry {
   tags: string[];
   circuitName: string;
   circuitLengthM: number;
+  trackPoints: Point2D[];
   takeoverLap: number;
   scheduledLaps: number;
   driverCount: number;

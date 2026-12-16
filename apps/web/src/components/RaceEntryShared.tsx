@@ -1,10 +1,22 @@
-import type { SaveSlotSummary } from '@pitwall/contracts';
+import type { Point2D, SaveSlotSummary } from '@pitwall/contracts';
 import { raceDisplayTitle } from '../app/raceEntry.js';
 import type { SaveCompatibilityResult } from '../app/saveManager.js';
 
 export interface RaceEntrySave {
   summary: SaveSlotSummary;
   compatibility: SaveCompatibilityResult;
+}
+
+export function RaceTrackArtwork({ points }: { points: Point2D[] }) {
+  const line = points.map(({ x, y }) => `${x},${y}`).join(' ');
+  const start = points[0];
+  return (
+    <svg className="race-track-artwork" viewBox="0 0 600 360" aria-hidden="true">
+      <polygon points={line} className="race-track-artwork-outline" />
+      <polygon points={line} className="race-track-artwork-line" />
+      {start && <circle cx={start.x} cy={start.y} r="5" />}
+    </svg>
+  );
 }
 
 export function RaceEntryHeader({

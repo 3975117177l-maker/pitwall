@@ -10,6 +10,7 @@ import type {
 import { buildRivalObservation } from '../core/observation.js';
 import { computeStandings } from '../core/ranking.js';
 import { emitDiagnostic } from '../core/scheduler.js';
+import { calculatePitLossMs } from '../pit/pitModel.js';
 import { canPitNow } from '../race-control/rulesEngine.js';
 import { advanceTyreState, evaluateCompoundLapTimeMs } from '../tyres/tyreModel.js';
 
@@ -25,6 +26,9 @@ function simulateStintTotalMs(args: {
   let wear = args.startWear;
   let temp = args.startTemp;
   let total = 0;
+  // A neutralization is temporary. Use a short estimate and model the rest of
+  // the stint at green-flag temperature without reading future race control.
+  const neutralLaps = args.obs.phase === 'safety_car' ? 2 : args.obs.phase === 'vsc' ? 1 : 0;
   for (let i = 0; i < args.laps; i += 1) {
     total += evaluateCompoundLapTimeMs({
       circuit: args.state.circuit,
@@ -45,7 +49,7 @@ function simulateStintTotalMs(args: {
       lapFraction: 1,
       avgWetness: args.obs.weather.avgWetness,
       trackTempC: args.obs.weather.trackTempC,
-      racePhase: args.obs.phase,
+      racePhase: i < neutralLaps ? args.obs.phase : 'running',
     });
     wear = next.wear;
     temp = next.temperatureNorm;
@@ -167,6 +171,7 @@ function evaluateStayVsMultiStop(args: {
   car: CarState;
   obs: RivalObservation;
   risk: StrategyRiskProfile;
+  effectivePitCostMs: number;
 }): {
   action: 'stay' | 'box_now';
   targetCompound: TyreCompound;
@@ -174,7 +179,7 @@ function evaluateStayVsMultiStop(args: {
   planKind: '0-stop' | '1-stop' | '2-stop';
   reactiveReason?: string;
 } {
-  const { state, car, obs, risk } = args;
+  const { state, car, obs, risk, effectivePitCostMs } = args;
   const driverMgmt = state.drivers[car.driverId]?.tyreManagement ?? 0.85;
   const remainingLaps = Math.max(1, Math.min(28, state.scheduledLaps - obs.ownCar.completedLaps));
   const riskCfg = getRiskAdjustments(risk);
@@ -217,10 +222,6 @@ function evaluateStayVsMultiStop(args: {
     }
     return false;
   });
-
-  const rawPitLoss = state.circuit.pitLane.baseTransitMs + state.circuit.pitLane.baseServiceMs - 9000;
-  const effectivePitCostMs =
-    obs.phase === 'vsc' || obs.phase === 'safety_car' ? rawPitLoss * 0.58 : rawPitLoss;
 
   const trafficCtx = estimateRejoinTrafficContext({
     state,
@@ -521,6 +522,12 @@ export function evaluateRivalCommands(
   }
 
   const teamMap = new Map(state.season.teams.map((t) => [t.id, t]));
+  const { baseTransitMs, baseServiceMs, rivalPitLossModel } = state.circuit.pitLane;
+  const baseLaneDurationMs = baseTransitMs + baseServiceMs;
+  const neutralized = state.phase === 'vsc' || state.phase === 'safety_car';
+  const effectivePitCostMs = rivalPitLossModel === 'track_bypass'
+    ? calculatePitLossMs(state, baseLaneDurationMs)
+    : (baseLaneDurationMs - 9_000) * (neutralized ? 0.58 : 1);
   const commands: RaceCommand[] = [];
   const decisionCooldownMs = 12_000;
   let cachedStandings: ReturnType<typeof computeStandings> | null = null;
@@ -599,9 +606,6 @@ export function evaluateRivalCommands(
       continue;
     }
 
-    const rawPitLoss = state.circuit.pitLane.baseTransitMs + state.circuit.pitLane.baseServiceMs - 9000;
-    const effectivePitCostMs =
-      obs.phase === 'vsc' || obs.phase === 'safety_car' ? rawPitLoss * 0.58 : rawPitLoss;
     const contextSig = buildPublicContextSignature({ state, obs, effectivePitCostMs });
     const contextChanged = Boolean(car.lastRivalContextSig && car.lastRivalContextSig !== contextSig);
     const staggerMs = (idx % 5) * 750;
@@ -624,7 +628,7 @@ export function evaluateRivalCommands(
     car.lastRivalDecisionMs = nextTimeMs;
     car.lastRivalContextSig = contextSig;
     const teamRisk = teamMap.get(car.teamId)?.strategyRisk ?? 'balanced';
-    const decision = evaluateStayVsMultiStop({ state, car, obs, risk: teamRisk });
+    const decision = evaluateStayVsMultiStop({ state, car, obs, risk: teamRisk, effectivePitCostMs });
 
     const desiredPace = decideRivalPaceMode(car, obs, decision.action);
     if (desiredPace !== car.paceMode) {

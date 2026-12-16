@@ -67,6 +67,7 @@ export function listScenarios(): ScenarioCatalogEntry[] {
       tags: [...raw.scenario.tags],
       circuitName: raw.circuit.name,
       circuitLengthM: raw.circuit.lengthM,
+      trackPoints: raw.circuit.trackPoints,
       takeoverLap: raw.scenario.takeoverLap ?? 2,
       scheduledLaps: raw.scenario.scheduledLaps,
       driverCount: raw.scenario.initialCars.length,

@@ -1,11 +1,31 @@
 import type { ScenarioBundle } from '@pitwall/contracts';
 
-/**
- * Isolated registry for future `licenseStatus: pending` scenario drafts.
- * Excluded automatically from standard public builds unless
- * `VITE_ENABLE_PENDING_SCENARIOS=true`.
- *
- * Note: `hist-2022-monaco-01` and `hist-2022-hungary-01` were licensed and
- * promoted into the public registry (`registry.ts`).
- */
-export const PENDING_RAW_SCENARIOS: Record<string, ScenarioBundle> = {};
+declare global {
+  interface ImportMeta {
+    glob<T>(glob: string, options: { eager: true; import: 'default' }): Record<string, T>;
+  }
+}
+
+// Vite inlines local preview files here. Node tools load the same bundles
+// directly from disk, and the public build replaces this module.
+function readLocalDrafts(): Record<string, unknown> {
+  try {
+    return import.meta.glob('../../../content/scenarios/hist-2022-silverstone-01/*.json', {
+      eager: true,
+      import: 'default',
+    });
+  } catch (error) {
+    if (typeof import.meta.glob === 'undefined') return {};
+    throw error;
+  }
+}
+
+const draftFiles = readLocalDrafts();
+const prefix = '../../../content/scenarios/hist-2022-silverstone-01/';
+const files = ['circuit', 'season', 'drivers', 'ruleset', 'scenario'] as const;
+const bundle = Object.fromEntries(files.map((key) => [key, draftFiles[prefix + key + '.json']]));
+
+export const PENDING_RAW_SCENARIOS: Record<string, ScenarioBundle> =
+  files.every((key) => bundle[key] !== undefined)
+    ? { 'hist-2022-silverstone-01': bundle as unknown as ScenarioBundle }
+    : {};

@@ -1,6 +1,6 @@
 import type { ScenarioCatalogEntry } from '@pitwall/contracts';
 import { getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
-import { RaceEntryHeader, RaceEntrySaveBar, type RaceEntrySave } from './RaceEntryShared.js';
+import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface RaceLobbyProps {
   scenarios: ScenarioCatalogEntry[];
@@ -34,7 +34,7 @@ export function RaceLobby({
         {loadWarning && <p className="race-entry-notice" role="alert">{loadWarning}</p>}
         {savedSlot && <RaceEntrySaveBar slot={savedSlot} onResume={onContinueGame} onDelete={onDeleteSave} />}
 
-        <section className="race-lobby-grid" aria-label="选择赛事">
+        <section className="race-lobby-grid" data-card-count={scenarios.length} aria-label="选择赛事">
           {scenarios.map((scenario) => {
             const presentation = getRacePresentation(scenario.id);
             return (
@@ -46,7 +46,9 @@ export function RaceLobby({
                 onClick={() => onSelectScenario(scenario.id)}
               >
                 <span className="race-entry-visual">
-                  {presentation && <img src={`/images/${presentation.image}`} alt="" />}
+                  {presentation
+                    ? <img src={`/images/${presentation.image}`} alt="" />
+                    : <RaceTrackArtwork points={scenario.trackPoints} />}
                 </span>
                 <span className="race-card-session">
                   <b className="race-entry-number">L{scenario.takeoverLap}</b> 接管

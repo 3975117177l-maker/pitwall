@@ -222,7 +222,7 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing &
   });
 
   it('exposes complete catalog metadata for scenario selection cards across licensed historical races', () => {
-    const scenarios = listScenarios();
+    const scenarios = listScenarios().filter((entry) => entry.licenseStatus === 'licensed');
     expect(scenarios.map((s) => s.id)).toEqual([
       'hist-2022-monaco-01',
       'hist-2022-hungary-01',

@@ -71,6 +71,13 @@ export function getPitBypassSpanM(state: RaceState): number {
   return lengthM - pitLane.entryM + pitLane.exitM;
 }
 
+export function calculatePitLossMs(state: RaceState, laneDurationMs: number): number {
+  const phaseFactor = Math.max(0.42, state.ruleset.speedLimitFactorByPhase[state.phase] ?? 1);
+  const equivalentTrackMs =
+    (getPitBypassSpanM(state) / state.circuit.lengthM) * state.circuit.baseLapTimeMs / phaseFactor;
+  return Math.max(1200, Math.round(laneDurationMs - equivalentTrackMs));
+}
+
 export function advanceCarInPit(
   state: RaceState,
   car: CarState,
@@ -264,14 +271,7 @@ export function advanceCarInPit(
     if (car.pitProgressMs >= car.pitTargetMs) {
       const entryTime = car.pitEntrySimTimeMs ?? state.raceClock.elapsedMs - totalEstimatedPitMs;
       const actualPitDurationMs = Math.max(0, state.raceClock.elapsedMs - entryTime);
-      const phaseFactor = Math.max(
-        0.42,
-        state.ruleset.speedLimitFactorByPhase[state.phase] ?? 1.0,
-      );
-      const baseTrackSpeed = lengthM / (state.circuit.baseLapTimeMs / 1000);
-      const effectiveTrackSpeed = baseTrackSpeed * phaseFactor;
-      const equivalentTrackMs = (bypassSpanM / effectiveTrackSpeed) * 1000;
-      const pitLossMs = Math.max(1200, Math.round(actualPitDurationMs - equivalentTrackMs));
+      const pitLossMs = calculatePitLossMs(state, actualPitDurationMs);
 
       car.totalPitLossMs += pitLossMs;
       car.path = 'track';

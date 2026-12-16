@@ -1,7 +1,7 @@
 import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
 import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { COMPOUND_META } from './format.js';
-import { RaceEntryHeader, RaceEntrySaveBar, type RaceEntrySave } from './RaceEntryShared.js';
+import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface BriefingScreenProps {
   loadWarning: string | null;
@@ -47,7 +47,9 @@ export function BriefingScreen({
           <section className="race-briefing-story">
             <div className="race-briefing-hero">
               <div className="race-entry-visual">
-                {presentation && <img src={`/images/${presentation.image}`} alt="" />}
+                {presentation
+                  ? <img src={`/images/${presentation.image}`} alt="" />
+                  : <RaceTrackArtwork points={circuit.trackPoints} />}
               </div>
               <div className="race-briefing-headline">
                 <span className="race-entry-label">赛前简报 <span aria-hidden="true">/</span> {circuit.name}</span>
@@ -76,7 +78,7 @@ export function BriefingScreen({
                 </span>
               </div>
               <div>
-                <dt>预计进站损失</dt>
+                <dt>预计维修区用时</dt>
                 <dd className="race-entry-number">{metrics.pitLossSec.toFixed(1)}<small> 秒</small></dd>
                 <span>通行 + 换胎</span>
               </div>

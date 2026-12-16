@@ -154,6 +154,14 @@ function buildSummary(state: RaceState, standings: ReturnType<typeof computeStan
   const worstPos = Math.max(...playerResults.map((r) => r.position));
 
   const objectivesMet = state.objectives.map((obj) => {
+    if (obj.targetTeamPoints !== undefined) {
+      return {
+        id: obj.id,
+        label: obj.label,
+        met: playerPoints >= obj.targetTeamPoints,
+        detail: `车队 ${playerPoints} 分 / 目标 ${obj.targetTeamPoints} 分`,
+      };
+    }
     const isDouble = obj.id.includes('double') || obj.description.includes('两名');
     const met = isDouble ? worstPos <= obj.targetPosition : bestPos <= obj.targetPosition;
     return {
@@ -250,6 +258,7 @@ export function buildPlayerObservation(
       isOutLap: car.isOutLap,
       usedDryCompounds: [...car.usedDryCompounds],
       paceMode: car.paceMode,
+      ...(car.damagePaceLossMs !== undefined && { damagePaceLossMs: car.damagePaceLossMs }),
       ersMode: car.ersMode,
       ersEnergyPct: Math.round(car.ersEnergyPct),
       ersLapDeployPct: Math.round(car.ersLapDeployPct),

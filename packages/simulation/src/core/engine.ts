@@ -139,6 +139,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
 
     return {
       driverId: spec.driverId,
+      ...(spec.damagePaceLossMs !== undefined && { damagePaceLossMs: spec.damagePaceLossMs }),
       teamId: profile.teamId,
       isPlayer,
       startPosition: startPosMap.get(spec.driverId) ?? 1,
@@ -186,8 +187,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       fuelBurnPerLapKg: fuelInit.fuelBurnPerLapKg,
       fuelDeltaLaps: fuelInit.fuelDeltaLaps,
       teamOrder: 'free',
-      status: 'running',
-      retirementReason: null,
+      status: spec.retirementReason ? 'retired' : 'running',
+      retirementReason: spec.retirementReason ?? null,
       finishTimeMs: null,
       pitStops: spec.pitStops,
       totalPitLossMs: 0,

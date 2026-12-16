@@ -25,5 +25,7 @@ tools/data-pipeline/output/
 tools/data-pipeline/tmp/
 tools/data-pipeline/.cache/
 .fastf1-cache/
+# Rights-pending Silverstone data built from local timing research
+/content/scenarios/hist-2022-silverstone-01/
 # OS
 .DS_Store

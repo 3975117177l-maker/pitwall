@@ -138,6 +138,7 @@ export function buildIsolatedBranchStateFromObservation(
       tyreInventory: estimatedRivalInventory,
       usedDryCompounds: [...view.usedDryCompounds],
       paceMode: view.paceMode,
+      ...(view.damagePaceLossMs !== undefined && { damagePaceLossMs: view.damagePaceLossMs }),
       ersMode: view.ersMode ?? 'balanced',
       ersEnergyPct: view.ersEnergyPct ?? 72,
       ersLapDeployPct: view.ersLapDeployPct ?? 0,

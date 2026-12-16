@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RaceCommand } from '@pitwall/contracts';
 import { getSynWetStreet01Bundle } from '@pitwall/scenarios/fixtures';
+import { applyScheduledRaceControl } from './race-control/raceControl.js';
 import {
   advanceUntil,
   buildPlayerObservation,
@@ -40,6 +41,34 @@ function assertRaceInvariants(state: ReturnType<typeof initialize>): void {
 
 describe('Simulation pure kernel invariants (Sprint 0)', () => {
   const bundle = getSynWetStreet01Bundle();
+
+  it('applies a scheduled retirement and restart once, at the configured leader laps', () => {
+    const state = initialize(bundle, 42);
+    const driver = state.cars.find((car) => !car.isPlayer)!;
+    const atMs = state.simulationTimeMs + FIXED_STEP_MS;
+    const currentLap = state.leaderCompletedLaps + 1;
+    state.raceControlSchedule = [
+      { id: 'test-sc', atMs, atLeaderLap: currentLap + 1, kind: 'GLOBAL_SC_ON', retireDriverId: driver.driverId, reason: 'mechanical' },
+      { id: 'test-green', atMs, atLeaderLap: currentLap + 3, kind: 'GLOBAL_GREEN_RESUME', reason: 'restart' },
+    ];
+    const events: ReturnType<typeof step>['events'] = [];
+    applyScheduledRaceControl(state, atMs, events, []);
+    expect(driver.status).toBe('running');
+    expect(events).toHaveLength(0);
+
+    state.leaderCompletedLaps += 1;
+    applyScheduledRaceControl(state, atMs, events, []);
+    expect(driver.status).toBe('retired');
+    expect(state.phase).toBe('safety_car');
+    expect(events.filter((event) => event.type === 'CAR_RETIRED')).toHaveLength(1);
+
+    state.leaderCompletedLaps += 2;
+    applyScheduledRaceControl(state, atMs, events, []);
+    applyScheduledRaceControl(state, atMs, events, []);
+    expect(state.phase).toBe('running');
+    expect(events.filter((event) => event.type === 'SC_RESTART')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'CAR_RETIRED')).toHaveLength(1);
+  });
 
   it('does not mutate frozen input state on step or advanceUntil', () => {
     const s0 = deepFreeze(initialize(bundle, 42));

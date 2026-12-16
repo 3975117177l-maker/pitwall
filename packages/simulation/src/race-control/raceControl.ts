@@ -152,7 +152,11 @@ export function applyScheduledRaceControl(
   diagnostics: DiagnosticLogEntry[],
 ): void {
   for (const rcEvt of state.raceControlSchedule) {
-    if (rcEvt.atMs > nextTimeMs || state.appliedRaceControlEventIds.includes(rcEvt.id)) {
+    if (
+      rcEvt.atMs > nextTimeMs ||
+      (rcEvt.atLeaderLap !== undefined && state.leaderCompletedLaps + 1 < rcEvt.atLeaderLap) ||
+      state.appliedRaceControlEventIds.includes(rcEvt.id)
+    ) {
       continue;
     }
     state.appliedRaceControlEventIds.push(rcEvt.id);
@@ -190,6 +194,34 @@ export function applyScheduledRaceControl(
       GLOBAL_RED_ON: 'red_flag',
       GLOBAL_GREEN_RESUME: 'running',
     } as const;
+    if (rcEvt.retireDriverId) {
+      const car = state.cars.find((entry) => entry.driverId === rcEvt.retireDriverId);
+      if (car?.status === 'running') {
+        car.status = 'retired';
+        car.retirementReason = rcEvt.reason;
+        const pending = car.activePitCommandId ? state.commandRecords[car.activePitCommandId] : undefined;
+        if (pending && pending.status !== 'completed') {
+          pending.status = 'cancelled';
+          pending.updatedAtMs = nextTimeMs;
+        }
+        car.pendingPitCompound = null;
+        car.pendingPitSetId = null;
+        car.activePitCommandId = null;
+        const box = state.pitResources.boxes[car.teamId];
+        if (box) {
+          if (box.occupiedByDriverId === car.driverId) box.occupiedByDriverId = null;
+          box.queueDriverIds = box.queueDriverIds.filter((id) => id !== car.driverId);
+        }
+        emitEvent(state, events, {
+          simulationTimeMs: nextTimeMs,
+          priority: EVENT_PRIORITY.RACE_CONTROL,
+          type: 'CAR_RETIRED',
+          driverId: car.driverId,
+          message: rcEvt.reason,
+          payload: { lap: car.completedLaps + 1, reason: rcEvt.reason },
+        });
+      }
+    }
     transitionRacePhase(
       state,
       nextPhaseMap[rcEvt.kind],

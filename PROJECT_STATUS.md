@@ -2,7 +2,9 @@
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
 - 当前阶段：**Sprint 6（性能优化、关卡生产标准化、版本化存档恢复、成绩分享、缺陷修复与发布准备）已完成并通过全量回归与发布门禁，停止于 Sprint 6，等待正式发布人工审批**；当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前新增关卡：**2022 英国大奖赛银石 L38 接管，本地预览 1.0.0**。赛事数据状态为 `pending`，正式包仍仅含已授权关卡。
 - 研究、规范与审查报告：
+  - [2022 银石研发预览、数据授权与对照实测](docs/reports/SILVERSTONE_2022_PREVIEW.md)
   - **大胆高对比高饱和竞技视觉重塑研究与验收报告（Codex High）**：[docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md](docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md)
   - **统一四层视觉设计体系与组件质感重构报告（Codex High）**：[docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md](docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md)
   - **全流程 UI/UX、菜单、过渡与顶栏重构报告（Codex High）**：[docs/reports/UI_UX_FLOW_AND_MENU_REDESIGN.md](docs/reports/UI_UX_FLOW_AND_MENU_REDESIGN.md)
@@ -50,9 +52,9 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期与接收方：2026-12-16，Codex 实现试玩漏斗。上一代码检查点为 `2414861`。
-- 实现：[浏览器事件模块](apps/web/src/app/telemetryFunnel.ts) 复用大厅、开赛或读档、首次 BOX 指令及完赛事件。每次大厅到首次比赛使用随机内存标识，累计阶段可乱序合并，刷新页面不沿用标识。上报只包含该标识与阶段，复用站点现有 Caddy 日志。开赛率以大厅为分母，BOX 指令和完赛率各以开赛为分母。
-- [私有看板统计服务](scripts/pitwall-stats-server.py) 按大厅样本首条报告日期筛选并聚合。数据开始于试运行构建启用上报之后，不回填历史 PV。浏览器扩展、断网等可导致漏报。
-- 部署：私有看板源码已部署到 `pitwall-sg:/usr/local/bin/pitwall-stats-server`。旧版备份 `/usr/local/bin/pitwall-stats-server.bak-funnel-20261216-175150`。现有公开试玩前端未变更，线上漏斗暂无样本。
-- 验证：`npm run verify` 通过，89 项测试与两关卡校验通过。合成日志验证乱序去重、日期筛选、机器人/无效报告排除、完赛可跳过进站与 PV 隔离。真实 Chrome 通过匈牙利比赛大厅到完赛的四个事件，并在 1440px 与 390px 的本地看板核对数据。线上私有 API 验证空样本，公开看板与 API 未登录返回 401，游戏首页返回 200。本轮未另跑全量赛事浏览器脚本或使用管理员凭据登录公开网关。
-- 下一步：待批准公开试玩部署后，用 `VITE_ENABLE_PENDING_SCENARIOS=false VITE_ENABLE_PLAY_FUNNEL=true npm run build --workspace=@pitwall/web` 构建并原子替换现有试玩产物，再核验真实上报。默认构建禁用上报。代码只提交到本地，正式发布审批仍独立。
+- 日期与接收方：2026-12-16，Codex。上一代码检查点为 `ad10af6`。
+- 实现：新增[银石数据生成器](tools/data-pipeline/scenarios/build_silverstone_preview.py)，生成仅本机保留的五文件关卡。法拉利双车 L38 接管并跑至 L52，领跑圈 39 安全车连动奥康故障退赛，L43 绿旗。复用所有既有策略、预测、地图、计时、存档及复盘界面，新增车队积分目标和赛道线形封面。安装与证据见[研发预览报告](docs/reports/SILVERSTONE_2022_PREVIEW.md)。
+- 关键定位：[初始化](packages/simulation/src/core/engine.ts)、[赛控](packages/simulation/src/race-control/raceControl.ts)、[对手策略](packages/simulation/src/rivals/rivalAi.ts)、[进站净损失](packages/simulation/src/pit/pitModel.ts)、[授权隔离入口](packages/scenarios/src/pendingScenarios.ts)。
+- 验证：`npm run verify` 通过 90 项测试、三个关卡校验及公开构建。 `npm run release:check` 通过，确认银石数据和原创测试夹具均未打入公开产物。独立预览构建成功。 [银石策略对照](scripts/evaluate-silverstone.mjs)完成四种策略在 5 个常规种子和 5 个慢停压力种子上的同初始状态对照，共 40 局。 [浏览器验收](tests/e2e/silverstone-browser.mjs)在 1440×900 桌面专业模式实际跑至结算，在 390×664 触控视口核对休闲模式、地图、计时、预测、电台和双车换胎操作。
+- 遗留：历史策略下勒克莱尔常跌到 P6–P7，车队实测 26–33 分，较真实记录低 4–11 分。双车策略在常规样本均占积分优势，对手部分进站时机和撤销频率仍待校准。未进行实机手机浏览器验收。
+- 下一步：继续校准安全车结束后旧硬胎的可守性、出站交通和对手进站节奏，审核赛事计时衍生数据的再分发权限，然后再决定是否将银石纳入公开包。代码只在本地提交，未推送或部署。

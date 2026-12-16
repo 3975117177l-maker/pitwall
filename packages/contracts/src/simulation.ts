@@ -69,6 +69,7 @@ export interface ActiveTyreState {
 
 export interface CarState {
   driverId: string;
+  damagePaceLossMs?: number;
   teamId: string;
   isPlayer: boolean;
   startPosition: number;
@@ -475,6 +476,7 @@ export interface CarStandingView {
   tyreWearPct: number;
   tyreTemperatureNorm: number;
   tyreCliffRisk: TyreCliffRisk;
+  damagePaceLossMs?: number;
   isOutLap: boolean;
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;

@@ -21,7 +21,7 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     const wet = getSynWetStreet01Bundle();
     const dry = getSynDryHighspeed01Bundle();
     const monaco = getHist2022Monaco01Bundle();
-    const catalog = listScenarios();
+    const catalog = listScenarios().filter((entry) => entry.licenseStatus === 'licensed');
 
     expect(wet.scenario.id).toBe('syn-wet-street-01');
     expect(dry.scenario.id).toBe('syn-dry-highspeed-01');

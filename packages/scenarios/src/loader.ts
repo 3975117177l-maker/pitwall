@@ -138,8 +138,20 @@ export function validateScenarioBundle(
 
   // Validate optional raceControlSchedule entries
   for (const rcEvt of scenario.raceControlSchedule ?? []) {
-    if (rcEvt.atMs < 0) {
+    if (!Number.isFinite(rcEvt.atMs) || rcEvt.atMs < 0) {
       throw new ScenarioValidationError('INVALID_DATA', `Negative raceControlSchedule timestamp on ${rcEvt.id}`);
+    }
+    if (rcEvt.atLeaderLap !== undefined && (
+      !Number.isInteger(rcEvt.atLeaderLap) || rcEvt.atLeaderLap < 1 ||
+      rcEvt.atLeaderLap > scenario.scheduledLaps
+    )) {
+      throw new ScenarioValidationError('INVALID_DATA', `Invalid leader lap on ${rcEvt.id}`);
+    }
+    if (rcEvt.retireDriverId !== undefined && (
+      rcEvt.kind !== 'GLOBAL_SC_ON' ||
+      !scenario.initialCars.some((car) => car.driverId === rcEvt.retireDriverId && !car.retirementReason)
+    )) {
+      throw new ScenarioValidationError('INVALID_DATA', `Invalid scheduled retirement on ${rcEvt.id}`);
     }
     if (
       (rcEvt.kind === 'LOCAL_YELLOW_ON' || rcEvt.kind === 'LOCAL_YELLOW_OFF') &&
@@ -247,6 +259,11 @@ export function validateScenarioBundle(
       throw new ScenarioValidationError('INVALID_PARTICIPANTS', `Duplicate initial car for "${car.driverId}"`);
     }
     seenCars.add(car.driverId);
+    if (car.damagePaceLossMs !== undefined && (
+      !Number.isFinite(car.damagePaceLossMs) || car.damagePaceLossMs < 0
+    )) {
+      throw new ScenarioValidationError('INVALID_DATA', `Invalid damage pace loss on ${car.driverId}`);
+    }
     if (car.lapDistanceM < 0 || car.lapDistanceM >= circuit.lengthM) {
       throw new ScenarioValidationError(
         'INVALID_DATA',

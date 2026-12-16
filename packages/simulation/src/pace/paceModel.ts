@@ -80,6 +80,7 @@ export function computeFreeSpeedMps(args: {
       team.carPaceDeltaMs +
       sectorAffinityDeltaMs +
       driver.basePaceDeltaMs +
+      (car.damagePaceLossMs ?? 0) +
       tyreDeltaMs +
       paceDeltaMs +
       ersDeltaMs +
