@@ -3,6 +3,7 @@ import csv
 import gzip
 import json
 import os
+import re
 from bisect import bisect_right
 from functools import lru_cache
 from ipaddress import ip_address
@@ -19,7 +20,9 @@ CST = timezone(timedelta(hours=8))
 LAUNCH_DATE = date(2026, 12, 14)
 LAUNCH_DT = datetime(2026, 12, 14, 0, 0, 0, tzinfo=CST)
 
-STATIC_PREFIXES = ('/assets/', '/images/', '/_stats')
+PLAY_FUNNEL_PATH = '/telemetry/play-v1.txt'
+PLAY_FUNNEL_QUERY = re.compile(r'visit=([0-9a-f]{32})&stages=(1|3|7|11|15)')
+STATIC_PREFIXES = ('/assets/', '/images/', '/_stats', '/telemetry/')
 STATIC_EXACT = ('/favicon.ico', '/robots.txt', '/sitemap.xml')
 VALID_SPA_PATHS = ('/', '/index.html')
 BOT_KEYWORDS = (
@@ -215,6 +218,16 @@ def summarize_retention(visit_dates, start_date, today_date):
     }
 
 
+def summarize_play_funnel(visits, start_dt):
+    stages = [0, 0, 0, 0]
+    for first, mask in visits.values():
+        if first < start_dt:
+            continue
+        for index in range(len(stages)):
+            stages[index] += bool(mask & (1 << index))
+    return dict(zip(('lobby', 'started', 'pit', 'finished'), stages))
+
+
 def collect_stats(days: int) -> dict:
     # days == 0 means "since launch (2026-12-14)"
     now = datetime.now(CST)
@@ -260,6 +273,7 @@ def collect_stats(days: int) -> dict:
     channels = Counter()
     sources = Counter()
     visit_dates = defaultdict(set)
+    play_visits = {}
 
     for line in proc.stdout.splitlines():
         line = line.strip()
@@ -293,6 +307,14 @@ def collect_stats(days: int) -> dict:
         headers = req.get('headers') or {}
         ua_list = headers.get('User-Agent') or ['']
         ua = ua_list[0] if isinstance(ua_list, list) and ua_list else str(ua_list)
+        request_path, _, query = uri.partition('?')
+        if request_path == PLAY_FUNNEL_PATH:
+            report = PLAY_FUNNEL_QUERY.fullmatch(query)
+            if method == 'GET' and status in (200, 304) and report and not is_bot(ua):
+                visit_id, stage_bits = report.groups()
+                earliest, mask = play_visits.get(visit_id, (dt, 0))
+                play_visits[visit_id] = (min(dt, earliest), mask | int(stage_bits))
+            continue
         ref_list = headers.get('Referer') or ['']
         ref = ref_list[0] if isinstance(ref_list, list) and ref_list else str(ref_list)
 
@@ -311,8 +333,7 @@ def collect_stats(days: int) -> dict:
         dev = device_type(ua)
         devices[dev] += 1
         hosts[host] += 1
-        path = uri.split('?', 1)[0]
-        paths[path] += 1
+        paths[request_path] += 1
         region = region_code(ip)
         source, channel = attribution(uri, ref)
         regions[region] += 1
@@ -329,7 +350,7 @@ def collect_stats(days: int) -> dict:
             'region': region,
             'device': dev,
             'host': host,
-            'uri': path,
+            'uri': request_path,
             'source': source,
             'channel': channel,
         }
@@ -376,6 +397,7 @@ def collect_stats(days: int) -> dict:
             'mobilePv': devices['移动端'],
         },
         'retention': summarize_retention(visit_dates, start_date, today_date),
+        'playFunnel': summarize_play_funnel(play_visits, start_dt),
         'regions': [
             {
                 'code': key, 'pv': count, 'uv': len(region_visitors[key]),
@@ -475,6 +497,13 @@ DASHBOARD_HTML = """<!doctype html>
   .retention .card { background: var(--well); min-width: 0; }
   .retention .kpi-val { font-size: clamp(20px, 3vw, 27px); }
   .retention-note { margin: 12px 0 0; line-height: 1.55; }
+  .play-funnel { margin-bottom: 16px; }
+  .funnel-row { display: grid; grid-template-columns: minmax(112px, 1fr) 3fr minmax(76px, auto); gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-soft); font-size: 12px; }
+  .funnel-bar { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--well); overflow: hidden; }
+  .funnel-bar::-webkit-progress-bar { background: var(--well); }
+  .funnel-bar::-webkit-progress-value { background: var(--red); }
+  .funnel-bar::-moz-progress-bar { background: var(--red); }
+  .funnel-count { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .world-grid { align-items: start; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
   .world-map { width: 100%; aspect-ratio: 900 / 365; display: block; background: var(--well); border-radius: 6px; }
   .map-legend a { color: inherit; }
@@ -597,6 +626,12 @@ DASHBOARD_HTML = """<!doctype html>
       </div>
     </div>
     <p class="kpi-sub retention-note">同一 IP 在不同日期访问才算回访。留存仅统计所选时段首次出现、且已完整观察到目标日的访客。首次出现以 12 月 14 日起保留的访问日志为准。</p>
+  </section>
+
+  <section class="card play-funnel" aria-labelledby="playFunnelTitle">
+    <h2 class="card-title" id="playFunnelTitle"><span class="t-left">试玩漏斗</span><span class="t-sub">按打开大厅的时间筛选</span></h2>
+    <div id="playFunnel" aria-live="polite"></div>
+    <p class="kpi-sub retention-note">每次打开大厅后的首场比赛计入一次。开赛率以大厅为分母；下达进站指令和完赛率以开赛为分母。</p>
   </section>
 
   <section class="grid-2 world-grid" aria-label="用户地域分布">
@@ -930,6 +965,24 @@ DASHBOARD_HTML = """<!doctype html>
     }
   }
 
+  function renderPlayFunnel(data) {
+    const target = document.getElementById('playFunnel');
+    if (!data.lobby) {
+      target.innerHTML = '<p class="empty">这个时段暂无试玩样本</p>';
+      return;
+    }
+    const stages = [
+      ['打开大厅', data.lobby, data.lobby],
+      ['开赛或继续存档', data.started, data.lobby],
+      ['首次下达进站指令', data.pit, data.started],
+      ['完赛', data.finished, data.started],
+    ];
+    target.innerHTML = stages.map(([label, count, total]) => {
+      const percent = total ? (100 * count / total).toFixed(1) + '%' : '—';
+      return `<div class="funnel-row"><span>${label}</span><progress class="funnel-bar" value="${count}" max="${total || 1}" aria-label="${label}"></progress><span class="funnel-count">${count} · ${percent}</span></div>`;
+    }).join('');
+  }
+
   let latestRequest = 0;
 
   async function loadStats() {
@@ -954,6 +1007,7 @@ DASHBOARD_HTML = """<!doctype html>
       document.getElementById('kDevSub').textContent = `桌面 ${s.desktopPv} 次 · 移动 ${s.mobilePv} 次`;
 
       renderRetention(data.retention);
+      renderPlayFunnel(data.playFunnel);
       renderDailyChart(data.daily);
       renderHourlyChart(data.hourly24);
       updateRegions(data.regions);
