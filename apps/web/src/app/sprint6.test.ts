@@ -10,10 +10,9 @@ import { GameController } from './gameController.js';
 import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from './raceEntry.js';
 import { buildShareReport } from './resultShare.js';
 import { checkSaveCompatibility, PRIMARY_SAVE_SLOT_ID } from './saveManager.js';
-import { getFunnelSnapshot, trackFunnelEvent } from './telemetryFunnel.js';
 import { DEFAULT_USER_SETTINGS, sanitizeUserSettings } from './userSettings.js';
 
-describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing & Funnel', () => {
+describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing', () => {
   const monacoBundle = getHist2022Monaco01Bundle();
   const hungaryBundle = getHist2022Hungary01Bundle();
 
@@ -158,28 +157,6 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing &
     expect(report.svgCard).toContain('<svg');
     expect(report.svgCard).toContain('PITWALL');
     expect(report.fileName).toMatch(/^pitwall-hist-2022-hungary-01-seed202606\.svg$/);
-  });
-
-  it('records privacy-safe local funnel milestones without collecting PII', () => {
-    const before = getFunnelSnapshot().counts;
-    trackFunnelEvent('home_view');
-    trackFunnelEvent('scenario_list_view');
-    trackFunnelEvent('settings_open', undefined, { source: 'home' });
-    trackFunnelEvent('race_start', 'hist-2022-hungary-01', { difficulty: 'casual' });
-    trackFunnelEvent('pause_menu_open', 'hist-2022-hungary-01', { lap: 38 });
-    trackFunnelEvent('race_save', 'hist-2022-hungary-01', { lap: 38 });
-    trackFunnelEvent('race_abandon', 'hist-2022-hungary-01', { lap: 39 });
-    trackFunnelEvent('result_share', 'hist-2022-hungary-01', { method: 'copy' });
-    const after = getFunnelSnapshot();
-    expect(after.counts.home_view).toBe(before.home_view + 1);
-    expect(after.counts.scenario_list_view).toBe(before.scenario_list_view + 1);
-    expect(after.counts.settings_open).toBe(before.settings_open + 1);
-    expect(after.counts.race_start).toBe(before.race_start + 1);
-    expect(after.counts.pause_menu_open).toBe(before.pause_menu_open + 1);
-    expect(after.counts.race_save).toBeGreaterThanOrEqual(1);
-    expect(after.counts.race_abandon).toBe(before.race_abandon + 1);
-    expect(after.counts.result_share).toBeGreaterThanOrEqual(1);
-    expect(after.piiCollected).toBe(false);
   });
 
   it('sanitizes persisted user settings safely and caps 20x speed when ff_20x is disabled', () => {

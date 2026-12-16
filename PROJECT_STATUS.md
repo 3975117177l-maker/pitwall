@@ -44,7 +44,7 @@
        - 合并首页与选关为一体化赛车大厅（[RaceLobby.tsx](apps/web/src/components/RaceLobby.tsx)），接入两站实拍主视觉（`apps/web/public/images/{monaco,hungary}-hero.jpg`），`1280×720` / `1366×768` / `1440×900` / `1920×1080` 有无存档均严格零纵向滚动；建立真实引擎同步入场过渡（[RaceLaunchOverlay.tsx](apps/web/src/components/RaceLaunchOverlay.tsx)、[predictionWorker.ts](apps/web/src/app/predictionWorker.ts) `META_READY`）；
        - 统一重做暂停菜单、系统设置与比赛顶栏（[PauseMenuModal.tsx](apps/web/src/components/PauseMenuModal.tsx)、[SettingsModal.tsx](apps/web/src/components/SettingsModal.tsx)、[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)）：顶栏以 36px 暖金圈数为焦点并突出 `≡ 菜单 [Esc]`、清除冗余 `LEC/SAI` 芯片，存档与退出集中于暂停菜单；
        - 公开目录与网页产物精简为**仅保留已授权公开的 2022 摩纳哥（`hist-2022-monaco-01`）与 2022 匈牙利（`hist-2022-hungary-01`）两场现实赛事**，4 个虚构合成关卡移出 `content/scenarios/` 与公开注册表（仅保留测试专用夹具 `@pitwall/scenarios/fixtures`）；保留 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 隔离门禁；
-       - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套零 PII 本地漏斗 [telemetryFunnel.ts](apps/web/src/app/telemetryFunnel.ts)、运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
+       - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制保留**：2022 摩纳哥与 2022 匈牙利已授权公开（`licensed`），`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续保留用于后续新增未授权分站草稿。
   2. **产物体积优化空间**：公开主包 JS 为 `826,220 B`、CSS `70,211 B`，符合发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
@@ -52,9 +52,7 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期与接收方：2026-12-16，Codex。上一代码检查点为 `ad10af6`。
-- 实现：新增[银石数据生成器](tools/data-pipeline/scenarios/build_silverstone_preview.py)，生成仅本机保留的五文件关卡。法拉利双车 L38 接管并跑至 L52，领跑圈 39 安全车连动奥康故障退赛，L43 绿旗。复用所有既有策略、预测、地图、计时、存档及复盘界面，新增车队积分目标和赛道线形封面。安装与证据见[研发预览报告](docs/reports/SILVERSTONE_2022_PREVIEW.md)。
-- 关键定位：[初始化](packages/simulation/src/core/engine.ts)、[赛控](packages/simulation/src/race-control/raceControl.ts)、[对手策略](packages/simulation/src/rivals/rivalAi.ts)、[进站净损失](packages/simulation/src/pit/pitModel.ts)、[授权隔离入口](packages/scenarios/src/pendingScenarios.ts)。
-- 验证：`npm run verify` 通过 90 项测试、三个关卡校验及公开构建。 `npm run release:check` 通过，确认银石数据和原创测试夹具均未打入公开产物。独立预览构建成功。 [银石策略对照](scripts/evaluate-silverstone.mjs)完成四种策略在 5 个常规种子和 5 个慢停压力种子上的同初始状态对照，共 40 局。 [浏览器验收](tests/e2e/silverstone-browser.mjs)在 1440×900 桌面专业模式实际跑至结算，在 390×664 触控视口核对休闲模式、地图、计时、预测、电台和双车换胎操作。
-- 遗留：历史策略下勒克莱尔常跌到 P6–P7，车队实测 26–33 分，较真实记录低 4–11 分。双车策略在常规样本均占积分优势，对手部分进站时机和撤销频率仍待校准。未进行实机手机浏览器验收。
-- 下一步：继续校准安全车结束后旧硬胎的可守性、出站交通和对手进站节奏，审核赛事计时衍生数据的再分发权限，然后再决定是否将银石纳入公开包。代码只在本地提交，未推送或部署。
+- 上一代码检查点为 `d0044ae`。按用户要求删除试玩漏斗，包括浏览器本地记录和上报、前端静态采集路径、私有统计接口字段与面板。保留存档与结算分享逻辑。
+- 私有统计服务已更新并验证，回访、留存、地区和地图接口正常。现有访问日志保持原样。
+- `npm run verify` 通过 89 项测试及 3 个关卡校验。银石实际浏览器桌面完赛和移动触控回归通过。`node tests/e2e/sprint6-browser.mjs` 通过公开版 Chrome 桌面与移动视口的存档恢复、完赛分享及重开测试。公开产物检查确认无漏斗代码及采集路径，待授权银石数据未进入公开包。
+- 当前公开试玩仍运行既有版本，只有旧的浏览器本地统计代码，未启用服务器上报。公开构建的替换单独等待用户确认。代码仅在本地记录。

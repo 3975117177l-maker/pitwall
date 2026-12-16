@@ -15,9 +15,6 @@ export default defineConfig(({ command }) => {
   );
 
   return {
-    define: {
-      __PITWALL_PLAY_FUNNEL__: process.env.VITE_ENABLE_PLAY_FUNNEL === 'true',
-    },
     plugins: [
       react(),
       {

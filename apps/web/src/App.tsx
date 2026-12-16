@@ -31,7 +31,6 @@ import {
   type SaveCompatibilityResult,
   writeSaveSlot,
 } from './app/saveManager.js';
-import { trackFunnelEvent } from './app/telemetryFunnel.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
@@ -196,9 +195,7 @@ export function App() {
   const lastAppliedJobRef = useRef(0);
   const lastReqKeyRef = useRef('');
   const lastAutoSavedLapRef = useRef(-1);
-  const firstCmdTrackedRef = useRef(false);
-  const firstBoxTrackedRef = useRef(false);
-  const finishedTrackedGenRef = useRef(-1);
+  const finishedSaveClearedGenRef = useRef(-1);
   const perfStatsRef = useRef({
     maxQueueDepth: 0,
     inFlight: false,
@@ -246,14 +243,8 @@ export function App() {
     compB,
   };
 
-  // Funnel: track entry + load saved checkpoint on mount
+  // Load saved checkpoint on mount
   useEffect(() => {
-    if (screen === 'lobby') {
-      trackFunnelEvent('home_view');
-      trackFunnelEvent('scenario_list_view');
-    } else if (screen === 'briefing') {
-      trackFunnelEvent('briefing_view', selectedScenarioId);
-    }
     if (!releaseConfig.enableSaveLoad) return;
     let active = true;
     void readLatestSaveSlot(PRIMARY_SAVE_SLOT_ID).then((slot) => {
@@ -262,8 +253,7 @@ export function App() {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [releaseConfig.enableSaveLoad]);
 
   useLayoutEffect(() => {
     if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
@@ -282,11 +272,10 @@ export function App() {
       event.preventDefault();
       setSnapshot(controllerRef.current!.setPaused(true));
       setPauseMenuOpen(true);
-      trackFunnelEvent('pause_menu_open', bundle.scenario.id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, pauseMenuOpen, isLaunching, screen, snapshot.observation.phase, bundle.scenario.id]);
+  }, [settingsOpen, pauseMenuOpen, isLaunching, screen, snapshot.observation.phase]);
 
   // Compute compatibility of loaded save slot against current catalog
   const savedSlotInfo = useMemo<{
@@ -331,10 +320,6 @@ export function App() {
         if (res.ok) {
           setLastSavedAt(envelope.summary.savedAtIso);
           if (isManual) {
-            trackFunnelEvent('race_save', envelope.summary.scenarioId, {
-              lap: envelope.summary.leaderLap,
-              backend: res.backend,
-            });
             const time = new Date(envelope.summary.savedAtIso).toLocaleTimeString('zh-CN', { hour12: false });
             setSaveFeedback({ kind: 'saved', copy: `已保存 · ${time}` });
           }
@@ -561,18 +546,14 @@ export function App() {
     compB,
   ]);
 
-  // Auto-save on each completed leader lap + track race finish funnel
+  // Auto-save on each completed leader lap and clear matching saves at finish.
   useEffect(() => {
     if (screen !== 'pitwall' || isLaunching) return;
     const obs = snapshot.observation;
     if (obs.phase === 'finished') {
       setPauseMenuOpen(false);
-      if (finishedTrackedGenRef.current !== raceGenerationRef.current) {
-        finishedTrackedGenRef.current = raceGenerationRef.current;
-        trackFunnelEvent('race_finish', obs.scenarioId, {
-          points: obs.summary?.playerPoints ?? 0,
-          laps: obs.summary?.completedLeaderLaps ?? obs.leaderLap,
-        });
+      if (finishedSaveClearedGenRef.current !== raceGenerationRef.current) {
+        finishedSaveClearedGenRef.current = raceGenerationRef.current;
         void clearSave({ scenarioId: obs.scenarioId, seed: snapshot.seed });
       }
       return;
@@ -591,7 +572,6 @@ export function App() {
     snapshot.observation.leaderLap,
     snapshot.observation.revision,
     snapshot.observation.scenarioId,
-    snapshot.observation.summary,
     releaseConfig.enableSaveLoad,
     persistCurrentSave,
     isLaunching,
@@ -624,8 +604,6 @@ export function App() {
     lastReqKeyRef.current = '';
     lastAppliedJobRef.current = 0;
     lastAutoSavedLapRef.current = -1;
-    firstCmdTrackedRef.current = false;
-    firstBoxTrackedRef.current = false;
     setDualPredictionState(null);
     setSaveFeedback(null);
     setLastSavedAt(null);
@@ -652,7 +630,6 @@ export function App() {
 
   const handleOpenSettings = () => {
     setSettingsOpen(true);
-    trackFunnelEvent('settings_open', selectedScenarioId);
   };
 
   const handleGoToLobby = () => {
@@ -661,8 +638,6 @@ export function App() {
     setLoadWarning(null);
     updateScenarioUrl();
     setScreen('lobby');
-    trackFunnelEvent('home_view');
-    trackFunnelEvent('scenario_list_view');
   };
 
   const handleSelectScenario = (nextId: string) => {
@@ -671,8 +646,6 @@ export function App() {
     bumpRaceGeneration();
     setSelectedScenarioId(nextId);
     setLoadWarning(null);
-    trackFunnelEvent('scenario_select', nextId);
-    trackFunnelEvent('briefing_view', nextId);
     updateScenarioUrl(nextId);
     const ctl = new GameController(nextBundle, 202604, difficulty);
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
@@ -697,7 +670,6 @@ export function App() {
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
     beginRaceHandoff('start');
-    trackFunnelEvent('race_start', bundle.scenario.id, { difficulty, seed: 202604 });
   };
 
   const handleResumeSave = () => {
@@ -728,10 +700,6 @@ export function App() {
     lastAutoSavedLapRef.current = res.snapshot.observation.leaderLap;
     setLastSavedAt(env.summary.savedAtIso);
     beginRaceHandoff('resume');
-    trackFunnelEvent('race_resume', targetBundle.scenario.id, {
-      lap: env.summary.leaderLap,
-      seed: env.summary.seed,
-    });
   };
 
   const handleRestartSameSeed = () => {
@@ -745,7 +713,6 @@ export function App() {
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
     beginRaceHandoff('restart');
-    trackFunnelEvent('race_restart', bundle.scenario.id, { mode: 'same_seed', seed: snapshot.seed });
   };
 
   const handleRestartNewSeed = () => {
@@ -760,7 +727,6 @@ export function App() {
     setFocusedRivalId(null);
     setSelectedCompounds(defaultCompoundsForBundle(bundle));
     beginRaceHandoff('restart');
-    trackFunnelEvent('race_restart', bundle.scenario.id, { mode: 'new_seed', seed: newSeed });
   };
 
   const handleOpenPauseMenu = () => {
@@ -768,7 +734,6 @@ export function App() {
       setSnapshot(controllerRef.current.setPaused(true));
     }
     setPauseMenuOpen(true);
-    trackFunnelEvent('pause_menu_open', bundle.scenario.id);
   };
 
   const handlePauseResumePlay = () => {
@@ -793,7 +758,6 @@ export function App() {
     setSavingBusy(true);
     const abandonedId = bundle.scenario.id;
     const abandonedSeed = snapshot.seed;
-    const abandonedLap = snapshot.observation.leaderLap;
     try {
       await clearSave({ scenarioId: abandonedId, seed: abandonedSeed });
       bumpRaceGeneration();
@@ -802,7 +766,6 @@ export function App() {
       freshCtl.setSpeed(userSettings.defaultSpeed);
       controllerRef.current = freshCtl;
       setSnapshot(freshCtl.getSnapshot());
-      trackFunnelEvent('race_abandon', abandonedId, { lap: abandonedLap, seed: abandonedSeed });
       handleGoToLobby();
     } finally {
       setSavingBusy(false);
@@ -820,14 +783,6 @@ export function App() {
     }
     updateScenarioUrl(bundle.scenario.id);
     setScreen('briefing');
-    trackFunnelEvent('briefing_view', bundle.scenario.id);
-  };
-
-  const markFirstCommand = () => {
-    if (!firstCmdTrackedRef.current) {
-      firstCmdTrackedRef.current = true;
-      trackFunnelEvent('first_command', bundle.scenario.id);
-    }
   };
 
   const handleTogglePause = () => {
@@ -841,36 +796,26 @@ export function App() {
   };
 
   const handleBox = (driverId: string, compound: TyreCompound) => {
-    markFirstCommand();
-    if (!firstBoxTrackedRef.current) {
-      firstBoxTrackedRef.current = true;
-      trackFunnelEvent('first_pit_box', bundle.scenario.id, { compound });
-    }
     setSnapshot(controllerRef.current!.boxDriver(driverId, compound));
   };
 
   const handleCancelPit = (driverId: string) => {
-    markFirstCommand();
     setSnapshot(controllerRef.current!.cancelPit(driverId));
   };
 
   const handleSetPace = (driverId: string, paceMode: PaceMode) => {
-    markFirstCommand();
     setSnapshot(controllerRef.current!.setPace(driverId, paceMode));
   };
 
   const handleSetErsMode = (driverId: string, ersMode: ErsMode) => {
-    markFirstCommand();
     setSnapshot(controllerRef.current!.setErsMode(driverId, ersMode));
   };
 
   const handleSetFuelMode = (driverId: string, fuelMode: FuelMode) => {
-    markFirstCommand();
     setSnapshot(controllerRef.current!.setFuelMode(driverId, fuelMode));
   };
 
   const handleSetTeamOrder = (driverId: string, teamOrder: TeamOrderMode) => {
-    markFirstCommand();
     setSnapshot(controllerRef.current!.setTeamOrder(driverId, teamOrder));
   };
 
@@ -971,9 +916,6 @@ export function App() {
           enableShareCard={releaseConfig.enableShareCard}
           onRestartSameSeed={handleRestartSameSeed}
           onRestartNewSeed={handleRestartNewSeed}
-          onShareResult={(method) => {
-            trackFunnelEvent('result_share', snapshot.observation.scenarioId, { method });
-          }}
           onBackToBriefing={handleBackToBriefing}
           onSelectOtherScenario={handleGoToLobby}
           onBackToHome={handleGoToLobby}

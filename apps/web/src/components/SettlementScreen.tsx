@@ -11,7 +11,6 @@ interface SettlementScreenProps {
   enableShareCard?: boolean;
   onRestartSameSeed: () => void;
   onRestartNewSeed: () => void;
-  onShareResult?: (method: 'copy' | 'download') => void;
   onBackToBriefing: () => void;
   onSelectOtherScenario: () => void;
   onBackToHome: () => void;
@@ -50,7 +49,6 @@ export function SettlementScreen({
   enableShareCard = true,
   onRestartSameSeed,
   onRestartNewSeed,
-  onShareResult,
   onBackToBriefing,
   onSelectOtherScenario,
   onBackToHome,
@@ -89,7 +87,6 @@ export function SettlementScreen({
       }
     }
     setCopyStatus(copied ? '战报已复制到剪贴板' : '已生成战报，请手动复制下方文本');
-    onShareResult?.('copy');
   };
 
   const handleDownloadShareCard = () => {
@@ -108,7 +105,6 @@ export function SettlementScreen({
     } catch {
       setCopyStatus('导出失败，请使用文本复制');
     }
-    onShareResult?.('download');
   };
   const summary = observation.summary;
   const codeOf = (id: string) =>

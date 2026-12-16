@@ -92,7 +92,7 @@
     - `pendingIdsChecked`: `[]`，`leakedPendingIds`: `[]`，`leakedSyntheticIds`: `[]`（0 待授权草稿泄漏、0 已删除虚构关卡泄漏）
     - `hasPublicMonaco`: `true`，`hasPublicHungary`: `true`
     - 产物体积预算：主包 JS `826,795 B`（gzip `~203.3 KB`，预算 `< 950 KB`），Worker JS `99,275 B`，主 CSS `49,643 B`（预算 `< 100 KB`）。
-- **零 PII 本地漏斗埋点（[telemetryFunnel.ts](../../apps/web/src/app/telemetryFunnel.ts)）**：
+- **零 PII 本地漏斗埋点（历史记录，后续已移除）**：
   - 仅在浏览器本地 `localStorage` 与 `window.__pitwallFunnel` 统计匿名关键转化节点（`briefing_view`、`scenario_select`、`race_start`、`first_command`、`first_pit_box`、`race_save`、`race_resume`、`race_finish`、`result_share`、`race_restart`），`piiCollected: false`，无第三方上报脚本。
 - **线上风险回退与安全降级（[releaseConfig.ts](../../apps/web/src/app/releaseConfig.ts)、[ErrorBoundary.tsx](../../apps/web/src/components/ErrorBoundary.tsx)）**：
   - **运行时功能开关（无需重新发版即可降级）**：支持通过环境变量 `VITE_ENABLE_*` 或 URL 查询参数即时关闭高风险特性——`?ff_20x=0`（关闭 20x 极速）、`?ff_predict=0`（关闭 Worker 预测）、`?ff_save=0`（关闭本地存档恢复）、`?ff_share=0`（关闭战报分享），已通过 Chrome E2E 实测验证；

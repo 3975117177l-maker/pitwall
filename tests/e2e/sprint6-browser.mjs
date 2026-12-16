@@ -613,24 +613,6 @@ async function run() {
     await page.getByTestId('delete-save-btn').click();
     await page.getByTestId('home-save-incompatible').waitFor({ state: 'hidden', timeout: 5000 });
 
-    const funnel = await page.evaluate(() => window.__pitwallFunnel?.() ?? null);
-    assert(
-      funnel &&
-        funnel.piiCollected === false &&
-        funnel.counts.home_view >= 1 &&
-        funnel.counts.scenario_list_view >= 1 &&
-        funnel.counts.settings_open >= 1 &&
-        funnel.counts.race_start >= 2 &&
-        funnel.counts.pause_menu_open >= 2 &&
-        funnel.counts.race_save >= 1 &&
-        funnel.counts.race_resume >= 1 &&
-        funnel.counts.race_abandon >= 1 &&
-        funnel.counts.race_finish >= 1 &&
-        funnel.counts.result_share >= 1 &&
-        funnel.counts.race_restart >= 1,
-      `Expected complete zero-PII lifecycle funnel counts, got ${JSON.stringify(funnel)}`,
-    );
-
     // A new isolated context makes the injected near-finish save independent of the prior race.
     const flaggedCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const flagged = await flaggedCtx.newPage();
@@ -774,7 +756,6 @@ async function run() {
           perf20x,
           savedLapBefore,
           restoredLap,
-          funnelCounts: funnel.counts,
           lobbyMetrics,
           pitwallMetrics: { hungary: hungaryPitwall, monaco: monacoPitwall },
           mobileMetrics: { lobby: mobileLobby, monacoBriefing: mobileMonacoBriefing, hungaryBriefing: mobileHungaryBriefing, pitwall: mobilePitwall },
