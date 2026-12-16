@@ -10,7 +10,7 @@ from pathlib import Path
 from socket import AF_INET, AF_INET6, inet_pton
 import subprocess
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -30,6 +30,9 @@ BOT_KEYWORDS = (
 SITE_HOSTS = ('pitwall.47-84-122-212.sslip.io', '47.84.122.212')
 GEO_DB = Path(os.environ.get(
     'PITWALL_GEO_DB', '/var/lib/pitwall-stats/dbip-country-lite.csv.gz',
+))
+WORLD_MAP = Path(os.environ.get(
+    'PITWALL_WORLD_MAP', str(Path(__file__).with_name('pitwall-world-map.json')),
 ))
 DIRECT = '直接或未知'
 
@@ -212,7 +215,10 @@ def collect_stats(days: int) -> dict:
     statuses = Counter()
     hosts = Counter()
     paths = Counter()
-    recent_human = []
+    recent_human = deque(maxlen=30)
+    region_recent = defaultdict(lambda: deque(maxlen=10))
+    region_devices = defaultdict(Counter)
+    region_sources = defaultdict(Counter)
     regions = Counter()
     region_visitors = defaultdict(set)
     channels = Counter()
@@ -272,7 +278,9 @@ def collect_stats(days: int) -> dict:
             statuses[str(status)] += 1
             if dt >= cutoff_24h:
                 hourly_24[dt.strftime('%m-%d %H:00')] += 1
-            recent_human.append({
+            region_devices[region][dev] += 1
+            region_sources[region][source] += 1
+            visit = {
                 'time': dt.strftime('%Y-%m-%d %H:%M:%S'),
                 'region': region,
                 'device': dev,
@@ -280,7 +288,9 @@ def collect_stats(days: int) -> dict:
                 'uri': path,
                 'source': source,
                 'channel': channel,
-            })
+            }
+            recent_human.append(visit)
+            region_recent[region].append(visit)
 
     daily_series = []
     cur = start_date
@@ -322,7 +332,12 @@ def collect_stats(days: int) -> dict:
             'mobilePv': devices['移动端'],
         },
         'regions': [
-            {'code': key, 'pv': count, 'uv': len(region_visitors[key])}
+            {
+                'code': key, 'pv': count, 'uv': len(region_visitors[key]),
+                'devices': ranked_breakdown(region_devices[key], count),
+                'sources': ranked_breakdown(region_sources[key], count),
+                'recent': list(reversed(region_recent[key])),
+            }
             for key, count in regions.most_common()
         ],
         'channels': ranked_breakdown(channels, pv_human),
@@ -333,7 +348,7 @@ def collect_stats(days: int) -> dict:
         'hosts': [{'name': k, 'count': v} for k, v in hosts.most_common(6)],
         'paths': [{'name': k, 'count': v} for k, v in paths.most_common(8)],
         'statuses': [{'code': k, 'count': v} for k, v in sorted(statuses.items())],
-        'recent': list(reversed(recent_human[-30:])),
+        'recent': list(reversed(recent_human)),
     }
 
     CACHE[cache_key] = (now_mono, payload)
@@ -410,6 +425,20 @@ DASHBOARD_HTML = """<!doctype html>
   .kpi-sub { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
   .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; margin-bottom: 16px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .world-grid { align-items: start; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+  .world-map { width: 100%; aspect-ratio: 900 / 365; display: block; background: var(--well); border-radius: 6px; }
+  .map-legend a { color: inherit; }
+  .map-legend { justify-content: space-between; flex-wrap: wrap; margin: 10px 0; }
+  .map-key { display: inline-flex; gap: 4px; align-items: center; }
+  .map-key i { width: 16px; height: 8px; border-radius: 2px; }
+  .map-status { min-height: 20px; color: var(--muted); font-size: 12px; }
+  .region-select { max-width: 60%; background: var(--well); color: var(--text); border: 1px solid var(--border); padding: 5px; border-radius: 5px; }
+  .region-pv { font-size: 22px; font-weight: 800; margin: 6px 0; }
+  .region-summary { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .region-subtitle { font-size: 12px; margin: 14px 0 8px; }
+  .region-recent { margin: 0; padding: 0; list-style: none; max-height: 170px; overflow: auto; }
+  .region-recent li { padding: 6px 0; border-bottom: 1px solid var(--border-soft); font-size: 12px; overflow-wrap: anywhere; }
+  .region-recent time { color: var(--muted); margin-right: 7px; }
   .grid-3 > .card, .grid-2 > .card { min-width: 0; }
   .attribution .list-row { padding: 8px; }
   .attribution .legend { margin-top: 10px; line-height: 1.45; }
@@ -493,6 +522,26 @@ DASHBOARD_HTML = """<!doctype html>
     </div>
   </section>
 
+  <section class="grid-2 world-grid" aria-label="用户地域分布">
+    <div class="card">
+      <h2 class="card-title"><span class="t-left">世界访问地图</span><span class="t-sub">按 PV 着色</span></h2>
+      <canvas class="world-map" id="worldMap" aria-label="世界访问地图" aria-describedby="mapStatus"></canvas>
+      <div class="legend map-legend">
+        <span class="map-key" aria-label="从无访问到访问量高">无访问
+          <i style="background:#282e37"></i><i style="background:#642623"></i><i style="background:#b6322d"></i><i style="background:#ff5445"></i> 高
+        </span>
+        <span>地域由 IP 估算 · <a href="https://db-ip.com" rel="noreferrer">DB-IP</a> · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a></span>
+      </div>
+      <div class="map-status" id="mapStatus">点击地图，查看该地区的访问</div>
+    </div>
+    <div class="card">
+      <h2 class="card-title"><label class="t-left" for="regionSelect">地区详情</label>
+        <select class="region-select" id="regionSelect"></select>
+      </h2>
+      <div id="regionDetail" aria-live="polite"></div>
+    </div>
+  </section>
+
   <section class="grid-2">
     <div class="card">
       <div class="card-title">
@@ -513,12 +562,7 @@ DASHBOARD_HTML = """<!doctype html>
     </div>
   </section>
 
-  <section class="grid-3 attribution" aria-label="访客地域与来源">
-    <div class="card">
-      <h2 class="card-title"><span class="t-left">用户地域分布</span><span class="t-sub">PV · UV</span></h2>
-      <div class="list" id="regionList"></div>
-      <div class="legend">按 IP 估算国家或地区 · <a href="https://db-ip.com" rel="noreferrer">DB-IP</a></div>
-    </div>
+  <section class="grid-2 attribution" aria-label="访客来源">
     <div class="card">
       <h2 class="card-title"><span class="t-left">分享渠道</span><span class="t-sub">PV · 占比</span></h2>
       <div class="list" id="channelList"></div>
@@ -650,6 +694,151 @@ DASHBOARD_HTML = """<!doctype html>
     renderList(elId, rows, 'name', 'label');
   }
 
+  const worldMap = document.getElementById('worldMap');
+  const mapContext = worldMap.getContext('2d');
+  const mapStatus = document.getElementById('mapStatus');
+  const regionSelect = document.getElementById('regionSelect');
+  const mapColors = ['#282e37', '#642623', '#90312b', '#b6322d', '#e13f34', '#ff5445'];
+  const mapWidth = 900;
+  const mapHeight = 365;
+  let mapPaths = [];
+  let byRegion = new Map();
+  let selectedRegion = '';
+  let hoveredRegion = '';
+  let peakPv = 0;
+  let mapFailed = false;
+
+  function paintMap() {
+    if (!mapContext) return;
+    const {width, height} = worldMap.getBoundingClientRect();
+    if (!width || !height) return;
+    const density = window.devicePixelRatio || 1;
+    worldMap.width = Math.round(width * density);
+    worldMap.height = Math.round(height * density);
+    mapContext.setTransform(worldMap.width / mapWidth, 0, 0, worldMap.height / mapHeight, 0, 0);
+    for (const [code, path] of mapPaths) {
+      const pv = byRegion.get(code)?.pv || 0;
+      const level = pv ? Math.max(1, Math.ceil(Math.log1p(pv) / Math.log1p(peakPv) * 5)) : 0;
+      mapContext.fillStyle = mapColors[level];
+      mapContext.strokeStyle = '#101216';
+      mapContext.lineWidth = 0.5;
+      mapContext.fill(path, 'evenodd');
+      mapContext.stroke(path);
+    }
+    for (const [code, path] of mapPaths) {
+      if (code && (code === selectedRegion || code === hoveredRegion)) {
+        mapContext.strokeStyle = code === selectedRegion ? '#fff0ed' : '#abb5c4';
+        mapContext.lineWidth = 1.3;
+        mapContext.stroke(path);
+      }
+    }
+  }
+
+  function regionAt(event) {
+    if (!mapContext) return '';
+    const box = worldMap.getBoundingClientRect();
+    const x = (event.clientX - box.left) * mapWidth / box.width;
+    const y = (event.clientY - box.top) * mapHeight / box.height;
+    mapContext.save();
+    mapContext.resetTransform();
+    let code = '';
+    for (let index = mapPaths.length - 1; index >= 0; index--) {
+      const [candidate, path] = mapPaths[index];
+      if (candidate && mapContext.isPointInPath(path, x, y, 'evenodd')) {
+        code = candidate;
+        break;
+      }
+    }
+    mapContext.restore();
+    return code;
+  }
+
+  function showMapStatus(code) {
+    if (mapFailed) {
+      mapStatus.textContent = '地图暂不可用，可通过下拉菜单查看地区';
+    } else if (code) {
+      const pv = byRegion.get(code)?.pv || 0;
+      mapStatus.textContent = regionName(code) + ' · ' + pv + ' 次访问';
+    } else {
+      mapStatus.textContent = '点击地图，查看该地区的访问';
+    }
+  }
+
+  function selectRegion(code) {
+    selectedRegion = code;
+    if (code && !Array.from(regionSelect.options).some(option => option.value === code)) {
+      regionSelect.add(new Option(regionName(code), code));
+    }
+    regionSelect.value = code;
+    const detail = document.getElementById('regionDetail');
+    const region = byRegion.get(code);
+    const name = code ? regionName(code) : '暂无地区';
+    if (!region) {
+      detail.innerHTML = `<p class="region-pv">${esc(name)}</p><p class="region-summary">此时间段暂无访问</p>`;
+    } else {
+      const devices = region.devices.map(item => `${item.name} ${item.count} 次`).join(' · ');
+      const list = region.recent.map(visit => {
+        const source = visit.channel === '未标记平台' ? visit.source : visit.source + ' · ' + visit.channel;
+        return `<li><time>${esc(visit.time)}</time><span>${esc(visit.device)} · ${esc(source)}</span></li>`;
+      }).join('');
+      detail.innerHTML = `
+        <p class="region-pv">${esc(name)} · ${region.pv} PV</p>
+        <div class="region-summary">${region.uv} 个去重 IP</div>
+        <div class="region-summary">${esc(devices)}</div>
+        <h3 class="region-subtitle">访问来源</h3>
+        <div class="list" id="regionSources"></div>
+        <h3 class="region-subtitle">最近访问 · ${region.recent.length} 条</h3>
+        <ul class="region-recent">${list}</ul>`;
+      renderList('regionSources', region.sources, 'name', 'count', ' 次');
+    }
+    paintMap();
+    showMapStatus(hoveredRegion || code);
+  }
+
+  function updateRegions(regions) {
+    byRegion = new Map(regions.map(region => [region.code, region]));
+    peakPv = Math.max(0, ...regions.map(region => region.pv));
+    regionSelect.replaceChildren(...regions.map(region =>
+      new Option(regionName(region.code) + ' · ' + region.pv + ' PV', region.code)
+    ));
+    selectRegion(selectedRegion || regions[0]?.code || '');
+  }
+
+  async function loadWorldMap() {
+    try {
+      const response = await fetch('./world-map.json');
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      mapPaths = Object.entries(data).map(([code, path]) => [code, new Path2D(path)]);
+      paintMap();
+      worldMap.dataset.ready = 'true';
+    } catch (error) {
+      mapFailed = true;
+      showMapStatus('');
+    }
+  }
+
+  regionSelect.addEventListener('change', () => selectRegion(regionSelect.value));
+  worldMap.addEventListener('click', event => {
+    const code = regionAt(event);
+    if (code) selectRegion(code);
+  });
+  worldMap.addEventListener('pointermove', event => {
+    const code = regionAt(event);
+    if (code === hoveredRegion) return;
+    hoveredRegion = code;
+    worldMap.style.cursor = code ? 'pointer' : 'default';
+    paintMap();
+    showMapStatus(code || selectedRegion);
+  });
+  worldMap.addEventListener('pointerleave', () => {
+    hoveredRegion = '';
+    paintMap();
+    showMapStatus(selectedRegion);
+  });
+  new ResizeObserver(paintMap).observe(worldMap);
+  loadWorldMap();
+
   let latestRequest = 0;
 
   async function loadStats() {
@@ -675,16 +864,7 @@ DASHBOARD_HTML = """<!doctype html>
 
       renderDailyChart(data.daily);
       renderHourlyChart(data.hourly24);
-      const regionRows = data.regions.slice(0, 7).map(({code, pv, uv}) => ({
-        name: regionName(code), label: `${pv} PV · ${uv} UV`,
-      }));
-      const remaining = data.regions.slice(7);
-      if (remaining.length) {
-        const pv = remaining.reduce((sum, row) => sum + row.pv, 0);
-        const uv = remaining.reduce((sum, row) => sum + row.uv, 0);
-        regionRows.push({name: '其他地区', label: `${pv} PV · ${uv} UV`});
-      }
-      renderList('regionList', regionRows, 'name', 'label');
+      updateRegions(data.regions);
       renderBreakdown('channelList', data.channels, s.pvHuman);
       renderBreakdown('sourceList', data.sources, s.pvHuman);
       renderList('hostList', data.hosts, 'name', 'count', ' 次');
@@ -746,6 +926,20 @@ class StatsHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if parsed.path == '/world-map.json':
+            try:
+                body = WORLD_MAP.read_bytes()
+            except OSError:
+                self.send_error(404, 'Map unavailable')
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'private, max-age=3600')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             self.wfile.write(body)

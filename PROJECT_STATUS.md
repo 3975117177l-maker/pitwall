@@ -50,9 +50,9 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期与接收方：2026-12-16，Codex 接手 Antigravity 的 Pitwall 私有访问统计任务。上一产品代码检查点为 `ce04a36cae0fc69eec09fba0b2dbd21e66ab1d29`，上一交接提交为 `19c6e44`。
-- 实现：[私有访问统计服务](scripts/pitwall-stats-server.py) 增加地域 PV/UV、分享渠道和来源分类。数据来自 2026-12-14 起服务器仍保留的 Caddy 日志，沿用 PV 和去重 IP 口径。地域使用 DB-IP Country Lite 在服务器本地匹配。来源优先采用 UTM，其次根据来源域名归类。最近访问列表与接口用地域代替原始访客 IP，访问路径省略查询参数。
-- 部署：已更新 `pitwall-sg` 的 `/usr/local/bin/pitwall-stats-server`，DB-IP 2026-12 数据位于 `/var/lib/pitwall-stats/dbip-country-lite.csv.gz`。旧版备份为 `/usr/local/bin/pitwall-stats-server.bak-codex-20261216-120621`。沿用现有私有入口 `/_stats/` 和回环监听 `127.0.0.1:18788`。本轮仅发布现有私有看板更新，公开游戏正式发布仍待阶段审批。
-- 验证：`npm run verify` 通过（89 项测试、两个关卡校验通过）。Python 合成日志验证机器人过滤、UTC+8 时段下的统计、UTM/来源分类、IPv4/IPv6 和各统计合计。线上 API 回算成功，12:07 的截图记录 871 PV、590 个去重 IP。Chrome 经 SSH 隧道验证 1440px 和 390px，确认三块数据、日期切换、零页面横向溢出和零浏览器报错。公开访问验证后台页面与 API 未登录均返回 401，游戏首页返回 200。
-- 边界：地域是 IP 所属国家或地区的估算。未传递 UTM 或来源的历史访问无法精确拆分。访问筛选基于日志规则，保留时间受 journald 轮转影响。本轮未单独重跑赛事浏览器回归，也未使用管理员密码验证公开网关的登录流程。
-- 下一步：按实际推广渠道使用 `utm_source` 标记链接，例如抖音使用 `utm_source=douyin&utm_medium=share`，之后可在私有看板核对渠道数据。本次仓库提交仅在本地。
+- 日期与接收方：2026-12-16，Codex 在私有访问看板加入可交互世界地图。上一代码检查点为 `7480c96`。
+- 实现：[统计服务](scripts/pitwall-stats-server.py) 根据当前日期范围按地区 PV 着色。点地图或用下拉菜单选地区，可查看 PV、去重 IP、设备、来源及该地区最近最多 10 条访问。地区明细沿用匿名化字段，最近记录独立于全站最近 30 条。IP 地域按 DB-IP 2026-12 数据估算。
+- 地图：[本地地图底图](scripts/pitwall-world-map.json) 源自 [Natural Earth v5.1.2 1:50m Admin-0 Map Units](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_50m_admin_0_map_units.geojson) 公有领域数据，轮廓按 ISO 地区代码聚合并经 Canvas 绘制。小地区可通过下拉选择，无法定位的访问归为未知。
+- 部署：更新 `pitwall-sg` 的 `/usr/local/bin/pitwall-stats-server`，底图部署至同目录。部署前备份 `/usr/local/bin/pitwall-stats-server.bak-world-20261216-121855`。私有看板仍位于 `/_stats/`，统计口径从 2026-12-14 起，受服务器日志保留范围限制。公开游戏正式发布仍待阶段审批。
+- 验证：`npm run verify` 通过，89 项测试与两关卡校验通过。合成日志验证地区明细上限及地区合计。线上服务经 SSH 隧道用 Chrome 验证 1440px 和 390px 两种视口，地图选择、地区下拉、日期切换、零横向溢出及零浏览器报错均通过。公开 HTTPS 看板、统计 API 与地图资源未登录均返回 401，游戏首页返回 200。
+- 本轮未单独重跑赛事浏览器回归，且未使用管理员密码验证公开网关登录。下一步可继续按实际推广链接核对各地区访问来源。本次仓库提交仅在本地。
