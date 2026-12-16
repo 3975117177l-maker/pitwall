@@ -1,5 +1,5 @@
 import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
-import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
+import { getBriefingMetrics, getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { COMPOUND_META } from './format.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
@@ -35,6 +35,7 @@ export function BriefingScreen({
 }: BriefingScreenProps) {
   const { scenario, circuit, drivers, ruleset } = bundle;
   const presentation = getRacePresentation(scenario.id);
+  const coverUrl = getRaceCoverUrl(scenario.id);
   const metrics = getBriefingMetrics(bundle);
 
   return (
@@ -47,8 +48,8 @@ export function BriefingScreen({
           <section className="race-briefing-story">
             <div className="race-briefing-hero">
               <div className="race-entry-visual">
-                {presentation
-                  ? <img src={`/images/${presentation.image}`} alt="" />
+                {coverUrl
+                  ? <img src={coverUrl} alt="" />
                   : <RaceTrackArtwork points={circuit.trackPoints} />}
               </div>
               <div className="race-briefing-headline">

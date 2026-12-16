@@ -1,5 +1,5 @@
 import type { ScenarioCatalogEntry } from '@pitwall/contracts';
-import { getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
+import { getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface RaceLobbyProps {
@@ -37,6 +37,7 @@ export function RaceLobby({
         <section className="race-lobby-grid" data-card-count={scenarios.length} aria-label="选择赛事">
           {scenarios.map((scenario) => {
             const presentation = getRacePresentation(scenario.id);
+            const coverUrl = getRaceCoverUrl(scenario.id);
             return (
               <button
                 type="button"
@@ -46,8 +47,8 @@ export function RaceLobby({
                 onClick={() => onSelectScenario(scenario.id)}
               >
                 <span className="race-entry-visual">
-                  {presentation
-                    ? <img src={`/images/${presentation.image}`} alt="" />
+                  {coverUrl
+                    ? <img src={coverUrl} alt="" />
                     : <RaceTrackArtwork points={scenario.trackPoints} />}
                 </span>
                 <span className="race-card-session">

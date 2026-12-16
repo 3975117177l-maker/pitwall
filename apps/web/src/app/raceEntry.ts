@@ -1,4 +1,5 @@
 import type { ScenarioBundle } from '@pitwall/contracts';
+import { getScenarioCoverUrl } from '@pitwall/scenarios';
 
 interface RacePresentation {
   image: string;
@@ -28,6 +29,11 @@ export function raceDisplayTitle(title: string): string {
 
 export function getRacePresentation(id: string) {
   return racePresentation[id];
+}
+
+export function getRaceCoverUrl(id: string): string | undefined {
+  const image = getRacePresentation(id)?.image;
+  return image ? `/images/${image}` : getScenarioCoverUrl(id);
 }
 
 export function getBriefingMetrics({ scenario, circuit }: ScenarioBundle) {

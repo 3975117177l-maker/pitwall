@@ -76,4 +76,4 @@ npm run dev --workspace=@pitwall/web -- --host 127.0.0.1 --port 48991
 
 另一终端执行 `PITWALL_SHOTS_DIR=/tmp/silverstone-shots node tests/e2e/silverstone-browser.mjs`。可用 `PITWALL_PREVIEW_URL` 和 `PITWALL_CHROME_PATH` 指定浏览器与预览地址。开发服务器仅绑定回环地址。
 
-几何仓库使用 [MIT 许可证](https://github.com/bacinger/f1-circuits/blob/fda4a2f74728fa033c81ba8d3b628966a4a095d2/LICENSE.md)，分发时需保留版权与许可说明。封面由项目绘制赛道线形，未用赛事照片、车队标志或官方赛道图文件。FastF1 客户端许可与赛事计时的再分发权分别审查。FIA/F1/Pirelli 网站可查阅的页面及其导出内容，和已授权的两站内容分开管理。银石关卡的计时衍生数据尚待确认再分发权限，状态为 `pending`。
+几何仓库使用 [MIT 许可证](https://github.com/bacinger/f1-circuits/blob/fda4a2f74728fa033c81ba8d3b628966a4a095d2/LICENSE.md)，分发时需保留版权与许可说明。本机预览可将用户提供的封面照片放到 `content/scenarios/hist-2022-silverstone-01/silverstone-hero.jpg`。照片用于大厅和赛前简报，缺省时显示项目绘制的赛道线形。照片随待授权关卡隔离，公开包不含该照片。FastF1 客户端许可与赛事计时的再分发权分别审查。FIA/F1/Pirelli 网站可查阅的页面及其导出内容，和已授权的两站内容分开管理。银石关卡的计时衍生数据尚待确认再分发权限，状态为 `pending`。

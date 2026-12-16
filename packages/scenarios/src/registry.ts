@@ -21,7 +21,7 @@ import hungaryScenarioJson from '../../../content/scenarios/hist-2022-hungary-01
 import hungarySeasonJson from '../../../content/scenarios/hist-2022-hungary-01/season.json' with { type: 'json' };
 
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
-import { PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
+import { PENDING_COVER_URLS, PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
 export const HIST_2022_MONACO_01_RAW: ScenarioBundle = {
   circuit: monacoCircuitJson as CircuitSchema,
@@ -46,6 +46,10 @@ const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
 };
 
 export const SCENARIO_IDS = Object.keys(RAW_SCENARIOS);
+
+export function getScenarioCoverUrl(scenarioId: string): string | undefined {
+  return PENDING_COVER_URLS[scenarioId];
+}
 
 export function listScenarios(): ScenarioCatalogEntry[] {
   return Object.values(RAW_SCENARIOS).map((raw) => {

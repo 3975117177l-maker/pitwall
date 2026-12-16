@@ -2,7 +2,7 @@ import type { ScenarioBundle } from '@pitwall/contracts';
 
 declare global {
   interface ImportMeta {
-    glob<T>(glob: string, options: { eager: true; import: 'default' }): Record<string, T>;
+    glob<T>(glob: string, options: { eager: true; import: 'default'; query?: string }): Record<string, T>;
   }
 }
 
@@ -29,3 +29,13 @@ export const PENDING_RAW_SCENARIOS: Record<string, ScenarioBundle> =
   files.every((key) => bundle[key] !== undefined)
     ? { 'hist-2022-silverstone-01': bundle as unknown as ScenarioBundle }
     : {};
+
+export const PENDING_COVER_URLS: Record<string, string> = {};
+if (PENDING_RAW_SCENARIOS['hist-2022-silverstone-01']) {
+  const covers = import.meta.glob<string>(
+    '../../../content/scenarios/hist-2022-silverstone-01/silverstone-hero.jpg',
+    { eager: true, import: 'default', query: '?url' },
+  );
+  const coverUrl = covers[prefix + 'silverstone-hero.jpg'];
+  if (coverUrl) PENDING_COVER_URLS['hist-2022-silverstone-01'] = coverUrl;
+}
