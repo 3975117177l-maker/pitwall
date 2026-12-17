@@ -900,25 +900,60 @@ button:disabled {
   box-shadow: inset 2px 0 var(--brand);
 }
 
-.col-pos { width: 20px; text-align: right; }
-.col-delta { width: 20px; text-align: center; font-size: 10px; }
-.col-drv { width: 92px; overflow: hidden; }
-.col-gap { width: 44px; text-align: right; }
-.col-int { width: 40px; text-align: right; color: var(--muted); }
-.col-last { width: 54px; text-align: right; }
-.col-sectors { width: 98px; }
-.col-tyre { width: 66px; }
-.col-pit { width: 18px; text-align: center; }
-.col-status { width: 38px; text-align: right; }
+.live-timing-scroll {
+  overflow: auto;
+}
+
+.live-timing-table {
+  min-width: 480px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.live-timing-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* The first row defines the shared widths for every row. The driver column fills the remainder. */
+.live-timing-table th.col-pos { width: 19px; }
+.live-timing-table th.col-delta { width: 20px; }
+.live-timing-table th.col-gap { width: 43px; }
+.live-timing-table th.col-int { width: 41px; }
+.live-timing-table th.col-last { width: 46px; }
+.live-timing-table th.col-sector { width: 31px; }
+.live-timing-table th.col-tyre { width: 23px; }
+.live-timing-table th.col-tyre-age { width: 24px; }
+.live-timing-table th.col-tyre-wear { width: 30px; }
+.live-timing-table th.col-pit { width: 18px; }
+.live-timing-table th.col-status { width: 39px; }
+.live-timing-table th.col-mini { width: 38px; }
+
+.live-timing-table :is(.col-pos, .col-gap, .col-int, .col-last) {
+  text-align: right;
+}
+
+.live-timing-table :is(.col-delta, .col-sector, .col-tyre, .col-tyre-age, .col-tyre-wear, .col-pit, .col-status, .col-mini) {
+  text-align: center;
+}
+
+.live-timing-table td.col-int { color: var(--muted); }
+.live-timing-table td.col-delta,
+.live-timing-table td.col-last,
+.live-timing-table td.col-sector { font-size: 10px; }
+.live-timing-table td.col-last { padding-inline: 1px 3px; }
+.live-timing-table td.col-sector { padding-inline: 0; }
 
 .delta-up { color: var(--ok); }
 .delta-down { color: #ff8a80; }
 .delta-flat { color: var(--subtle); }
 
-.timing-table td.col-drv {
+.timing-driver {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  overflow: hidden;
 }
 
 .team-bar {
@@ -934,6 +969,9 @@ button:disabled {
 }
 
 .driver-num {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--subtle);
   font-size: 10px;
 }
@@ -956,12 +994,6 @@ button:disabled {
   flex-shrink: 0;
 }
 
-.sector-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5px;
-}
-
 .sector-times-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -981,13 +1013,12 @@ button:disabled {
   border-radius: 1px;
 }
 
-.tyre-cell-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.live-timing-table .col-mini .mini-sector-bar {
+  gap: 1px;
+  height: 4px;
 }
 
-.tyre-age {
+.live-timing-table .tyre-age {
   font-size: 10.5px;
   color: var(--muted);
 }
@@ -1027,7 +1058,7 @@ button:disabled {
 .traffic-clear-tag { color: var(--subtle); font-weight: 500; }
 .blue-flag-tag { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
 
-.col-int.is-drs-range {
+.live-timing-table td.col-int.is-drs-range {
   color: #4ade80;
   font-weight: 700;
 }
@@ -3123,22 +3154,26 @@ tr.is-exhausted-comp {
     height: auto;
   }
 
+  .col-timing .timing-panel {
+    /* Keep the table usable above the rival panel in short touch viewports. */
+    min-height: 168px;
+  }
+
   .desktop-only-cell,
   .desktop-only-inline,
   .legend-inline {
     display: none;
   }
 
-  .timing-table {
+  .timing-table:not(.live-timing-table) {
     table-layout: auto;
   }
 
-  .col-pos { width: 22px; }
-  .col-delta { width: 26px; }
-  .col-drv { width: auto; }
-  .col-gap { width: 48px; }
-  .col-tyre { width: 68px; }
-  .col-status { width: 42px; }
+  .live-timing-table { min-width: 0; }
+  .live-timing-table th.col-pos { width: 22px; }
+  .live-timing-table th.col-delta { width: 26px; }
+  .live-timing-table th.col-gap { width: 46px; }
+  .live-timing-table th.col-status { width: 42px; }
 
   .map-slot,
   .radio-slot {

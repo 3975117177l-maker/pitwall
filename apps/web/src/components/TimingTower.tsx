@@ -21,6 +21,18 @@ interface TimingTowerProps {
   onSelectRival?: (driverId: string) => void;
 }
 
+const sectors = [0, 1, 2] as const;
+
+function MiniSectorBar({ statuses }: { statuses: CarStandingView['miniSectorStatuses'] }) {
+  return (
+    <div className="mini-sector-bar" aria-label="九段进度" role="img">
+      {statuses.map((status, index) => (
+        <span key={index} className="mini-seg" style={{ backgroundColor: SEGMENT_COLORS[status] }} />
+      ))}
+    </div>
+  );
+}
+
 function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: string } {
   if (car.path !== 'track') return { text: '进站', cls: 'in-pit-tag' };
   if (car.isOutLap) return { text: '出站', cls: 'outlap-tag' };
@@ -60,8 +72,8 @@ export function TimingTower({
         </div>
       </div>
 
-      <div className="timing-table-wrap">
-        <table className="timing-table" data-testid="timing-table">
+      <div className="timing-table-wrap live-timing-scroll">
+        <table className="timing-table live-timing-table" data-testid="timing-table">
           <thead>
             <tr>
               <th className="col-pos">P</th>
@@ -74,10 +86,15 @@ export function TimingTower({
                 前距(s)
               </th>
               <th className="col-last desktop-only-cell">上圈</th>
-              <th className="col-sectors desktop-only-cell">S1 · S2 · S3 / 微赛段</th>
-              <th className="col-tyre">胎 · 龄 · 磨</th>
-              <th className="col-pit desktop-only-cell">停</th>
-              <th className="col-status">状态</th>
+              {sectors.map((index) => (
+                <th key={index} scope="col" className="col-sector desktop-only-cell">S{index + 1}</th>
+              ))}
+              <th scope="col" className="col-tyre" title="轮胎配方">胎</th>
+              <th scope="col" className="col-tyre-age" title="轮胎使用圈数">龄</th>
+              <th scope="col" className="col-tyre-wear" title="轮胎磨损">磨</th>
+              <th scope="col" className="col-pit desktop-only-cell" title="停站次数">停</th>
+              <th scope="col" className="col-status">状态</th>
+              <th scope="col" className="col-mini desktop-only-cell" title="整圈等距分为九段">微段</th>
             </tr>
           </thead>
           <tbody>
@@ -115,14 +132,16 @@ export function TimingTower({
                     <td className="mono col-pos">{car.position}</td>
                     <td className={`mono col-delta delta-${delta.tone}`}>{delta.text}</td>
                     <td className="col-drv">
-                      <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
-                      <span className="driver-code">{car.driverCode}</span>
-                      <span className="driver-num mono desktop-only-inline">#{car.driverNumber}</span>
-                      {playerSlot && <span className="slot-badge">{playerSlot}</span>}
-                      {isRivalFocus && <span className="rival-focus-dot" title="当前对手策略分析对象" />}
-                      {car.pendingPitCompound && (
-                        <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
-                      )}
+                      <div className="timing-driver">
+                        <span className="team-bar" style={{ backgroundColor: car.teamColor }} />
+                        <span className="driver-code">{car.driverCode}</span>
+                        <span className="driver-num mono desktop-only-inline">#{car.driverNumber}</span>
+                        {playerSlot && <span className="slot-badge">{playerSlot}</span>}
+                        {isRivalFocus && <span className="rival-focus-dot" title="当前对手策略分析对象" />}
+                        {car.pendingPitCompound && (
+                          <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
+                        )}
+                      </div>
                     </td>
                     <td className="mono col-gap">
                       {car.status === 'finished'
@@ -144,56 +163,31 @@ export function TimingTower({
                     <td className="mono col-last desktop-only-cell">
                       {formatLapTime(car.lastLapMs)}
                     </td>
-                    <td className="col-sectors desktop-only-cell">
-                      <div className="sector-stack">
-                        <div className="sector-times-row mono">
-                          {car.sectorTimesMs.map((st, idx) => (
-                            <span
-                              key={idx}
-                              style={{
-                                color:
-                                  car.sectorStatuses[idx] === 'none'
-                                    ? '#8B92A1'
-                                    : SEGMENT_COLORS[car.sectorStatuses[idx]!],
-                              }}
-                            >
-                              {formatSectorTime(st)}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="mini-sector-bar" aria-label="9段微赛段">
-                          {car.miniSectorStatuses.map((ms, idx) => (
-                            <span
-                              key={idx}
-                              className="mini-seg"
-                              style={{ backgroundColor: SEGMENT_COLORS[ms] }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </td>
+                    {sectors.map((index) => {
+                      const status = car.sectorStatuses[index];
+                      return (
+                        <td key={index} className="mono col-sector desktop-only-cell"
+                          style={{ color: status === 'none' ? '#8B92A1' : SEGMENT_COLORS[status] }}>
+                          {formatSectorTime(car.sectorTimesMs[index])}
+                        </td>
+                      );
+                    })}
                     <td className="col-tyre">
-                      <div className="tyre-cell-wrap">
-                        <span
-                          className="tyre-badge-xs"
-                          style={{ backgroundColor: tyre.color, color: tyre.textColor }}
-                          title={tyre.shortLabel}
-                        >
-                          {car.tyreCompound}
-                        </span>
-                        <span className="mono tyre-age">{Math.floor(car.tyreAgeLaps)}L</span>
-                        <span
-                          className={`mono tyre-wear-pct wear-${cliffMeta.tone}`}
-                          title={`温区：${formatThermalZoneLabel(car.tyreTemperatureNorm).label} · 剩余 ${Math.max(0, 100 - car.tyreWearPct)}% · ${cliffMeta.label}`}
-                        >
-                          {car.tyreWearPct}%
-                        </span>
-                      </div>
+                      <span className="tyre-badge-xs"
+                        style={{ backgroundColor: tyre.color, color: tyre.textColor }} title={tyre.shortLabel}>
+                        {car.tyreCompound}
+                      </span>
+                    </td>
+                    <td className="mono col-tyre-age tyre-age">{Math.floor(car.tyreAgeLaps)}L</td>
+                    <td className={`mono col-tyre-wear tyre-wear-pct wear-${cliffMeta.tone}`}
+                      title={`温区：${formatThermalZoneLabel(car.tyreTemperatureNorm).label} · 剩余 ${Math.max(0, 100 - car.tyreWearPct)}% · ${cliffMeta.label}`}>
+                      {car.tyreWearPct}%
                     </td>
                     <td className="mono col-pit desktop-only-cell">{car.pitStops}</td>
                     <td className="col-status">
                       <span className={badge.cls}>{badge.text}</span>
                     </td>
+                    <td className="col-mini desktop-only-cell"><MiniSectorBar statuses={car.miniSectorStatuses} /></td>
                   </tr>
 
                   {isExpanded && (
@@ -201,7 +195,7 @@ export function TimingTower({
                       className="mobile-expand-row"
                       data-testid={`timing-detail-${car.driverId}`}
                     >
-                      <td colSpan={10}>
+                      <td colSpan={9}>
                         <div className="mobile-expand-box">
                           <div className="expand-kv">
                             <span>上圈 {formatLapTime(car.lastLapMs)}</span>
@@ -215,15 +209,7 @@ export function TimingTower({
                               <span>S2 {formatSectorTime(car.sectorTimesMs[1])}</span>
                               <span>S3 {formatSectorTime(car.sectorTimesMs[2])}</span>
                             </div>
-                            <div className="mini-sector-bar">
-                              {car.miniSectorStatuses.map((ms, idx) => (
-                                <span
-                                  key={idx}
-                                  className="mini-seg"
-                                  style={{ backgroundColor: SEGMENT_COLORS[ms] }}
-                                />
-                              ))}
-                            </div>
+                            <MiniSectorBar statuses={car.miniSectorStatuses} />
                           </div>
                         </div>
                       </td>

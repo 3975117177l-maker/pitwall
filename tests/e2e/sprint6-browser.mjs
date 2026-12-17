@@ -138,6 +138,77 @@ async function assertPitwallLayout(page, label) {
   return { ...viewport, ...timing };
 }
 
+async function assertTimingColumnAlignment(page) {
+  const table = page.getByTestId('timing-table');
+  const measure = () => table.evaluate((el) => {
+    const headers = [...el.tHead.rows[0].cells];
+    const rows = [...el.tBodies[0].querySelectorAll('tr[data-testid^="timing-row-"]')];
+    const wrap = el.parentElement;
+    let maxEdgeDelta = 0;
+    let maxCenterDelta = 0;
+    for (const row of rows) {
+      headers.forEach((header, index) => {
+        const head = header.getBoundingClientRect();
+        const cell = row.cells[index];
+        const rect = cell.getBoundingClientRect();
+        maxEdgeDelta = Math.max(maxEdgeDelta, Math.abs(head.left - rect.left), Math.abs(head.right - rect.right));
+        if (index < 6) return;
+        const content = document.createRange();
+        content.selectNodeContents(cell);
+        const ink = (cell.firstElementChild ?? content).getBoundingClientRect();
+        maxCenterDelta = Math.max(maxCenterDelta, Math.abs((ink.left + ink.right - head.left - head.right) / 2));
+      });
+    }
+    return {
+      labels: headers.slice(6).map((header) => header.textContent.trim()),
+      rows: rows.length,
+      rowCellCounts: [...new Set(rows.map((row) => row.cells.length))],
+      miniSegments: [...new Set(rows.map((row) => row.querySelectorAll('.mini-seg').length))],
+      driverWidth: headers[2].getBoundingClientRect().width,
+      maxEdgeDelta,
+      maxCenterDelta,
+      headerTop: el.tHead.getBoundingClientRect().top,
+      scrollTop: wrap.scrollTop,
+      scrollLeft: wrap.scrollLeft,
+    };
+  });
+  const check = (layout) => {
+    assert(layout.labels.join('|') === 'S1|S2|S3|胎|龄|磨|停|状态|微段', JSON.stringify(layout));
+    assert(layout.rows === 20 && layout.rowCellCounts.join() === '15', JSON.stringify(layout));
+    assert(layout.miniSegments.join() === '9', JSON.stringify(layout));
+    assert(layout.driverWidth >= 45, JSON.stringify(layout));
+    assert(layout.maxEdgeDelta < 0.1 && layout.maxCenterDelta < 1, JSON.stringify(layout));
+  };
+
+  check(await measure());
+  const viewport = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 1280, height: 620 });
+    for (const zoom of ['1', '1.25', '1.5']) {
+      await table.evaluate((el, value) => {
+        el.style.zoom = value;
+        el.parentElement.scrollTo(0, 0);
+      }, zoom);
+      const before = await measure();
+      check(before);
+      await table.evaluate((el) => {
+        const wrap = el.parentElement;
+        wrap.scrollTo(wrap.scrollWidth, wrap.scrollHeight);
+      });
+      const after = await measure();
+      check(after);
+      assert(after.scrollTop > 0 && Math.abs(before.headerTop - after.headerTop) < 1, JSON.stringify({ zoom, before, after }));
+      assert(zoom === '1' || after.scrollLeft > 0, JSON.stringify({ zoom, after }));
+    }
+  } finally {
+    await table.evaluate((el) => {
+      el.style.removeProperty('zoom');
+      el.parentElement.scrollTo(0, 0);
+    });
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function assertTyrePopover(page, car, screenshotName) {
   const trigger = car.getByTestId('tyre-picker-toggle-drv-lec');
   const menu = car.getByTestId('tyre-picker-menu-drv-lec');
@@ -379,6 +450,7 @@ async function run() {
     await page.getByTestId('pause-toggle-btn').click();
     await page.waitForFunction(() => window.__pitwallPerf?.completedPredictions > 0);
     const hungaryPitwall = await assertPitwallLayout(page, 'Hungary Pitwall');
+    await assertTimingColumnAlignment(page);
     screenshots.push(await captureEntry(page, 'pitwall-hungary-1440x900'));
     await page.getByTestId('pause-toggle-btn').click();
     const desktopTyrePopover = await assertTyrePopover(page, page.locator('.desktop-dual-commands'), 'pitwall-tyre-popover-1440x900');
@@ -722,6 +794,12 @@ async function run() {
     const mobileHungaryBriefing = await assertLayout(mPage, 'Mobile Hungary briefing');
     await mPage.getByTestId('start-race-btn').tap();
     await waitForLive(mPage);
+    const mobileViewport = mPage.viewportSize();
+    await mPage.setViewportSize({ width: 390, height: 664 });
+    await mPage.getByTestId('mobile-tab-timing').tap();
+    await mPage.getByTestId('timing-row-drv-lec').getByText('LEC', { exact: true }).tap();
+    await mPage.getByTestId('timing-detail-drv-lec').waitFor({ state: 'visible' });
+    await mPage.setViewportSize(mobileViewport);
     const mobilePitwall = await assertLayout(mPage, 'Mobile live race');
     const mobileTyrePopover = await assertTyrePopover(mPage, mPage.locator('.mobile-commands'));
     await mPage.getByTestId('pitwall-menu-btn').tap();
