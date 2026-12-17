@@ -52,7 +52,7 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点为 `ff1f4d5`。实时计时塔以原生固定表格让表头和车手行共享列宽。S1、S2、S3、胎、龄、磨、停、状态独立列，九段进度条移到末尾「微段」列。桌面表头随表体横向滚动，纵向滚动时固定。矮屏移动端保留独立的表格滚动和车手行详情。
-- 关键代码 [TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[pitwall.css](apps/web/src/styles/pitwall.css) 与 [Sprint 6 浏览器回归](tests/e2e/sprint6-browser.mjs)。
-- `npm run verify` 通过 89 项测试及 3 个关卡校验。Chrome 实测匈牙利 20 行在 100%、125%、150% 下横向列边缘偏差 0 像素，缩放后滚动表头保持固定。另测 390×664 触控视口可点开车手行。`node tests/e2e/sprint6-browser.mjs` 通过，控制台和页面错误均为 0。
-- 仅本地提交，本轮未部署。银石含照片的发布范围仍待用户确认，公开试玩仍沿用既有版本。
+- 日期 2026-12-17，上一代码检查点为 `a61e8ff`。在 [Sprint 6 浏览器回归](tests/e2e/sprint6-browser.mjs) 中将同一套计时塔列对齐断言扩展到摩纳哥站，运行时实现位于 [TimingTower.tsx](apps/web/src/components/TimingTower.tsx) 和 [pitwall.css](apps/web/src/styles/pitwall.css)。
+- `npm run verify` 通过 89 项测试及 3 个关卡校验。使用本机 Chromium Headless Shell 单进程模式及 `vite preview`，复用 `assertTimingColumnAlignment` 对匈牙利和摩纳哥各 20 行执行 100%、125%、150% 表格 CSS 缩放与双向滚动检查。两站均通过，页面和控制台错误均为 0，截图位于 `/private/tmp/pitwall-timing-two-races/`。
+- `node tests/e2e/sprint6-browser.mjs` 在当前会话启动系统 Chrome 时中止。临时换用 Chromium 后两站计时塔断言已通过，后续测试在创建隔离页面时浏览器退出，全套浏览器回归仍需在可启动系统 Chrome 的会话重跑。本轮未运行 `npm run release:check`。
+- 仅本地提交，本轮未部署。正式发布仍待审批，银石含照片的发布范围仍待用户确认。

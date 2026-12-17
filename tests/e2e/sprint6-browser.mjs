@@ -625,6 +625,7 @@ async function run() {
     await waitForLive(page);
     await page.waitForFunction(() => !document.querySelector('.dual-pred-pending'));
     const monacoPitwall = await assertPitwallLayout(page, 'Monaco Pitwall');
+    await assertTimingColumnAlignment(page);
     assert(await page.getByTestId('total-clock-countdown').isVisible(), 'Monaco total window is visible');
     const monacoLapText = await page.getByTestId('lap-counter').innerText();
     assert(monacoLapText.endsWith('/78'), `Expected 2022 Monaco 78-lap counter, got "${monacoLapText}"`);
