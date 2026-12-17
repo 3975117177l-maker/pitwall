@@ -1001,6 +1001,11 @@ button:disabled {
   text-align: center;
 }
 
+.sector-reference-note {
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .timing-sector {
   display: grid;
   justify-items: center;

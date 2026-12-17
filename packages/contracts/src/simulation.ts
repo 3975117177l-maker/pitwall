@@ -27,6 +27,7 @@ export type CarStatus = 'running' | 'finished' | 'retired';
 export type GameDifficulty = 'casual' | 'pro';
 export type TrafficState = 'clean_air' | 'dirty_air' | 'blocked' | 'blue_flag_yielding';
 export type SegmentPerfStatus = 'none' | 'purple' | 'green' | 'yellow';
+export type SectorTimingLaps = [number | null, number | null, number | null];
 export type TyreCliffRisk = 'low' | 'medium' | 'high' | 'cliff';
 export type TyreThermalZone = 'cold' | 'optimal' | 'hot';
 export type TyreThermalDisplayState = 'cold' | 'warming' | 'optimal' | 'hot';
@@ -101,11 +102,14 @@ export interface CarState {
   /** Earliest track distance for which timing is available on this lap. */
   segmentTimingStartM?: number;
   miniSectorTimesMs?: Array<number | null>;
+  /** Most recent measured or scenario reference split for each sector before the current lap. */
   lastLapSegments?: {
     sectorTimesMs: CarState['sectorTimesMs'];
     sectorStatuses: CarState['sectorStatuses'];
     miniSectorTimesMs: Array<number | null>;
     miniSectorStatuses: SegmentPerfStatus[];
+    /** Null denotes a scenario reference. Absent in saves that recorded just the previous lap. */
+    sectorLaps?: SectorTimingLaps;
   };
   lastSpeedMps: number;
   tyre: ActiveTyreState;
@@ -482,8 +486,8 @@ export interface CarStandingView {
   sectorTimesMs: [number | null, number | null, number | null];
   sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus];
   miniSectorStatuses: SegmentPerfStatus[];
-  /** Lap shared by all displayed sector times and mini-sector statuses. */
-  segmentTimingLap?: number;
+  /** Lap shared by the time and mini-sector statuses within each group. Null denotes a scenario reference. */
+  sectorTimingLaps?: SectorTimingLaps;
   tyreCompound: TyreCompound;
   tyreAgeLaps: number;
   tyreWearPct: number;

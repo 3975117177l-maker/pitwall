@@ -16,7 +16,7 @@ import {
   recordObservedLapCompletion,
   recordObservedStintTransition,
 } from './liveTelemetry.js';
-import { advanceSegmentTiming, finishSegmentTiming, resetSegmentTiming, upgradeSegmentTiming } from './segmentTiming.js';
+import { advanceSegmentTiming, finishSegmentTiming, resetSegmentTiming, seedSegmentTimingReference, upgradeSegmentTiming } from './segmentTiming.js';
 import { computeStandings } from './ranking.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
@@ -177,6 +177,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       cliffWarnedThisStint: false,
     };
     resetSegmentTiming(car, circuit, spec.lapDistanceM);
+    seedSegmentTimingReference(car, spec.sectorTimesMs);
     return car;
   });
 

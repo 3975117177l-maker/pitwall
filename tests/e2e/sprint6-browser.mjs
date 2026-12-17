@@ -456,6 +456,9 @@ async function run() {
       probe.release();
     });
     await waitForLive(page);
+    const takeoverSectors = page.getByTestId('timing-row-drv-lec').locator('.timing-sector-value');
+    assert((await takeoverSectors.allTextContents()).join('|') === '27.8*|29.4*|24.7*',
+      'Hungary shows labelled takeover references before measuring live splits');
     await page.getByTestId('pause-toggle-btn').click();
     await page.waitForFunction(() => window.__pitwallPerf?.completedPredictions > 0);
     const hungaryPitwall = await assertPitwallLayout(page, 'Hungary Pitwall');
@@ -811,6 +814,10 @@ async function run() {
     const mobileTiming = mPage.getByTestId('timing-detail-drv-lec');
     await mobileTiming.waitFor({ state: 'visible' });
     assert(await mobileTiming.locator('.timing-sector').count() === 3, 'Mobile detail shows all three timing sectors');
+    assert((await mobileTiming.locator('.timing-sector-value').allTextContents()).join('|') === 'S1 27.8*|S2 29.4*|S3 24.7*',
+      'Mobile detail shows the same takeover references as desktop');
+    assert(await mobileTiming.getByText('* 关卡参考', { exact: true }).isVisible(),
+      'Mobile detail explains the reference marker');
     for (const index of [1, 2, 3]) {
       assert(await mobileTiming.locator(`[data-sector="${index}"] .mini-seg`).count() === 3, 'Mobile mini-sectors stay in their sector groups');
     }

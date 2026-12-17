@@ -282,6 +282,7 @@ export function advanceCarInPit(
       car.pitEntrySimTimeMs = null;
       car.isOutLap = true;
 
+      finishSegmentTiming(car);
       car.completedLaps += 1;
       car.lapDistanceM = pitLane.exitM;
       car.totalDistanceM = car.completedLaps * lengthM + pitLane.exitM;
@@ -309,7 +310,6 @@ export function advanceCarInPit(
       });
       car.lapTimingInvalidated = false;
       car.currentLapTimeMs = Math.round((pitLane.exitM / bypassSpanM) * actualPitDurationMs);
-      finishSegmentTiming(car);
       resetSegmentTiming(car, state.circuit, pitLane.exitM);
 
       const afterStandings = computeStandings(state);

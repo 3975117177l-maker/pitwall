@@ -4,11 +4,13 @@ import {
   type CarState,
   type RaceEvent,
   type RaceState,
+  type SectorTimingLaps,
   type SegmentPerfStatus,
 } from '@pitwall/contracts';
 import { emitEvent, EVENT_PRIORITY } from './scheduler.js';
 
 const boundariesByCircuit = new WeakMap<RaceState['circuit'], number[]>();
+const sectorIndices = [0, 1, 2] as const;
 
 function getMiniSectorBoundaries(circuit: RaceState['circuit']): number[] {
   const existing = boundariesByCircuit.get(circuit);
@@ -33,6 +35,17 @@ export function resetSegmentTiming(car: CarState, circuit: RaceState['circuit'],
   car.sectorStatuses = ['none', 'none', 'none'];
   car.miniSectorTimesMs = Array(MINI_SECTOR_COUNT).fill(null);
   car.miniSectorStatuses = Array(MINI_SECTOR_COUNT).fill('none');
+}
+
+export function seedSegmentTimingReference(car: CarState, times: CarState['sectorTimesMs']): void {
+  if (!times.some((time) => time !== null)) return;
+  car.lastLapSegments = {
+    sectorTimesMs: [...times],
+    sectorStatuses: ['none', 'none', 'none'],
+    miniSectorTimesMs: Array(MINI_SECTOR_COUNT).fill(null),
+    miniSectorStatuses: Array(MINI_SECTOR_COUNT).fill('none'),
+    sectorLaps: [null, null, null],
+  };
 }
 
 export function upgradeSegmentTiming(state: RaceState): void {
@@ -106,36 +119,78 @@ export function advanceSegmentTiming(
 }
 
 export function finishSegmentTiming(car: CarState): void {
+  const previous = car.lastLapSegments;
+  const sectorTimesMs: CarState['sectorTimesMs'] = [null, null, null];
+  const sectorStatuses: CarState['sectorStatuses'] = ['none', 'none', 'none'];
+  const sectorLaps: SectorTimingLaps = [null, null, null];
+  const miniSectorTimesMs: Array<number | null> = Array(MINI_SECTOR_COUNT).fill(null);
+  const miniSectorStatuses: SegmentPerfStatus[] = Array(MINI_SECTOR_COUNT).fill('none');
+  for (const sector of sectorIndices) {
+    const measured = car.sectorTimesMs[sector] !== null;
+    const source = measured ? car : previous;
+    const time = source?.sectorTimesMs[sector];
+    if (!source || time == null) continue;
+    sectorTimesMs[sector] = time;
+    sectorStatuses[sector] = source.sectorStatuses[sector];
+    sectorLaps[sector] = measured ? car.completedLaps + 1 : previousSplitLap(car, sector);
+    const start = sector * MINI_SECTORS_PER_SECTOR;
+    for (let mini = start; mini < start + MINI_SECTORS_PER_SECTOR; mini += 1) {
+      miniSectorTimesMs[mini] = source.miniSectorTimesMs?.[mini] ?? null;
+      miniSectorStatuses[mini] = source.miniSectorStatuses[mini] ?? 'none';
+    }
+  }
   car.lastLapSegments = {
-    sectorTimesMs: car.sectorTimesMs,
-    sectorStatuses: car.sectorStatuses,
-    miniSectorTimesMs: car.miniSectorTimesMs!,
-    miniSectorStatuses: car.miniSectorStatuses,
+    sectorTimesMs,
+    sectorStatuses,
+    miniSectorTimesMs,
+    miniSectorStatuses,
+    sectorLaps,
   };
 }
 
+function previousSplitLap(car: CarState, sector: (typeof sectorIndices)[number]): number | null {
+  const laps = car.lastLapSegments?.sectorLaps;
+  return laps ? laps[sector] : car.completedLaps;
+}
+
 export function readSegmentTiming(state: RaceState, car: CarState) {
+  const currentLap = car.completedLaps + 1;
   if (state.segmentTimingVersion !== 1) {
     return {
       sectorTimesMs: [null, null, null] as CarState['sectorTimesMs'],
       sectorStatuses: ['none', 'none', 'none'] as CarState['sectorStatuses'],
       miniSectorStatuses: Array<SegmentPerfStatus>(MINI_SECTOR_COUNT).fill('none'),
-      segmentTimingLap: car.completedLaps + 1,
+      sectorTimingLaps: [currentLap, currentLap, currentLap] as SectorTimingLaps,
     };
   }
-  const current = car.miniSectorTimesMs ?? [];
-  const previous = current.some((time) => time !== null) ? undefined : car.lastLapSegments;
-  const shown = previous ?? car;
   const statusFor = (status: SegmentPerfStatus, time: number | null | undefined, personal: number | null, session: number | null) =>
     time == null || status === 'none' || session === null ? 'none' : classifyTime(time, personal, session);
+  const sectorTimesMs: CarState['sectorTimesMs'] = [null, null, null];
+  const sectorStatuses: CarState['sectorStatuses'] = ['none', 'none', 'none'];
+  const sectorTimingLaps: SectorTimingLaps = [currentLap, currentLap, currentLap];
+  const miniSectorStatuses: SegmentPerfStatus[] = Array(MINI_SECTOR_COUNT).fill('none');
+  for (const sector of sectorIndices) {
+    const previous = car.lastLapSegments;
+    const usePrevious = car.sectorTimesMs[sector] === null && previous?.sectorTimesMs[sector] != null;
+    const shown = usePrevious ? previous : car;
+    const time = shown.sectorTimesMs[sector];
+    sectorTimesMs[sector] = time;
+    sectorTimingLaps[sector] = usePrevious ? previousSplitLap(car, sector) : currentLap;
+    sectorStatuses[sector] = statusFor(
+      shown.sectorStatuses[sector], time, car.bestSectorTimesMs[sector] ?? null, state.sessionBestSectorMs[sector] ?? null,
+    );
+    const start = sector * MINI_SECTORS_PER_SECTOR;
+    for (let mini = start; mini < start + MINI_SECTORS_PER_SECTOR; mini += 1) {
+      miniSectorStatuses[mini] = statusFor(
+        shown.miniSectorStatuses[mini] ?? 'none', shown.miniSectorTimesMs?.[mini],
+        car.bestMiniSectorMs[mini] ?? null, state.sessionBestMiniSectorMs[mini] ?? null,
+      );
+    }
+  }
   return {
-    sectorTimesMs: [...shown.sectorTimesMs] as CarState['sectorTimesMs'],
-    sectorStatuses: shown.sectorStatuses.map((status, index) => statusFor(
-      status, shown.sectorTimesMs[index], car.bestSectorTimesMs[index] ?? null, state.sessionBestSectorMs[index] ?? null,
-    )) as CarState['sectorStatuses'],
-    miniSectorStatuses: shown.miniSectorStatuses.map((status, index) => statusFor(
-      status, shown.miniSectorTimesMs?.[index], car.bestMiniSectorMs[index] ?? null, state.sessionBestMiniSectorMs[index] ?? null,
-    )),
-    segmentTimingLap: previous ? car.completedLaps : car.completedLaps + 1,
+    sectorTimesMs,
+    sectorStatuses,
+    miniSectorStatuses,
+    sectorTimingLaps,
   };
 }

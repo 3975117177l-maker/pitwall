@@ -29,13 +29,15 @@ function SectorTiming({ car, index, showLabel = false }: {
   showLabel?: boolean;
 }) {
   const status = car.sectorStatuses[index];
+  const time = car.sectorTimesMs[index];
   const offset = index * MINI_SECTORS_PER_SECTOR;
   const statuses = car.miniSectorStatuses.slice(offset, offset + MINI_SECTORS_PER_SECTOR);
-  const lap = car.segmentTimingLap ?? car.currentLap;
+  const lap = car.sectorTimingLaps ? car.sectorTimingLaps[index] : car.currentLap;
+  const source = lap === null ? '关卡参考' : `第 ${lap} 圈`;
   return (
-    <div className="timing-sector" data-sector={index + 1} data-lap={lap} title={`第 ${lap} 圈 · S${index + 1}`}>
+    <div className="timing-sector" data-sector={index + 1} data-lap={lap} title={`${source} · S${index + 1}`}>
       <span className="timing-sector-value" data-status={status} style={{ color: status === 'none' ? undefined : SEGMENT_COLORS[status] }}>
-        {showLabel && `S${index + 1} `}{formatSectorTime(car.sectorTimesMs[index])}
+        {showLabel && `S${index + 1} `}{formatSectorTime(time)}{lap === null && '*'}
       </span>
       <div className="mini-sector-bar" aria-hidden="true">
         {statuses.map((microStatus, index) => (
@@ -67,6 +69,7 @@ export function TimingTower({
 }: TimingTowerProps) {
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
   const isDense = cars.length > 10;
+  const hasReference = cars.some((car) => car.sectorTimingLaps?.includes(null));
 
   return (
     <section
@@ -82,6 +85,7 @@ export function TimingTower({
           <span>绿 个人最快</span>
           <span className="legend-dot" style={{ background: SEGMENT_COLORS.yellow }} />
           <span>黄 慢于最佳</span>
+          {hasReference && <span>* 关卡参考</span>}
         </div>
       </div>
 
@@ -213,6 +217,7 @@ export function TimingTower({
                           <div className="sector-times-row mono">
                             {sectors.map((index) => <SectorTiming key={index} car={car} index={index} showLabel />)}
                           </div>
+                          {car.sectorTimingLaps?.includes(null) && <span className="sector-reference-note">* 关卡参考</span>}
                         </div>
                       </td>
                     </tr>
