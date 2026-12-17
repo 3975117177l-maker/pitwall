@@ -52,7 +52,7 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点为 `a4dd2a2`。实时计时塔删除独立「微段」列，[桌面表格与手机详情](apps/web/src/components/TimingTower.tsx)均把三个色块放在相应 S1、S2、S3 下。使用关卡配置的真实 S1/S2/S3 边界，每个赛段内部细分三段。
-- 在旧版匈牙利站 seed 202604 复现勒克莱尔 S3 41.701 秒紫色。该车从 S3 中途接管，部分赛段计时被当成完整纪录，后来最佳已刷新到 24.942 秒，旧色仍保留。[赛段计时](packages/simulation/src/core/segmentTiming.ts)现在只使用完整测得的赛段作为纪录候选，安全车、VSC、出站圈等非可比计时不入榜，颜色按最新全场及个人最佳计算。数字与微段共用同一圈，旧存档可恢复比赛进度并重新积累计时纪录。
-- `npm run verify` 通过 94 项测试与 3 站校验，包括原 41.7 秒案例、旧存档、微段边界和颜色刷新回归。真实 Chromium 对匈牙利、摩纳哥和银石各 20 车在 CSS 缩放 100%、125%、150% 和横纵滚动下检查列对齐与粘性表头，390×664 触控检查车手详情，已截屏。Sprint 6 全套浏览器断言与银石专项脚本均通过，使用 Chromium Headless Shell 的独立进程运行各浏览器上下文。截图在 `/private/tmp/pitwall-timing-coherent-shots/`。
-- 仅本地提交，未推送或部署，本轮未运行 `npm run release:check`。下一步为审阅本次截图和操作，再决定是否发布。
+- 日期 2026-12-17，上一代码检查点 `e8d81cd`。在 Chromium 复现匈牙利工程台预览接管时 S1/S2/S3 全空，以及下一圈首个微段清空整行成绩。原因是计时快照丢弃关卡已有分段，并在首个微段完成时整组切换到新圈。
+- [计时内核](packages/simulation/src/core/segmentTiming.ts)按赛段保留最近完整计时，同一格的数字和三个微段以同一圈为准。进站圈或其他缺测赛段沿用上一笔可用计时。旧存档的上一圈快照仍可读取。匈牙利、摩纳哥接管参考值以星号标记，不进入全场与个人最佳；银石无接管参考值，首次跑完完整赛段后才显示该段时间。[计时塔](apps/web/src/components/TimingTower.tsx)的桌面表格和手机详情使用同一观测字段 `sectorTimingLaps`。
+- `npm run verify` 通过 96 项测试及 3 站内容校验。使用 Chromium Headless Shell 独立进程运行各浏览器上下文，`node --require /tmp/pitwall-sector-visibility/browser-preload.cjs tests/e2e/sprint6-browser.mjs` 与 `PITWALL_PREVIEW_URL=http://127.0.0.1:4199/ node --require /tmp/pitwall-sector-visibility/browser-preload.cjs tests/e2e/silverstone-browser.mjs` 均通过。专项实测匈牙利桌面工程台、摩纳哥 390×664 触控详情及银石桌面，已测得的赛段在换圈后未清空。截图在 `/tmp/pitwall-sector-visibility/`。`npm run release:check` 通过，包含 Python 离线校准测试、产物隔离及体积预算。
+- 仅提交本地修复和交接。本地可用 `npm -w apps/web run preview -- --host 127.0.0.1 --port 4199 --strictPort` 预览，工作区原有暂存工程台改动另行保留。未推送或部署，下一步待用户确认是否发布。
