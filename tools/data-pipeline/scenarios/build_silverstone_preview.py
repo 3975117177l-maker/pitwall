@@ -17,7 +17,7 @@ from import_mit_circuit_geojson import build_offset_pit_lane, project_geojson_ri
 
 
 SCENARIO_ID = "hist-2022-silverstone-01"
-OUTPUT = ROOT / "content/scenarios" / SCENARIO_ID
+OUTPUT = PIPELINE / "output" / SCENARIO_ID
 TEMPLATE = ROOT / "content/scenarios/hist-2022-hungary-01"
 COMPOUNDS = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 CORNER_NAMES = (

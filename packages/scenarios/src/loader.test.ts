@@ -36,9 +36,11 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     expect(catalog.map((c) => c.id)).toEqual([
       'hist-2022-monaco-01',
       'hist-2022-hungary-01',
+      'hist-2022-silverstone-01',
     ]);
     expect(getScenarioBundleById('hist-2022-monaco-01').scenario.id).toBe('hist-2022-monaco-01');
     expect(getScenarioBundleById('hist-2022-hungary-01').scenario.id).toBe('hist-2022-hungary-01');
+    expect(getScenarioBundleById('hist-2022-silverstone-01').scenario.provenance.licenseStatus).toBe('licensed');
   });
 
   it('rejects unknown scenario IDs', () => {

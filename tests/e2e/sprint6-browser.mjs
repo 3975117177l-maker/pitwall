@@ -302,9 +302,10 @@ async function assertLobby(page) {
   await lobby(page).waitFor();
   assert(new URL(page.url()).searchParams.get('scenario') === null, 'Lobby URL must reload into the lobby');
   const cards = await lobby(page).locator('[data-testid^="select-scenario-"]').count();
-  assert(cards === 2, `Expected exactly two races in the lobby, got ${cards}`);
+  assert(cards === 3, `Expected exactly three races in the lobby, got ${cards}`);
   await raceCard(page, 'monaco').waitFor();
   await raceCard(page, 'hungary').waitFor();
+  await raceCard(page, 'silverstone').waitFor();
 }
 
 function assertCleanEntry(copy) {

@@ -203,6 +203,7 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
     expect(scenarios.map((s) => s.id)).toEqual([
       'hist-2022-monaco-01',
       'hist-2022-hungary-01',
+      'hist-2022-silverstone-01',
     ]);
     for (const entry of scenarios) {
       expect(entry.briefing.length).toBeGreaterThan(20);

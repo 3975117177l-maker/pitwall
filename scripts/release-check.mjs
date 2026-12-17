@@ -66,6 +66,8 @@ try {
   const leakedSyntheticIds = syntheticIds.filter((sid) => allJs.includes(sid));
   const hasPublicMonaco = allJs.includes('hist-2022-monaco-01');
   const hasPublicHungary = allJs.includes('hist-2022-hungary-01');
+  const hasPublicSilverstone = allJs.includes('hist-2022-silverstone-01');
+  const silverstoneReleaseFiles = ['images/silverstone-hero.jpg', 'licenses/f1-circuits-MIT.txt'];
 
   if (leakedPendingIds.length > 0) {
     failures.push(`Pending-license scenario IDs leaked into public dist: ${leakedPendingIds.join(', ')}`);
@@ -73,8 +75,13 @@ try {
   if (leakedSyntheticIds.length > 0) {
     failures.push(`Removed synthetic test fixtures leaked into public dist: ${leakedSyntheticIds.join(', ')}`);
   }
-  if (!hasPublicMonaco || !hasPublicHungary) {
-    failures.push('Expected licensed historical scenarios (hist-2022-monaco-01, hist-2022-hungary-01) missing from public dist');
+  if (!hasPublicMonaco || !hasPublicHungary || !hasPublicSilverstone) {
+    failures.push('Expected licensed Monaco, Hungary, and Silverstone scenarios in public dist');
+  }
+  for (const file of silverstoneReleaseFiles) {
+    if (!fs.existsSync(path.join(rootDir, 'apps/web/dist', file))) {
+      failures.push(`Missing required Silverstone release file: ${file}`);
+    }
   }
   if (sizes.mainJsBytes > 950_000) {
     failures.push(`Main JS bundle exceeds 950 KB raw budget: ${sizes.mainJsBytes} bytes`);
@@ -104,6 +111,7 @@ try {
           leakedSyntheticIds,
           hasPublicMonaco,
           hasPublicHungary,
+          hasPublicSilverstone,
         },
         bundleBudgets: sizes,
         steps: checks.map((c) => ({ label: c.label, durationMs: c.durationMs })),

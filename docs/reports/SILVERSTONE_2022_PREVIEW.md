@@ -1,4 +1,4 @@
-# 2022 英国大奖赛 · 银石研发预览
+# 2022 英国大奖赛 · 银石数据与研发验证
 
 进入大厅后选择「2022 英国大奖赛」。玩家在领跑者刚过第 37 圈终点时接手勒克莱尔和塞恩斯，跑到领跑者完成第 52 圈。奥康因故障退赛，领跑者第 39 圈触发安全车，第 43 圈恢复绿旗。此后的进站、攻防、名次和积分由模拟内核决定。结算对照塞恩斯 P1、勒克莱尔 P4 和法拉利 37 分。
 
@@ -55,7 +55,7 @@
 
 ## 本机复现及授权
 
-本机构建产物在 `content/scenarios/hist-2022-silverstone-01/`，由 Git 忽略。公开发布门禁独立验证 pending 关卡不会进入正式包。在可获准访问源数据的环境下准备本地副本：
+公开关卡版本位于 `content/scenarios/hist-2022-silverstone-01/`。以下研究脚本写入 Git 忽略的 `tools/data-pipeline/output/`，保留待审核标记。在可获准访问源数据的环境下运行：
 
 ```bash
 research_dir="$(mktemp -d)"
@@ -76,4 +76,4 @@ npm run dev --workspace=@pitwall/web -- --host 127.0.0.1 --port 48991
 
 另一终端执行 `PITWALL_SHOTS_DIR=/tmp/silverstone-shots node tests/e2e/silverstone-browser.mjs`。可用 `PITWALL_PREVIEW_URL` 和 `PITWALL_CHROME_PATH` 指定浏览器与预览地址。开发服务器仅绑定回环地址。
 
-几何仓库使用 [MIT 许可证](https://github.com/bacinger/f1-circuits/blob/fda4a2f74728fa033c81ba8d3b628966a4a095d2/LICENSE.md)，分发时需保留版权与许可说明。本机预览可将用户提供的封面照片放到 `content/scenarios/hist-2022-silverstone-01/silverstone-hero.jpg`。照片用于大厅和赛前简报，缺省时显示项目绘制的赛道线形。照片随待授权关卡隔离，公开包不含该照片。FastF1 客户端许可与赛事计时的再分发权分别审查。FIA/F1/Pirelli 网站可查阅的页面及其导出内容，和已授权的两站内容分开管理。银石关卡的计时衍生数据尚待确认再分发权限，状态为 `pending`。
+2026-12-17，项目方确认此银石版本的赛事计时衍生数据和用户提供的封面均可公开再分发。大厅和赛前简报共用 `apps/web/public/images/silverstone-hero.jpg`。公开网页保留赛道几何的 [MIT 许可证](https://github.com/bacinger/f1-circuits/blob/fda4a2f74728fa033c81ba8d3b628966a4a095d2/LICENSE.md)，原始研究导出和缓存留在本地。

@@ -20,6 +20,14 @@ async function capture(page, name) {
 async function checkWidth(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
+async function checkCover(container) {
+  const cover = container.locator('img[src$="/images/silverstone-hero.jpg"]');
+  await visible(cover);
+  assert.ok(await cover.evaluate(async (image) => {
+    await image.decode();
+    return image.naturalWidth > 0;
+  }));
+}
 async function start(page, mode) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -29,10 +37,12 @@ async function start(page, mode) {
   await page.goto(baseUrl);
   const card = page.getByTestId(scenario);
   await visible(card);
+  await checkCover(card);
   await checkWidth(page);
   await capture(page, mode + '-lobby');
   await card.click();
   await visible(page.getByTestId('briefing-screen'));
+  await checkCover(page.locator('.race-briefing-hero'));
   assert.match(await page.getByTestId('briefing-screen').innerText(), /L38\s*\/\s*52/);
   await page.locator(`input[name="race-difficulty"][value="${mode === 'desktop' ? 'pro' : 'casual'}"]`).check();
   await capture(page, mode + '-briefing');

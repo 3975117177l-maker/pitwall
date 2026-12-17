@@ -15,6 +15,15 @@ export default defineConfig(({ command }) => {
   );
 
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            silverstone: [path.resolve(rootDir, 'content/scenarios/hist-2022-silverstone-01/scenario.json')],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       {

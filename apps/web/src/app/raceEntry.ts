@@ -3,9 +3,9 @@ import { getScenarioCoverUrl } from '@pitwall/scenarios';
 
 interface RacePresentation {
   image: string;
-  category: string;
-  turningPoint: string;
-  briefing: string;
+  category?: string;
+  turningPoint?: string;
+  briefing?: string;
 }
 
 const racePresentation: Partial<Record<string, RacePresentation>> = {
@@ -20,6 +20,9 @@ const racePresentation: Partial<Record<string, RacePresentation>> = {
     category: '低温赛道',
     turningPoint: '冷赛道上的硬胎陷阱',
     briefing: '雨后赛道偏冷，硬胎难以升温。对手已经逼近，守住领先靠的是在中性胎与软胎之间选对进站窗口。',
+  },
+  'hist-2022-silverstone-01': {
+    image: 'silverstone-hero.jpg',
   },
 };
 

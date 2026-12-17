@@ -20,6 +20,12 @@ import hungaryRulesetJson from '../../../content/scenarios/hist-2022-hungary-01/
 import hungaryScenarioJson from '../../../content/scenarios/hist-2022-hungary-01/scenario.json' with { type: 'json' };
 import hungarySeasonJson from '../../../content/scenarios/hist-2022-hungary-01/season.json' with { type: 'json' };
 
+import silverstoneCircuitJson from '../../../content/scenarios/hist-2022-silverstone-01/circuit.json' with { type: 'json' };
+import silverstoneDriversJson from '../../../content/scenarios/hist-2022-silverstone-01/drivers.json' with { type: 'json' };
+import silverstoneRulesetJson from '../../../content/scenarios/hist-2022-silverstone-01/ruleset.json' with { type: 'json' };
+import silverstoneScenarioJson from '../../../content/scenarios/hist-2022-silverstone-01/scenario.json' with { type: 'json' };
+import silverstoneSeasonJson from '../../../content/scenarios/hist-2022-silverstone-01/season.json' with { type: 'json' };
+
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
 import { PENDING_COVER_URLS, PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
@@ -42,6 +48,13 @@ export const HIST_2022_HUNGARY_01_RAW: ScenarioBundle = {
 const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
   'hist-2022-monaco-01': HIST_2022_MONACO_01_RAW,
   'hist-2022-hungary-01': HIST_2022_HUNGARY_01_RAW,
+  'hist-2022-silverstone-01': {
+    circuit: silverstoneCircuitJson as CircuitSchema,
+    season: silverstoneSeasonJson as SeasonSchema,
+    drivers: silverstoneDriversJson as DriverCatalogSchema,
+    ruleset: silverstoneRulesetJson as RulesetSchema,
+    scenario: silverstoneScenarioJson as unknown as ScenarioSchema,
+  },
   ...PENDING_RAW_SCENARIOS,
 };
 
