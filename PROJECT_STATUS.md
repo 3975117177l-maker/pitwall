@@ -1,8 +1,8 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 6（性能优化、关卡生产标准化、版本化存档恢复、成绩分享、缺陷修复与发布准备）已完成并通过全量回归与发布门禁，停止于 Sprint 6，等待正式发布人工审批**；当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
-- 当前新增关卡：**2022 英国大奖赛银石 L38 接管，本地预览 1.0.0**。赛事数据状态为 `pending`，正式包仍仅含已授权关卡。
+- 当前阶段：**Sprint 6 已完成，按本次审批在现有公开试玩站上线银石**。后续阶段仍待评审。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前新增关卡：**2022 英国大奖赛银石 L38 接管 1.0.0**。项目方于 2026-12-17 确认赛事计时衍生数据和封面均可公开再分发，赛事数据状态为 `licensed`。公开包包含摩纳哥、匈牙利和银石三站。
 - 研究、规范与审查报告：
   - [2022 银石研发预览、数据授权与对照实测](docs/reports/SILVERSTONE_2022_PREVIEW.md)
   - **大胆高对比高饱和竞技视觉重塑研究与验收报告（Codex High）**：[docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md](docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md)
@@ -46,13 +46,13 @@
        - 公开目录与网页产物精简为**仅保留已授权公开的 2022 摩纳哥（`hist-2022-monaco-01`）与 2022 匈牙利（`hist-2022-hungary-01`）两场现实赛事**，4 个虚构合成关卡移出 `content/scenarios/` 与公开注册表（仅保留测试专用夹具 `@pitwall/scenarios/fixtures`）；保留 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 隔离门禁；
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
-  1. **历史赛事授权隔离机制保留**：2022 摩纳哥与 2022 匈牙利已授权公开（`licensed`），`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续保留用于后续新增未授权分站草稿。
-  2. **产物体积优化空间**：公开主包 JS 为 `826,220 B`、CSS `70,211 B`，符合发布预算，后续继续扩充分站时可按关卡 JSON 动态拆包。
-  3. **待人工审批项**：正式公开部署、域名与发布窗口待人工试玩与评审确认；碰撞损伤与前翼维修机制仍属后续版本范围。
+  1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
+  2. **公开包体积**：部署版入口 JS `839,728 B`、CSS `71,945 B`，银石关卡主 JSON 使用独立构建块，入口符合发布预算。
+  3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点为 `a61e8ff`。在 [Sprint 6 浏览器回归](tests/e2e/sprint6-browser.mjs) 中将同一套计时塔列对齐断言扩展到摩纳哥站，运行时实现位于 [TimingTower.tsx](apps/web/src/components/TimingTower.tsx) 和 [pitwall.css](apps/web/src/styles/pitwall.css)。
-- `npm run verify` 通过 89 项测试及 3 个关卡校验。使用本机 Chromium Headless Shell 单进程模式及 `vite preview`，复用 `assertTimingColumnAlignment` 对匈牙利和摩纳哥各 20 行执行 100%、125%、150% 表格 CSS 缩放与双向滚动检查。两站均通过，页面和控制台错误均为 0，截图位于 `/private/tmp/pitwall-timing-two-races/`。
-- `node tests/e2e/sprint6-browser.mjs` 在当前会话启动系统 Chrome 时中止。临时换用 Chromium 后两站计时塔断言已通过，后续测试在创建隔离页面时浏览器退出，全套浏览器回归仍需在可启动系统 Chrome 的会话重跑。本轮未运行 `npm run release:check`。
-- 仅本地提交，本轮未部署。正式发布仍待审批，银石含照片的发布范围仍待用户确认。
+- 日期 2026-12-17，上一代码检查点为 `7c4c4da`。银石在 [关卡注册表](packages/scenarios/src/registry.ts) 转为正式关卡，封面接入大厅和赛前简报，保留 [MIT 许可](apps/web/public/licenses/f1-circuits-MIT.txt)。公开发布位置为 [Pitwall 银石](https://pitwall.47-84-122-212.sslip.io/?scenario=hist-2022-silverstone-01)。
+- `npm run verify` 通过 89 项测试与 3 站校验，`npm run release:check` 通过公开构建、关卡隔离和 Python 管线测试。`node scripts/evaluate-silverstone.mjs` 完成 5 个种子评估。最终线上入口及全部 8 个静态资源均返回 HTTPS 200 且 SHA-256 与部署产物一致，私有看板页面及 API 未登录返回 401。
+- 使用独立的 Chromium Headless Shell 进程运行 [银石专项浏览器脚本](tests/e2e/silverstone-browser.mjs)，公开站桌面 1440×900、触控 390×664 均通过，覆盖大厅封面、简报、第 38 圈接管、策略操作和桌面完赛。截图在 `/private/tmp/pitwall-silverstone-release-online/`。全套浏览器脚本运行到策略连续性附加检查时，单进程浏览器在创建新隔离页面时退出。该附加检查随后为每个场景启用独立 Chromium 进程，在公开站通过匈牙利桌面和摩纳哥移动端的策略连续性检查。
+- 线上站点已切换，保留旧入口备份 `/var/backups/pitwall/index-before-silverstone.TAR8jmqn.html` 及旧静态资源。Git 变更仅提交到本地 `main`。下一步为观察现有试玩及复测完整浏览器脚本。
