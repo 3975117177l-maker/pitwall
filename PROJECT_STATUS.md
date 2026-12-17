@@ -47,12 +47,11 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
-  2. **公开包体积**：部署版入口 JS `839,728 B`、CSS `71,945 B`，银石关卡主 JSON 使用独立构建块，入口符合发布预算。
+  2. **公开包体积**：部署版入口 JS `840,886 B`、CSS `72,889 B`，银石关卡主 JSON 使用独立构建块，入口符合发布预算。
   3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点为 `7c4c4da`。银石在 [关卡注册表](packages/scenarios/src/registry.ts) 转为正式关卡，封面接入大厅和赛前简报，保留 [MIT 许可](apps/web/public/licenses/f1-circuits-MIT.txt)。公开发布位置为 [Pitwall 银石](https://pitwall.47-84-122-212.sslip.io/?scenario=hist-2022-silverstone-01)。
-- `npm run verify` 通过 89 项测试与 3 站校验，`npm run release:check` 通过公开构建、关卡隔离和 Python 管线测试。`node scripts/evaluate-silverstone.mjs` 完成 5 个种子评估。最终线上入口及全部 8 个静态资源均返回 HTTPS 200 且 SHA-256 与部署产物一致，私有看板页面及 API 未登录返回 401。
-- 使用独立的 Chromium Headless Shell 进程运行 [银石专项浏览器脚本](tests/e2e/silverstone-browser.mjs)，公开站桌面 1440×900、触控 390×664 均通过，覆盖大厅封面、简报、第 38 圈接管、策略操作和桌面完赛。截图在 `/private/tmp/pitwall-silverstone-release-online/`。全套浏览器脚本运行到策略连续性附加检查时，单进程浏览器在创建新隔离页面时退出。该附加检查随后为每个场景启用独立 Chromium 进程，在公开站通过匈牙利桌面和摩纳哥移动端的策略连续性检查。
-- 线上站点已切换，保留旧入口备份 `/var/backups/pitwall/index-before-silverstone.TAR8jmqn.html` 及旧静态资源。Git 变更仅提交到本地 `main`。下一步为观察现有试玩及复测完整浏览器脚本。
+- 日期 2026-12-17，上一代码检查点为 `1338469`。经用户确认，已在[公开试玩首页](https://pitwall.47-84-122-212.sslip.io/)的「设置」旁上线「支持本站」。组件见 [LobbySupport.tsx](apps/web/src/components/LobbySupport.tsx)，扫码或保存收款码均从弹窗进入。个人收款码文件放在 Git 忽略的 `apps/web/src/assets/pitwall-support-qr.jpg`，缺少该文件的干净检出构建正常，大厅不显示入口。
+- `npm run verify` 通过 89 项测试及 3 站校验，`npm run release:check` 通过。银石专项浏览器回归通过。线上桌面 1280×720、1440×900 和触控视口 320×568、390×664 验证大厅弹窗、关闭、下载原图及无布局溢出，二维码截图解码与原图一致。未发起实际转账。线上入口及九个静态文件与构建产物一致，私有看板页面与 API 未登录返回 401。
+- 旧入口备份位于 `/var/backups/pitwall/index-before-support.JeQcfF4n.html`，旧静态资源保留。Git 仅提交到本地 `main`。后续如需更换二维码，更新本地收款码文件并按发布流程重新构建。
