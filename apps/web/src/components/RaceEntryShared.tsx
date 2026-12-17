@@ -1,4 +1,5 @@
 import type { Point2D, SaveSlotSummary } from '@pitwall/contracts';
+import type { ReactNode } from 'react';
 import { raceDisplayTitle } from '../app/raceEntry.js';
 import type { SaveCompatibilityResult } from '../app/saveManager.js';
 
@@ -22,9 +23,11 @@ export function RaceTrackArtwork({ points }: { points: Point2D[] }) {
 export function RaceEntryHeader({
   onBack,
   onOpenSettings,
+  extraAction,
 }: {
   onBack?: () => void;
   onOpenSettings: () => void;
+  extraAction?: ReactNode;
 }) {
   return (
     <header className="race-entry-header">
@@ -38,6 +41,7 @@ export function RaceEntryHeader({
             <span aria-hidden="true">←</span> 返回大厅
           </button>
         )}
+        {extraAction}
         <button
           type="button"
           data-testid={onBack ? 'briefing-settings-btn' : 'home-settings-btn'}

@@ -1,5 +1,6 @@
 import type { ScenarioCatalogEntry } from '@pitwall/contracts';
 import { getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
+import { LobbySupport } from './LobbySupport.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface RaceLobbyProps {
@@ -24,7 +25,7 @@ export function RaceLobby({
   return (
     <main className="race-entry race-lobby" data-testid="race-lobby">
       <div className="race-entry-wrap">
-        <RaceEntryHeader onOpenSettings={onOpenSettings} />
+        <RaceEntryHeader onOpenSettings={onOpenSettings} extraAction={<LobbySupport />} />
 
         <div className="race-lobby-intro">
           <h1>接管<span>策略组</span></h1>

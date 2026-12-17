@@ -25,5 +25,7 @@ tools/data-pipeline/output/
 tools/data-pipeline/tmp/
 tools/data-pipeline/.cache/
 .fastf1-cache/
+# Site operator's payment QR image
+/apps/web/src/assets/pitwall-support-qr.jpg
 # OS
 .DS_Store

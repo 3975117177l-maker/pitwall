@@ -84,6 +84,63 @@
   font-size: 16px;
 }
 
+.race-entry-nav .lobby-support-trigger {
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lobby-support-trigger span {
+  color: var(--brand);
+  font: 700 17px/1 sans-serif;
+  vertical-align: -1px;
+}
+
+.race-dialog.lobby-support-dialog {
+  width: min(370px, calc(100% - 28px));
+}
+
+.lobby-support-content {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.lobby-support-content img {
+  display: block;
+  width: min(100%, 278px, max(160px, calc(100dvh - 174px)));
+  height: auto;
+  border-radius: 6px;
+  background: white;
+}
+
+.lobby-support-content p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.lobby-support-content a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-track);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lobby-support-content a:hover {
+  background: var(--control-hover);
+}
+
 .race-entry :focus-visible,
 .race-dialog :focus-visible,
 .top-bar :focus-visible {
