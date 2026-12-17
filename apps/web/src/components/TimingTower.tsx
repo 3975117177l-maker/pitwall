@@ -1,4 +1,4 @@
-import type { CarStandingView } from '@pitwall/contracts';
+import { MINI_SECTORS_PER_SECTOR, type CarStandingView } from '@pitwall/contracts';
 import { Fragment, useState } from 'react';
 import {
   CLIFF_RISK_META,
@@ -23,12 +23,25 @@ interface TimingTowerProps {
 
 const sectors = [0, 1, 2] as const;
 
-function MiniSectorBar({ statuses }: { statuses: CarStandingView['miniSectorStatuses'] }) {
+function SectorTiming({ car, index, showLabel = false }: {
+  car: CarStandingView;
+  index: (typeof sectors)[number];
+  showLabel?: boolean;
+}) {
+  const status = car.sectorStatuses[index];
+  const offset = index * MINI_SECTORS_PER_SECTOR;
+  const statuses = car.miniSectorStatuses.slice(offset, offset + MINI_SECTORS_PER_SECTOR);
+  const lap = car.segmentTimingLap ?? car.currentLap;
   return (
-    <div className="mini-sector-bar" aria-label="九段进度" role="img">
-      {statuses.map((status, index) => (
-        <span key={index} className="mini-seg" style={{ backgroundColor: SEGMENT_COLORS[status] }} />
-      ))}
+    <div className="timing-sector" data-sector={index + 1} data-lap={lap} title={`第 ${lap} 圈 · S${index + 1}`}>
+      <span className="timing-sector-value" data-status={status} style={{ color: status === 'none' ? undefined : SEGMENT_COLORS[status] }}>
+        {showLabel && `S${index + 1} `}{formatSectorTime(car.sectorTimesMs[index])}
+      </span>
+      <div className="mini-sector-bar" aria-hidden="true">
+        {statuses.map((microStatus, index) => (
+          <span key={index} className="mini-seg" style={{ backgroundColor: SEGMENT_COLORS[microStatus] }} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -94,7 +107,6 @@ export function TimingTower({
               <th scope="col" className="col-tyre-wear" title="轮胎磨损">磨</th>
               <th scope="col" className="col-pit desktop-only-cell" title="停站次数">停</th>
               <th scope="col" className="col-status">状态</th>
-              <th scope="col" className="col-mini desktop-only-cell" title="整圈等距分为九段">微段</th>
             </tr>
           </thead>
           <tbody>
@@ -163,15 +175,11 @@ export function TimingTower({
                     <td className="mono col-last desktop-only-cell">
                       {formatLapTime(car.lastLapMs)}
                     </td>
-                    {sectors.map((index) => {
-                      const status = car.sectorStatuses[index];
-                      return (
-                        <td key={index} className="mono col-sector desktop-only-cell"
-                          style={{ color: status === 'none' ? '#8B92A1' : SEGMENT_COLORS[status] }}>
-                          {formatSectorTime(car.sectorTimesMs[index])}
-                        </td>
-                      );
-                    })}
+                    {sectors.map((index) => (
+                      <td key={index} className="mono col-sector desktop-only-cell">
+                        <SectorTiming car={car} index={index} />
+                      </td>
+                    ))}
                     <td className="col-tyre">
                       <span className="tyre-badge-xs"
                         style={{ backgroundColor: tyre.color, color: tyre.textColor }} title={tyre.shortLabel}>
@@ -187,7 +195,6 @@ export function TimingTower({
                     <td className="col-status">
                       <span className={badge.cls}>{badge.text}</span>
                     </td>
-                    <td className="col-mini desktop-only-cell"><MiniSectorBar statuses={car.miniSectorStatuses} /></td>
                   </tr>
 
                   {isExpanded && (
@@ -203,13 +210,8 @@ export function TimingTower({
                             <span>停站 {car.pitStops}</span>
                             <span>胎温 {formatThermalZoneLabel(car.tyreTemperatureNorm).label}</span>
                           </div>
-                          <div className="expand-sectors">
-                            <div className="sector-times-row mono">
-                              <span>S1 {formatSectorTime(car.sectorTimesMs[0])}</span>
-                              <span>S2 {formatSectorTime(car.sectorTimesMs[1])}</span>
-                              <span>S3 {formatSectorTime(car.sectorTimesMs[2])}</span>
-                            </div>
-                            <MiniSectorBar statuses={car.miniSectorStatuses} />
+                          <div className="sector-times-row mono">
+                            {sectors.map((index) => <SectorTiming key={index} car={car} index={index} showLabel />)}
                           </div>
                         </div>
                       </td>

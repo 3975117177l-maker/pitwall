@@ -6,7 +6,6 @@ import type {
   RaceEvent,
   RaceState,
   ScenarioBundle,
-  SegmentPerfStatus,
   StepInput,
   StepResult,
 } from '@pitwall/contracts';
@@ -17,6 +16,7 @@ import {
   recordObservedLapCompletion,
   recordObservedStintTransition,
 } from './liveTelemetry.js';
+import { advanceSegmentTiming, finishSegmentTiming, resetSegmentTiming, upgradeSegmentTiming } from './segmentTiming.js';
 import { computeStandings } from './ranking.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
@@ -46,27 +46,6 @@ function findSectorIndex(state: RaceState, lapDistanceM: number): 1 | 2 | 3 {
     }
   }
   return 3;
-}
-
-function findMiniSectorIndex(lengthM: number, lapDistanceM: number): number {
-  const segLen = lengthM / MINI_SECTOR_COUNT;
-  return Math.max(0, Math.min(MINI_SECTOR_COUNT - 1, Math.floor(lapDistanceM / segLen)));
-}
-
-function evaluateSegmentStatus(
-  elapsedMs: number,
-  personalBest: number | null,
-  sessionBest: number | null,
-): { status: SegmentPerfStatus; nextPersonal: number; nextSession: number } {
-  const nextSession = sessionBest === null || elapsedMs < sessionBest ? elapsedMs : sessionBest;
-  const nextPersonal = personalBest === null || elapsedMs < personalBest ? elapsedMs : personalBest;
-  let status: SegmentPerfStatus = 'yellow';
-  if (sessionBest === null || elapsedMs <= sessionBest) {
-    status = 'purple';
-  } else if (personalBest === null || elapsedMs <= personalBest) {
-    status = 'green';
-  }
-  return { status, nextPersonal, nextSession };
 }
 
 export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
@@ -121,23 +100,13 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       }
     }
 
-    const sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus] = [
-      spec.sectorTimesMs[0] !== null ? 'green' : 'none',
-      spec.sectorTimesMs[1] !== null ? 'green' : 'none',
-      spec.sectorTimesMs[2] !== null ? 'green' : 'none',
-    ];
-    const miniIdx = findMiniSectorIndex(circuit.lengthM, spec.lapDistanceM);
-    const miniStatuses: SegmentPerfStatus[] = Array.from({ length: MINI_SECTOR_COUNT }, (_, idx) =>
-      idx < miniIdx ? 'green' : 'none',
-    );
-
     const initialRemainingLaps = Math.max(
       1,
       scenario.scheduledLaps - spec.completedLaps - spec.lapDistanceM / Math.max(1, circuit.lengthM),
     );
     const fuelInit = initializeCarFuelState(initialRemainingLaps, circuit);
 
-    return {
+    const car: CarState = {
       driverId: spec.driverId,
       ...(spec.damagePaceLossMs !== undefined && { damagePaceLossMs: spec.damagePaceLossMs }),
       teamId: profile.teamId,
@@ -156,14 +125,14 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       currentLapTimeMs: spec.currentLapTimeMs,
       lastLapMs: spec.lastLapMs,
       bestLapMs: spec.lastLapMs,
-      sectorTimesMs: [...spec.sectorTimesMs] as [number | null, number | null, number | null],
-      bestSectorTimesMs: [...spec.sectorTimesMs] as [number | null, number | null, number | null],
-      sectorStatuses,
+      sectorTimesMs: [null, null, null],
+      bestSectorTimesMs: [null, null, null],
+      sectorStatuses: ['none', 'none', 'none'],
       bestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
-      miniSectorStatuses: miniStatuses,
-      currentMiniSectorIndex: miniIdx,
-      currentMiniSectorElapsedMs: Math.round(spec.currentLapTimeMs / Math.max(1, miniIdx + 1)),
-      currentSectorElapsedMs: Math.round(spec.currentLapTimeMs / Math.max(1, sectorIndex)),
+      miniSectorStatuses: [],
+      currentMiniSectorIndex: 0,
+      currentMiniSectorElapsedMs: 0,
+      currentSectorElapsedMs: 0,
       lastSpeedMps: circuit.lengthM / (circuit.baseLapTimeMs / 1000),
       tyre: {
         setId: spec.currentTyre.setId,
@@ -207,6 +176,8 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
       lastRivalDecisionMs: scenario.takeoverTimeMs,
       cliffWarnedThisStint: false,
     };
+    resetSegmentTiming(car, circuit, spec.lapDistanceM);
+    return car;
   });
 
   const maxCompleted = Math.max(...cars.map((c) => c.completedLaps));
@@ -370,6 +341,7 @@ export function initialize(bundle: ScenarioBundle, seed: number): RaceState {
     leaderCompletedLaps: maxCompleted,
     evaluatedOvertakeIds: [],
     evaluatedBlueFlagIds: [],
+    segmentTimingVersion: 1,
     sessionBestSectorMs: [null, null, null],
     sessionBestMiniSectorMs: Array(MINI_SECTOR_COUNT).fill(null),
     sessionBestLapMs: null,
@@ -855,6 +827,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
     return { state, events, diagnostics };
   }
 
+  upgradeSegmentTiming(state);
   const prevTimeMs = state.simulationTimeMs;
   const nextTimeMs = prevTimeMs + dtMs;
   state.simulationTimeMs = nextTimeMs;
@@ -962,8 +935,6 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       diagnostics,
     );
 
-    const miniLenM = state.circuit.lengthM / MINI_SECTOR_COUNT;
-
     for (const proposal of trackProposals) {
       const { car } = proposal;
       const driver = state.drivers[car.driverId]!;
@@ -1048,8 +1019,6 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
           car.pitTargetMs = Math.round(state.circuit.pitLane.baseTransitMs / 2);
           car.pitProgressNorm = Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
           car.currentLapTimeMs += dtMs;
-          car.currentSectorElapsedMs += dtMs;
-          car.currentMiniSectorElapsedMs += dtMs;
 
           cmdRecord.status = 'executing';
           cmdRecord.updatedAtMs = nextTimeMs;
@@ -1070,60 +1039,13 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
 
       car.totalDistanceM += deltaDist;
       car.currentLapTimeMs += dtMs;
-      car.currentSectorElapsedMs += dtMs;
-      car.currentMiniSectorElapsedMs += dtMs;
-
-      // Mini-sector crossing check
-      const clampedDistForMini = Math.min(state.circuit.lengthM - 0.01, rawNextDist);
-      const nextMini =
-        rawNextDist >= state.circuit.lengthM
-          ? MINI_SECTOR_COUNT
-          : findMiniSectorIndex(state.circuit.lengthM, clampedDistForMini);
-      if (nextMini > car.currentMiniSectorIndex && car.currentMiniSectorIndex < MINI_SECTOR_COUNT) {
-        const mIdx = car.currentMiniSectorIndex;
-        const boundaryM = (mIdx + 1) * miniLenM;
-        const overshootM = Math.max(0, rawNextDist - boundaryM);
-        const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
-        const miniMs = Math.max(250, car.currentMiniSectorElapsedMs - overshootMs);
-
-        if (!car.lapTimingInvalidated) {
-          const evalMini = evaluateSegmentStatus(
-            miniMs,
-            car.bestMiniSectorMs[mIdx] ?? null,
-            state.sessionBestMiniSectorMs[mIdx] ?? null,
-          );
-          car.bestMiniSectorMs[mIdx] = evalMini.nextPersonal;
-          state.sessionBestMiniSectorMs[mIdx] = evalMini.nextSession;
-          car.miniSectorStatuses[mIdx] = evalMini.status;
-        } else {
-          car.miniSectorStatuses[mIdx] = 'none';
-        }
-        car.currentMiniSectorIndex = nextMini % MINI_SECTOR_COUNT;
-        car.currentMiniSectorElapsedMs = overshootMs;
-      }
+      advanceSegmentTiming(state, car, prevDist, rawNextDist, dtMs, events);
 
       if (rawNextDist >= state.circuit.lengthM) {
         const overflowM = rawNextDist - state.circuit.lengthM;
         const overflowMs = Math.round((overflowM / Math.max(1, effectiveSpeedMps)) * 1000);
         const completedLapTimeMs = Math.max(1000, car.currentLapTimeMs - overflowMs);
-        const s3Time = Math.max(500, car.currentSectorElapsedMs - overflowMs);
-
-        const evalS3 = car.lapTimingInvalidated
-          ? {
-              nextPersonal: car.bestSectorTimesMs[2],
-              nextSession: state.sessionBestSectorMs[2],
-              status: 'none' as SegmentPerfStatus,
-            }
-          : evaluateSegmentStatus(
-              s3Time,
-              car.bestSectorTimesMs[2],
-              state.sessionBestSectorMs[2],
-            );
-        car.bestSectorTimesMs[2] = evalS3.nextPersonal;
-        state.sessionBestSectorMs[2] = evalS3.nextSession;
-        car.sectorStatuses = [car.sectorStatuses[0], car.sectorStatuses[1], evalS3.status];
-
-        car.sectorTimesMs = [car.sectorTimesMs[0], car.sectorTimesMs[1], s3Time];
+        finishSegmentTiming(car);
         car.lastLapMs = completedLapTimeMs;
         if (!car.lapTimingInvalidated) {
           if (car.bestLapMs === null || completedLapTimeMs < car.bestLapMs) {
@@ -1140,13 +1062,8 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         car.hadNeutralizationThisLap = false;
         car.ersLapDeployPct = 0;
         car.lapDistanceM = overflowM;
-        car.sectorIndex = findSectorIndex(state, overflowM);
         car.currentLapTimeMs = overflowMs;
-        car.currentSectorElapsedMs = overflowMs;
-        car.currentMiniSectorIndex = findMiniSectorIndex(state.circuit.lengthM, overflowM);
-        car.currentMiniSectorElapsedMs = overflowMs;
-        // Reset mini-sector bar for new lap while preserving completed S1/S2/S3 statuses until overwritten
-        car.miniSectorStatuses = Array(MINI_SECTOR_COUNT).fill('none');
+        resetSegmentTiming(car, state.circuit, 0, overflowMs);
         recordObservedLapCompletion(state, car, car.completedLaps, completedLapTimeMs, overflowMs, {
           isPitLap: false,
           isOutLap: wasOutLap,
@@ -1177,54 +1094,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
         }
       } else {
         car.lapDistanceM = rawNextDist;
-        const nextSector = findSectorIndex(state, rawNextDist);
-        if (nextSector !== car.sectorIndex) {
-          const finishedIdx = car.sectorIndex - 1;
-          const sectorBoundaryM = state.circuit.sectors[finishedIdx]!.endM;
-          const overshootM = rawNextDist - sectorBoundaryM;
-          const overshootMs = Math.round((overshootM / Math.max(1, effectiveSpeedMps)) * 1000);
-          const sectorMs = Math.max(500, car.currentSectorElapsedMs - overshootMs);
-
-          const evalSec = car.lapTimingInvalidated
-            ? {
-                nextPersonal: car.bestSectorTimesMs[finishedIdx] ?? null,
-                nextSession: state.sessionBestSectorMs[finishedIdx] ?? null,
-                status: 'none' as SegmentPerfStatus,
-              }
-            : evaluateSegmentStatus(
-                sectorMs,
-                car.bestSectorTimesMs[finishedIdx] ?? null,
-                state.sessionBestSectorMs[finishedIdx] ?? null,
-              );
-          car.bestSectorTimesMs[finishedIdx] = evalSec.nextPersonal;
-          state.sessionBestSectorMs[finishedIdx] = evalSec.nextSession;
-          const nextStatuses = [...car.sectorStatuses] as [
-            SegmentPerfStatus,
-            SegmentPerfStatus,
-            SegmentPerfStatus,
-          ];
-          nextStatuses[finishedIdx] = evalSec.status;
-          car.sectorStatuses = nextStatuses;
-
-          const nextSectorTimes = [...car.sectorTimesMs] as [
-            number | null,
-            number | null,
-            number | null,
-          ];
-          nextSectorTimes[finishedIdx] = sectorMs;
-          car.sectorTimesMs = nextSectorTimes;
-          car.sectorIndex = nextSector;
-          car.currentSectorElapsedMs = overshootMs;
-
-          emitEvent(state, events, {
-            simulationTimeMs: nextTimeMs,
-            priority: EVENT_PRIORITY.TIMING,
-            type: 'SECTOR_COMPLETED',
-            driverId: car.driverId,
-            message: `${car.driverId} 完成 S${finishedIdx + 1}`,
-            payload: { sectorIndex: finishedIdx + 1, sectorTimeMs: sectorMs, status: evalSec.status },
-          });
-        }
+        car.sectorIndex = findSectorIndex(state, rawNextDist);
       }
       if (car.path === 'track' && car.status === 'running') {
         updateCarDrsOnStep(

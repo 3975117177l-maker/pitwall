@@ -29,6 +29,7 @@ import {
   FIXED_STEP_MS,
   initialize,
   step,
+  upgradeSegmentTiming,
 } from '@pitwall/simulation';
 import {
   computeMultiStopPlans,
@@ -613,6 +614,7 @@ export class GameController {
     this.diagnosticLogs = [];
     this.commandCounter = envelope.commandCounter;
     this.state = structuredClone(envelope.state);
+    upgradeSegmentTiming(this.state);
     this.prevObservation = null;
     this.lastObservation = null;
     this.lastObservationRevision = -1;

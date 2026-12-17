@@ -15,7 +15,8 @@ import type {
   WeatherScheduleEvent,
 } from './content.js';
 
-export const MINI_SECTOR_COUNT = 9;
+export const MINI_SECTORS_PER_SECTOR = 3;
+export const MINI_SECTOR_COUNT = 3 * MINI_SECTORS_PER_SECTOR;
 
 export type CarPath = 'track' | 'pit_entry' | 'pit_lane' | 'pit_box' | 'pit_exit';
 export type PaceMode = 'save' | 'normal' | 'push';
@@ -97,6 +98,15 @@ export interface CarState {
   currentMiniSectorIndex: number;
   currentMiniSectorElapsedMs: number;
   currentSectorElapsedMs: number;
+  /** Earliest track distance for which timing is available on this lap. */
+  segmentTimingStartM?: number;
+  miniSectorTimesMs?: Array<number | null>;
+  lastLapSegments?: {
+    sectorTimesMs: CarState['sectorTimesMs'];
+    sectorStatuses: CarState['sectorStatuses'];
+    miniSectorTimesMs: Array<number | null>;
+    miniSectorStatuses: SegmentPerfStatus[];
+  };
   lastSpeedMps: number;
   tyre: ActiveTyreState;
   tyreInventory: TyreSetState[];
@@ -433,6 +443,7 @@ export interface RaceState {
   redFlagCount?: number;
   lastSevereIncidentLap?: number;
   sessionBestSectorMs: [number | null, number | null, number | null];
+  segmentTimingVersion?: 1;
   sessionBestMiniSectorMs: Array<number | null>;
   sessionBestLapMs: number | null;
   lapHistory: LapPositionSnapshot[];
@@ -471,6 +482,8 @@ export interface CarStandingView {
   sectorTimesMs: [number | null, number | null, number | null];
   sectorStatuses: [SegmentPerfStatus, SegmentPerfStatus, SegmentPerfStatus];
   miniSectorStatuses: SegmentPerfStatus[];
+  /** Lap shared by all displayed sector times and mini-sector statuses. */
+  segmentTimingLap?: number;
   tyreCompound: TyreCompound;
   tyreAgeLaps: number;
   tyreWearPct: number;

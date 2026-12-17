@@ -922,19 +922,18 @@ button:disabled {
 .live-timing-table th.col-gap { width: 43px; }
 .live-timing-table th.col-int { width: 41px; }
 .live-timing-table th.col-last { width: 46px; }
-.live-timing-table th.col-sector { width: 31px; }
+.live-timing-table th.col-sector { width: 33px; }
 .live-timing-table th.col-tyre { width: 23px; }
 .live-timing-table th.col-tyre-age { width: 24px; }
 .live-timing-table th.col-tyre-wear { width: 30px; }
 .live-timing-table th.col-pit { width: 18px; }
 .live-timing-table th.col-status { width: 39px; }
-.live-timing-table th.col-mini { width: 38px; }
 
 .live-timing-table :is(.col-pos, .col-gap, .col-int, .col-last) {
   text-align: right;
 }
 
-.live-timing-table :is(.col-delta, .col-sector, .col-tyre, .col-tyre-age, .col-tyre-wear, .col-pit, .col-status, .col-mini) {
+.live-timing-table :is(.col-delta, .col-sector, .col-tyre, .col-tyre-age, .col-tyre-wear, .col-pit, .col-status) {
   text-align: center;
 }
 
@@ -1002,20 +1001,24 @@ button:disabled {
   text-align: center;
 }
 
+.timing-sector {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  line-height: 1.1;
+  color: var(--muted);
+}
+
 .mini-sector-bar {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
-  gap: 1.5px;
-  height: 3.5px;
+  grid-template-columns: repeat(3, 1fr);
+  width: min(24px, 100%);
+  gap: 1px;
+  height: 4px;
 }
 
 .mini-seg {
   border-radius: 1px;
-}
-
-.live-timing-table .col-mini .mini-sector-bar {
-  gap: 1px;
-  height: 4px;
 }
 
 .live-timing-table .tyre-age {

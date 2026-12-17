@@ -1,5 +1,6 @@
 export { FIXED_STEP_MS, advanceBranchUntil, advanceUntil, initialize, step } from './core/engine.js';
 export { buildPlayerObservation, buildRivalObservation } from './core/observation.js';
+export { upgradeSegmentTiming } from './core/segmentTiming.js';
 export { buildIsolatedBranchStateFromObservation } from './core/branching.js';
 export { computeStandings } from './core/ranking.js';
 export { validateCommand } from './core/validation.js';

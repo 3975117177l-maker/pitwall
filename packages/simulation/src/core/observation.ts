@@ -1,3 +1,4 @@
+import { readSegmentTiming } from './segmentTiming.js';
 import type {
   CarStandingView,
   CarState,
@@ -243,13 +244,7 @@ export function buildPlayerObservation(
       lastLapMs: car.lastLapMs,
       bestLapMs: car.bestLapMs,
       currentLapTimeMs: car.currentLapTimeMs,
-      sectorTimesMs: [...car.sectorTimesMs] as [number | null, number | null, number | null],
-      sectorStatuses: [...car.sectorStatuses] as [
-        CarStandingView['sectorStatuses'][0],
-        CarStandingView['sectorStatuses'][1],
-        CarStandingView['sectorStatuses'][2],
-      ],
-      miniSectorStatuses: [...car.miniSectorStatuses],
+      ...readSegmentTiming(state, car),
       tyreCompound: car.tyre.compound,
       tyreAgeLaps: Math.round(car.tyre.ageLaps * 10) / 10,
       tyreWearPct: Math.round(car.tyre.wear * 100),

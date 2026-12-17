@@ -1,4 +1,5 @@
 import type { DiagnosticLogEntry, RaceEvent, RaceState, TyreCompound } from '@pitwall/contracts';
+import { resetSegmentTiming } from '../core/segmentTiming.js';
 import { computeStandings } from '../core/ranking.js';
 import { updateObservedFlagSpans } from '../core/liveTelemetry.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY } from '../core/scheduler.js';
@@ -67,10 +68,7 @@ function compressPackForRestart(state: RaceState): void {
     if (safeTotal > prevTotal + 1) {
       car.lapTimingInvalidated = true;
       car.currentLapTimeMs = Math.round((car.lapDistanceM / lenM) * state.circuit.baseLapTimeMs);
-      car.currentSectorElapsedMs = 0;
-      car.currentMiniSectorIndex = Math.min(8, Math.floor((car.lapDistanceM / lenM) * 9));
-      car.currentMiniSectorElapsedMs = 0;
-      car.miniSectorStatuses = Array(9).fill('none');
+      resetSegmentTiming(car, state.circuit, car.lapDistanceM);
     }
     prevTotalDist = safeTotal;
   }

@@ -1,3 +1,4 @@
+import { finishSegmentTiming, resetSegmentTiming } from '../core/segmentTiming.js';
 import type {
   CarState,
   DiagnosticLogEntry,
@@ -308,13 +309,8 @@ export function advanceCarInPit(
       });
       car.lapTimingInvalidated = false;
       car.currentLapTimeMs = Math.round((pitLane.exitM / bypassSpanM) * actualPitDurationMs);
-      car.sectorIndex = 1;
-      car.currentSectorElapsedMs = car.currentLapTimeMs;
-      car.sectorTimesMs = [null, null, null];
-      car.sectorStatuses = ['none', 'none', 'none'];
-      car.miniSectorStatuses = Array(9).fill('none');
-      car.currentMiniSectorIndex = 0;
-      car.currentMiniSectorElapsedMs = car.currentLapTimeMs;
+      finishSegmentTiming(car);
+      resetSegmentTiming(car, state.circuit, pitLane.exitM);
 
       const afterStandings = computeStandings(state);
       const posAfter =

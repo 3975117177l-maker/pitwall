@@ -146,6 +146,7 @@ async function assertTimingColumnAlignment(page) {
     const wrap = el.parentElement;
     let maxEdgeDelta = 0;
     let maxCenterDelta = 0;
+    let sectorGroupsAligned = true;
     for (const row of rows) {
       headers.forEach((header, index) => {
         const head = header.getBoundingClientRect();
@@ -157,6 +158,12 @@ async function assertTimingColumnAlignment(page) {
         content.selectNodeContents(cell);
         const ink = (cell.firstElementChild ?? content).getBoundingClientRect();
         maxCenterDelta = Math.max(maxCenterDelta, Math.abs((ink.left + ink.right - head.left - head.right) / 2));
+        if (index < 9) {
+          const value = cell.querySelector('.timing-sector-value')?.getBoundingClientRect();
+          const bar = cell.querySelector('.mini-sector-bar')?.getBoundingClientRect();
+          sectorGroupsAligned &&= Boolean(value && bar && cell.querySelectorAll('.mini-seg').length === 3 &&
+            bar.top >= value.bottom && Math.abs((value.left + value.right - bar.left - bar.right) / 2) < 1);
+        }
       });
     }
     return {
@@ -164,6 +171,7 @@ async function assertTimingColumnAlignment(page) {
       rows: rows.length,
       rowCellCounts: [...new Set(rows.map((row) => row.cells.length))],
       miniSegments: [...new Set(rows.map((row) => row.querySelectorAll('.mini-seg').length))],
+      sectorGroupsAligned,
       driverWidth: headers[2].getBoundingClientRect().width,
       maxEdgeDelta,
       maxCenterDelta,
@@ -173,9 +181,9 @@ async function assertTimingColumnAlignment(page) {
     };
   });
   const check = (layout) => {
-    assert(layout.labels.join('|') === 'S1|S2|S3|胎|龄|磨|停|状态|微段', JSON.stringify(layout));
-    assert(layout.rows === 20 && layout.rowCellCounts.join() === '15', JSON.stringify(layout));
-    assert(layout.miniSegments.join() === '9', JSON.stringify(layout));
+    assert(layout.labels.join('|') === 'S1|S2|S3|胎|龄|磨|停|状态', JSON.stringify(layout));
+    assert(layout.rows === 20 && layout.rowCellCounts.join() === '14', JSON.stringify(layout));
+    assert(layout.miniSegments.join() === '9' && layout.sectorGroupsAligned, JSON.stringify(layout));
     assert(layout.driverWidth >= 45, JSON.stringify(layout));
     assert(layout.maxEdgeDelta < 0.1 && layout.maxCenterDelta < 1, JSON.stringify(layout));
   };
@@ -800,7 +808,12 @@ async function run() {
     await mPage.setViewportSize({ width: 390, height: 664 });
     await mPage.getByTestId('mobile-tab-timing').tap();
     await mPage.getByTestId('timing-row-drv-lec').getByText('LEC', { exact: true }).tap();
-    await mPage.getByTestId('timing-detail-drv-lec').waitFor({ state: 'visible' });
+    const mobileTiming = mPage.getByTestId('timing-detail-drv-lec');
+    await mobileTiming.waitFor({ state: 'visible' });
+    assert(await mobileTiming.locator('.timing-sector').count() === 3, 'Mobile detail shows all three timing sectors');
+    for (const index of [1, 2, 3]) {
+      assert(await mobileTiming.locator(`[data-sector="${index}"] .mini-seg`).count() === 3, 'Mobile mini-sectors stay in their sector groups');
+    }
     await mPage.setViewportSize(mobileViewport);
     const mobilePitwall = await assertLayout(mPage, 'Mobile live race');
     const mobileTyrePopover = await assertTyrePopover(mPage, mPage.locator('.mobile-commands'));
