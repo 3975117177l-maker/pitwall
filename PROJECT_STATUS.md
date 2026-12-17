@@ -52,6 +52,7 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点为 `1338469`。经用户确认，已在[公开试玩首页](https://pitwall.47-84-122-212.sslip.io/)的「设置」旁上线「支持本站」。组件见 [LobbySupport.tsx](apps/web/src/components/LobbySupport.tsx)，扫码或保存收款码均从弹窗进入。个人收款码文件放在 Git 忽略的 `apps/web/src/assets/pitwall-support-qr.jpg`，缺少该文件的干净检出构建正常，大厅不显示入口。
-- `npm run verify` 通过 89 项测试及 3 站校验，`npm run release:check` 通过。银石专项浏览器回归通过。线上桌面 1280×720、1440×900 和触控视口 320×568、390×664 验证大厅弹窗、关闭、下载原图及无布局溢出，二维码截图解码与原图一致。未发起实际转账。线上入口及九个静态文件与构建产物一致，私有看板页面与 API 未登录返回 401。
-- 旧入口备份位于 `/var/backups/pitwall/index-before-support.JeQcfF4n.html`，旧静态资源保留。Git 仅提交到本地 `main`。后续如需更换二维码，更新本地收款码文件并按发布流程重新构建。
+- 日期 2026-12-17，上一代码检查点为 `a4dd2a2`。实时计时塔删除独立「微段」列，[桌面表格与手机详情](apps/web/src/components/TimingTower.tsx)均把三个色块放在相应 S1、S2、S3 下。使用关卡配置的真实 S1/S2/S3 边界，每个赛段内部细分三段。
+- 在旧版匈牙利站 seed 202604 复现勒克莱尔 S3 41.701 秒紫色。该车从 S3 中途接管，部分赛段计时被当成完整纪录，后来最佳已刷新到 24.942 秒，旧色仍保留。[赛段计时](packages/simulation/src/core/segmentTiming.ts)现在只使用完整测得的赛段作为纪录候选，安全车、VSC、出站圈等非可比计时不入榜，颜色按最新全场及个人最佳计算。数字与微段共用同一圈，旧存档可恢复比赛进度并重新积累计时纪录。
+- `npm run verify` 通过 94 项测试与 3 站校验，包括原 41.7 秒案例、旧存档、微段边界和颜色刷新回归。真实 Chromium 对匈牙利、摩纳哥和银石各 20 车在 CSS 缩放 100%、125%、150% 和横纵滚动下检查列对齐与粘性表头，390×664 触控检查车手详情，已截屏。Sprint 6 全套浏览器断言与银石专项脚本均通过，使用 Chromium Headless Shell 的独立进程运行各浏览器上下文。截图在 `/private/tmp/pitwall-timing-coherent-shots/`。
+- 仅本地提交，未推送或部署，本轮未运行 `npm run release:check`。下一步为审阅本次截图和操作，再决定是否发布。
