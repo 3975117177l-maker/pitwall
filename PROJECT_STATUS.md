@@ -1,9 +1,10 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 6 已完成，按本次审批在现有公开试玩站上线银石**。后续阶段仍待评审。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前阶段：**Sprint 6 已完成并已按此前审批上线银石；本轮跨设备适配完成，等待试玩评审**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 当前新增关卡：**2022 英国大奖赛银石 L38 接管 1.0.0**。项目方于 2026-12-17 确认赛事计时衍生数据和封面均可公开再分发，赛事数据状态为 `licensed`。公开包包含摩纳哥、匈牙利和银石三站。
 - 研究、规范与审查报告：
+  - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
   - [2022 银石研发预览、数据授权与对照实测](docs/reports/SILVERSTONE_2022_PREVIEW.md)
   - **大胆高对比高饱和竞技视觉重塑研究与验收报告（Codex High）**：[docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md](docs/reports/BOLD_MOTORSPORT_VISUAL_REDESIGN.md)
   - **统一四层视觉设计体系与组件质感重构报告（Codex High）**：[docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md](docs/reports/VISUAL_DESIGN_SYSTEM_REFINEMENT.md)
@@ -52,7 +53,7 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-17，上一代码检查点 `e8d81cd`。在 Chromium 复现匈牙利工程台预览接管时 S1/S2/S3 全空，以及下一圈首个微段清空整行成绩。原因是计时快照丢弃关卡已有分段，并在首个微段完成时整组切换到新圈。
-- [计时内核](packages/simulation/src/core/segmentTiming.ts)按赛段保留最近完整计时，同一格的数字和三个微段以同一圈为准。进站圈或其他缺测赛段沿用上一笔可用计时。旧存档的上一圈快照仍可读取。匈牙利、摩纳哥接管参考值以星号标记，不进入全场与个人最佳；银石无接管参考值，首次跑完完整赛段后才显示该段时间。[计时塔](apps/web/src/components/TimingTower.tsx)的桌面表格和手机详情使用同一观测字段 `sectorTimingLaps`。
-- `npm run verify` 通过 96 项测试及 3 站内容校验。使用 Chromium Headless Shell 独立进程运行各浏览器上下文，`node --require /tmp/pitwall-sector-visibility/browser-preload.cjs tests/e2e/sprint6-browser.mjs` 与 `PITWALL_PREVIEW_URL=http://127.0.0.1:4199/ node --require /tmp/pitwall-sector-visibility/browser-preload.cjs tests/e2e/silverstone-browser.mjs` 均通过。专项实测匈牙利桌面工程台、摩纳哥 390×664 触控详情及银石桌面，已测得的赛段在换圈后未清空。截图在 `/tmp/pitwall-sector-visibility/`。`npm run release:check` 通过，包含 Python 离线校准测试、产物隔离及体积预算。
-- 仅提交本地修复和交接。本地可用 `npm -w apps/web run preview -- --host 127.0.0.1 --port 4199 --strictPort` 预览，工作区原有暂存工程台改动另行保留。未推送或部署，下一步待用户确认是否发布。
+- 日期 2026-12-19，上一代码检查点 `57191d9`。本轮响应式研发由 `a1a1e96` 建立独立分支 `review/responsive-devices`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树的五项暂存工程台改动保留，远端原有基线 `ce04a36` 为当前基线祖先。
+- [响应式样式](apps/web/src/styles/responsive-devices.css) 三栏、横屏双栏和窄屏标签布局复用原组件；横屏计时常驻，选中车手与双车 BOX 独立，策略/地图/对手/电台可切换。[App](apps/web/src/App.tsx) 使用媒体查询判断预测视图，[计时塔](apps/web/src/components/TimingTower.tsx) 对应紧凑列跨度，[指令台](apps/web/src/components/DualCarCommands.tsx) 复用 BOX 合法性判断。安全区和动态视口、短屏浮层、策略区域滚动纳入适配。
+- `npm run verify` 通过 96 项单测、TypeScript、模块边界及三站场景验证，Vite 大分块提示。`PITWALL_CHROME_PATH="$HOME/Library/Caches/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-mac-arm64/chrome-headless-shell" node tests/e2e/responsive-devices.mjs` 12 种实际 CSS 视口通过，0 console/page error、0 横向工作区溢出；844×390 旋转、指令、选中车手、暂停和保存恢复复核通过；真实统一模拟内核近终点存档完赛后七种视口结算通过。原 `sprint6-browser.mjs` 核心全流程通过（0 console/page error），最终 CSS 微调构建及 1280×720 专项通过。详细命令、截图、日志见 [报告](docs/reports/RESPONSIVE_DEVICES.md)。
+- 本地预览 `npm -w apps/web run preview -- --host 127.0.0.1 --port 4220 --strictPort`。未执行实体 iPhone/iPad、Safari、长期性能、外部车迷或正式发布门禁。待用户试玩确认是否合并和部署；本轮 GitHub 同步独立评审分支。
