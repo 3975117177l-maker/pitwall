@@ -1,7 +1,7 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 6 已完成并已按此前审批上线银石；本轮跨设备适配完成，等待试玩评审**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前阶段：**Sprint 6 已完成，摩纳哥、匈牙利、银石及跨设备适配版已获授权正式上线**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 当前新增关卡：**2022 英国大奖赛银石 L38 接管 1.0.0**。项目方于 2026-12-17 确认赛事计时衍生数据和封面均可公开再分发，赛事数据状态为 `licensed`。公开包包含摩纳哥、匈牙利和银石三站。
 - 研究、规范与审查报告：
   - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
@@ -53,7 +53,9 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-19，上一代码检查点 `57191d9`。本轮响应式研发由 `a1a1e96` 建立独立分支 `review/responsive-devices`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树的五项暂存工程台改动保留，远端原有基线 `ce04a36` 为当前基线祖先。
+- 日期 2026-12-20，上一代码检查点 `8188c82`。本轮响应式研发由 `a1a1e96` 建立独立分支 `review/responsive-devices`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树的五项暂存工程台改动保留，远端原有基线 `ce04a36` 为当前基线祖先。
 - [响应式样式](apps/web/src/styles/responsive-devices.css) 三栏、横屏双栏和窄屏标签布局复用原组件；横屏计时常驻，选中车手与双车 BOX 独立，策略/地图/对手/电台可切换。[App](apps/web/src/App.tsx) 使用媒体查询判断预测视图，[计时塔](apps/web/src/components/TimingTower.tsx) 对应紧凑列跨度，[指令台](apps/web/src/components/DualCarCommands.tsx) 复用 BOX 合法性判断。安全区和动态视口、短屏浮层、策略区域滚动纳入适配。
 - `npm run verify` 通过 96 项单测、TypeScript、模块边界及三站场景验证，Vite 大分块提示。`PITWALL_CHROME_PATH="$HOME/Library/Caches/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-mac-arm64/chrome-headless-shell" node tests/e2e/responsive-devices.mjs` 12 种实际 CSS 视口通过，0 console/page error、0 横向工作区溢出；844×390 旋转、指令、选中车手、暂停和保存恢复复核通过；真实统一模拟内核近终点存档完赛后七种视口结算通过。原 `sprint6-browser.mjs` 核心全流程通过（0 console/page error），最终 CSS 微调构建及 1280×720 专项通过。详细命令、截图、日志见 [报告](docs/reports/RESPONSIVE_DEVICES.md)。
-- 本地预览 `npm -w apps/web run preview -- --host 127.0.0.1 --port 4220 --strictPort`。未执行实体 iPhone/iPad、Safari、长期性能、外部车迷或正式发布门禁。待用户试玩确认是否合并和部署；本轮 GitHub 同步独立评审分支。
+- 2026-12-20 用户确认正式发布，[生产站点](https://pitwall.47-84-122-212.sslip.io/) 已原子切换至响应式版，原入口备份 `/var/backups/pitwall/index-before-timing.pG9bkux4.html`。`npm run release:check` 通过（模块边界、公开构建、场景校验、Python 流水线测试），补入既有 Git 忽略的打赏图后执行 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build` 成功（入口 JS 843354B、CSS 79658B）。生产入口 SHA256 `c19fead29aac7d140e1ba5f7970958f687aa16b4c8b9c4b271e3b0c5db24f8be`，入口和全部九个静态文件逐字节一致；私有统计两条入口均返回 401。GitHub `main` 已快进到 `8188c82`。
+- 生产 Chromium 回归：`PITWALL_PREVIEW_URL=https://pitwall.47-84-122-212.sslip.io/ PITWALL_SHOTS_DIR=/tmp/pitwall-responsive-live node tests/e2e/responsive-devices.mjs`（使用本机 headless shell 路径）12/12 通过，0 console/page error，844×390 旋转及 844×390、1024×768 存档恢复、20x 暂停通过。生产截图 `/tmp/pitwall-responsive-live/`，日志 `/tmp/pitwall-responsive-live.log`。
+- 未执行实体 iPhone/iPad、Safari、长期性能及外部车迷验证。原主工作树暂存的工程监控原型未纳入发布。
