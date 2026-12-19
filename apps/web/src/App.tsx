@@ -163,6 +163,13 @@ export function App() {
     defaultCompoundsForBundle(bundle),
   );
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
+  const [compactWorkspace, setCompactWorkspace] = useState(() => window.matchMedia('(max-width: 1239px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1239px)');
+    const update = () => setCompactWorkspace(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const [dualPredictionState, setDualPredictionState] = useState<DualCarStrategyPrediction | null>(
     null,
   );
@@ -472,7 +479,7 @@ export function App() {
   useEffect(() => {
     if (!releaseConfig.enableLivePrediction) return;
     if (screen !== 'pitwall' || isLaunching || snapshot.observation.phase === 'finished') return;
-    if (typeof window !== 'undefined' && window.innerWidth <= 768 && mobileTab !== 'strategy') {
+    if (compactWorkspace && mobileTab !== 'strategy') {
       return;
     }
     const obs = snapshot.observation;
@@ -533,6 +540,7 @@ export function App() {
     releaseConfig.enableLivePrediction,
     screen,
     mobileTab,
+    compactWorkspace,
     bundle.scenario.id,
     isLaunching,
     workerFailed,
@@ -987,7 +995,7 @@ export function App() {
             data-testid="mobile-tab-timing"
             onClick={() => setMobileTab('timing')}
           >
-            计时
+            <span className="timing-tab-label">计时</span><span className="rival-tab-label">对手</span>
           </button>
           <button
             type="button"

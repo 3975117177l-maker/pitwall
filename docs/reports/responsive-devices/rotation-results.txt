@@ -1,0 +1,3 @@
+844x390 {"width":844,"height":390,"document":844,"workspace":{"x":0,"y":77,"w":844,"h":208,"bottom":285,"sw":844,"cw":844},"dock":{"x":0,"y":285,"w":844,"h":105,"bottom":390,"sw":844,"cw":844},"timing":{"x":6,"y":81,"w":307.421875,"h":200,"bottom":281,"sw":307,"cw":307}}
+performance 844 {"perf":{"maxQueueDepth":0,"inFlight":false,"completedPredictions":1,"droppedStaleResponses":0,"lastPredictionComputeMs":1370.3,"lastTickMs":3.9},"animation":{"rafFrames":130,"interpolatedMoves":2160,"perCarMoves":108,"avgFrameMs":16.58,"maxFrameMs":16.8,"stallsOver250ms":0,"pausedFrozen":true}}
+PASS 844 390

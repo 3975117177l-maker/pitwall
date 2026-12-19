@@ -96,6 +96,12 @@ function getLatestCarCommand(
   return commands.find((c) => c.driverId === car.driverId && c.type === 'BOX');
 }
 
+function canBox(car: CarStandingView, observation: PlayerObservation, compound: TyreCompound): boolean {
+  return car.status === 'running' && car.path === 'track' &&
+    (!car.activePitCommandId || (observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag)) &&
+    car.tyreInventory.some(set => set.compound === compound && set.available) && observation.phase !== 'finished';
+}
+
 function CarCommandCard({
   car,
   slotLabel,
@@ -175,14 +181,8 @@ function CarCommandCard({
     car.tyreInventory.filter((s) => s.compound === comp && s.available).length;
   const selectedCount = availableCount(selectedCompound);
   const selectedAvailable = selectedCount > 0;
-  const canRedFlagSwap =
-    observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag;
-  const canIssueBox =
-    car.status === 'running' &&
-    car.path === 'track' &&
-    (!car.activePitCommandId || canRedFlagSwap) &&
-    selectedAvailable &&
-    observation.phase !== 'finished';
+  const canRedFlagSwap = observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag;
+  const canIssueBox = canBox(car, observation, selectedCompound);
 
   let pitStatusLabel = '未计划进站';
   if (car.path !== 'track') {
@@ -623,9 +623,10 @@ export function DualCarCommands({
         <div className="mobile-car-switcher" role="tablist" aria-label="切换控制车手">
           {playerCars.map((car, idx) => {
             const isSelected = car.driverId === activeMobileCar?.driverId;
+            const compound = selectedCompounds[car.driverId] ?? 'I';
             return (
+              <div className="mobile-car-summary" key={car.driverId}>
               <button
-                key={car.driverId}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
@@ -654,6 +655,12 @@ export function DualCarCommands({
                   <span className="pit-pending-tag">→{car.pendingPitCompound}</span>
                 )}
               </button>
+              <button type="button" className="btn-box compact-quick-box" data-testid={`quick-box-${car.driverId}`}
+                aria-label={`${car.driverCode} ${observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag ? '红旗换胎' : 'BOX'} ${compound}`}
+                disabled={!canBox(car, observation, compound)} onClick={() => onBox(car.driverId, compound)}>
+                {observation.phase === 'red_flag' && observation.allowFreeTyreChangeUnderRedFlag ? '换胎' : 'BOX'}({compound})
+              </button>
+              </div>
             );
           })}
         </div>

@@ -889,7 +889,7 @@ button:disabled {
   color: var(--subtle);
 }
 
-@media (min-width: 769px) {
+@media (min-width: 1240px) {
   .mobile-expand-row {
     display: none;
   }
@@ -3032,7 +3032,7 @@ tr.is-exhausted-comp {
 }
 
 /* Mobile <= 768px Independent 100dvh 4-Row Architecture */
-@media (max-width: 768px) {
+@media (max-width: 1239px) {
   .settlement-grid {
     grid-template-columns: 1fr;
   }

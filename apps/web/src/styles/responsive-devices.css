@@ -1,0 +1,135 @@
+/* All layouts use the same mounted race components and state. */
+.mobile-car-summary { display: flex; min-width: 0; }
+.mobile-car-summary .mobile-car-tab { flex: 1; min-width: 0; }
+.compact-quick-box { display: none; }
+.pitwall-shell { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); padding-top: env(safe-area-inset-top); }
+@media (min-width: 1240px) {
+  .command-dock { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 1239px) {
+  .race-dialog { max-height: calc(100dvh - 16px); }
+  .mobile-car-summary .mobile-car-tab { width: 100%; }
+}
+/* Tablet and phone landscape: keep timing visible and select the adjacent analysis. */
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) {
+  .top-bar-main { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 4px 6px; }
+  .top-title-group, .top-telemetry-strip, .playback-controls { grid-row: 1; }
+  .top-title-group { gap: 2px; }
+  .top-race-title { display: none; }
+  .top-telemetry-strip { padding: 0; border: 0; gap: 4px; }
+  .top-track-status { margin-left: 0; }
+  .top-lap { font-size: 28px; padding: 0 4px; }
+  .top-lap::before { display: none; }
+  .top-lap, .top-lap small { color: var(--text); }
+  .top-assists { display: none; }
+  .top-clocks { border: 0; }
+  .mobile-tab-bar { grid-template-columns: repeat(4, 1fr); }
+  .mobile-tab-btn { padding: 5px 4px; min-height: 32px; }
+  .pitwall-workspace { grid-template-columns: minmax(220px, .83fr) minmax(0, 1.4fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding: 4px 6px; }
+  .col-timing, .col-timing.mobile-visible { display: contents; }
+  .col-timing .timing-panel { grid-area: 1 / 1; min-height: 0; height: 100%; }
+  .col-timing .rival-panel { display: none; }
+  .col-timing.mobile-visible .rival-panel { display: flex; grid-area: 1 / 2; min-height: 0; height: 100%; overflow: auto; }
+  .col-map, .col-strategy { grid-area: 1 / 2; min-height: 0; overflow: auto; }
+  .col-map.mobile-visible, .col-strategy.mobile-visible { height: 100%; }
+  .map-slot.mobile-slot-active { min-height: 100%; flex: 1 0 auto; }
+  .map-panel { min-height: 210px; }
+  .map-canvas-wrap { min-height: 110px; }
+  .radio-slot.mobile-slot-active { min-height: 100%; flex: 1 0 auto; }
+  .radio-panel { min-height: 190px; }
+  .strategy-panel { flex: none; overflow: visible; }
+  .strategy-panel .strat-card { flex: none; }
+  .dual-pred-grid, .dual-tyre-health-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .command-dock { padding: 3px 6px max(3px, env(safe-area-inset-bottom)); gap: 3px; }
+  .mobile-commands { gap: 3px; }
+  .mobile-car-switcher { gap: 5px; }
+  .mobile-car-tab { min-height: 32px; padding: 3px 6px; }
+  .compact-quick-box { display: inline-block; flex: none; min-height: 32px; margin-left: 3px; }
+  .mobile-commands .car-cmd-card { padding: 3px 5px; gap: 3px; }
+  .mobile-commands .car-cmd-head { flex-direction: row; gap: 4px; align-items: center; min-height: 32px; }
+  .mobile-commands .car-cmd-identity { display: none; }
+  .mobile-commands .pit-action-cluster { flex: 1; justify-content: flex-start; }
+  .mobile-commands .pit-action-cluster .btn-box { display: none; }
+  .mobile-commands .car-cmd-controls { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding-top: 2px; }
+  .mobile-commands .mode-group-label { font-size: 9px; }
+  .mobile-commands :is(.btn-pace, .btn-ers, .btn-fuel) { min-height: 30px; padding-inline: 2px; font-size: 10px; }
+  .mobile-commands .car-cmd-head .pit-action-cluster { position: static; }
+  .mobile-commands .car-cmd-card { position: relative; }
+  .mobile-commands :is(.tyre-popover-menu, .order-popover-menu) { position: fixed; inset: auto max(8px, env(safe-area-inset-right)) max(105px, calc(env(safe-area-inset-bottom) + 105px)) auto; max-height: calc(100dvh - 125px); overflow-y: auto; width: min(280px, 46vw); }
+  .mobile-commands .tyre-pick-btn { min-height: 36px; }
+}
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) and (max-height: 500px) {
+  .top-clocks { display: none; }
+  .top-bar-main { min-height: 39px; }
+  .top-toggle, .top-play-toggle, .pitwall-menu-btn { min-height: 32px; }
+  .btn-speed { min-height: 32px; }
+  .mobile-commands .car-cmd-card { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
+  .mobile-commands .car-cmd-head { min-width: 0; }
+  .mobile-commands .pit-action-cluster { flex-wrap: wrap; gap: 2px; max-width: 165px; }
+  .mobile-commands .car-cmd-controls { border-top: 0; padding-top: 0; }
+  .mobile-commands .mode-group { min-width: 0; }
+  .mobile-commands :is(.order-dropdown-btn,.tyre-dropdown-btn,.btn-cancel-pit) { min-height: 28px; padding-inline: 4px; font-size: 10px; }
+  .mobile-commands :is(.tyre-popover-menu,.order-popover-menu) { bottom: 83px; max-height: calc(100dvh - 95px); }
+}
+@media (pointer: coarse) and (min-width: 1240px) {
+  .pitwall-shell :is(.btn-box,.btn-cancel-pit,.tyre-dropdown-btn,.order-dropdown-btn,.top-play-toggle,.pitwall-menu-btn) { min-height: 44px; }
+  .pitwall-shell :is(.btn-pace,.btn-ers,.btn-fuel,.btn-speed) { min-height: 38px; }
+}
+/* Short entry screens can scroll without clipping the start or result actions. */
+@media (max-height: 600px) and (orientation: landscape) {
+  .race-lobby .race-entry-wrap { height: auto; min-height: 0; }
+  .race-lobby .race-lobby-grid { max-height: none; min-height: 280px; }
+  .race-dialog { max-height: calc(100dvh - 12px); }
+}
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) {
+  .live-timing-table :is(.col-delta,.col-int,.col-tyre-age,.col-tyre-wear) { display: none; }
+  .live-timing-table th.col-pos { width: 23px; }
+  .live-timing-table th.col-gap { width: 52px; }
+  .live-timing-table th.col-tyre { width: 26px; }
+  .live-timing-table th.col-status { width: 44px; }
+  .live-timing-table .col-drv { min-width: 48px; }
+  .timing-driver .driver-code { overflow: visible; }
+}
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) and (max-height: 500px) {
+  .map-panel { min-height: 0; }
+  .map-canvas-wrap { flex: none; height: max(100px, calc(100dvh - 235px)); }
+  .map-panel .panel-header { flex-wrap: wrap; gap: 3px; }
+  .map-panel .panel-header .muted-sm { font-size: 10px; }
+  .mobile-commands .mode-group-box { gap: 2px; }
+}
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: portrait) {
+  .mobile-commands .car-cmd-head { flex-direction: row; align-items: center; }
+  .mobile-commands .car-cmd-controls { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .mobile-commands .car-cmd-identity { flex-wrap: wrap; }
+  .mobile-commands .pit-action-cluster { flex-wrap: wrap; }
+}
+
+.rival-tab-label { display: none; }
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) {
+  .timing-tab-label { display: none; }
+  .rival-tab-label { display: inline; }
+}
+@media (pointer: coarse) and (min-width: 600px) and (min-height: 550px) {
+  .mobile-commands :is(.btn-pace,.btn-ers,.btn-fuel,.btn-box,.mobile-car-tab,.order-dropdown-btn,.tyre-dropdown-btn,.btn-cancel-pit) { min-height: 44px; }
+  .mobile-tab-btn { min-height: 44px; }
+}
+/* Preserve existing entry spacing while allowing notches and gesture areas. */
+.race-entry {
+  padding-inline: max(clamp(18px, 4.45vw, 70px), env(safe-area-inset-left)) max(clamp(18px, 4.45vw, 70px), env(safe-area-inset-right));
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: max(40px, env(safe-area-inset-bottom));
+}
+.settlement-shell {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-top: max(20px, env(safe-area-inset-top));
+  padding-bottom: max(36px, env(safe-area-inset-bottom));
+}
+@media (min-width: 1240px) and (max-height: 799px) {
+  .strategy-panel { overflow-y: auto; overflow-x: hidden; }
+  .strategy-panel > .strat-card { flex-shrink: 0; }
+  .strategy-panel .analytics-split-card { min-height: 240px; }
+}
+.race-lobby {
+  --lobby-bottom: max(clamp(20px, 3.5vh, 48px), env(safe-area-inset-bottom));
+  padding-bottom: var(--lobby-bottom);
+}

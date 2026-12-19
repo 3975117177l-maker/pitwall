@@ -1,5 +1,5 @@
 import { MINI_SECTORS_PER_SECTOR, type CarStandingView } from '@pitwall/contracts';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   CLIFF_RISK_META,
   COMPOUND_META,
@@ -68,6 +68,13 @@ export function TimingTower({
   onSelectRival,
 }: TimingTowerProps) {
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
+  const [landscapeCompact, setLandscapeCompact] = useState(() => window.matchMedia('(min-width: 600px) and (max-width: 1239px) and (orientation: landscape)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 600px) and (max-width: 1239px) and (orientation: landscape)');
+    const update = () => setLandscapeCompact(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const isDense = cars.length > 10;
   const hasReference = cars.some((car) => car.sectorTimingLaps?.includes(null));
 
@@ -206,7 +213,7 @@ export function TimingTower({
                       className="mobile-expand-row"
                       data-testid={`timing-detail-${car.driverId}`}
                     >
-                      <td colSpan={9}>
+                      <td colSpan={landscapeCompact ? 5 : 9}>
                         <div className="mobile-expand-box">
                           <div className="expand-kv">
                             <span>上圈 {formatLapTime(car.lastLapMs)}</span>

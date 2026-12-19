@@ -1,0 +1,26 @@
+667x375 {"width":667,"height":375,"document":667,"workspace":{"x":0,"y":77,"w":667,"h":193,"bottom":270,"sw":667,"cw":667},"dock":{"x":0,"y":270,"w":667,"h":105,"bottom":375,"sw":667,"cw":667},"timing":{"x":6,"y":81,"w":241.546875,"h":185,"bottom":266,"sw":242,"cw":242}}
+PASS 667 375
+844x390 {"width":844,"height":390,"document":844,"workspace":{"x":0,"y":77,"w":844,"h":208,"bottom":285,"sw":844,"cw":844},"dock":{"x":0,"y":285,"w":844,"h":105,"bottom":390,"sw":844,"cw":844},"timing":{"x":6,"y":81,"w":307.421875,"h":200,"bottom":281,"sw":307,"cw":307}}
+performance 844 {"perf":{"maxQueueDepth":0,"inFlight":false,"completedPredictions":1,"droppedStaleResponses":0,"lastPredictionComputeMs":1409.7,"lastTickMs":2.1},"animation":{"rafFrames":130,"interpolatedMoves":2160,"perCarMoves":108,"avgFrameMs":16.58,"maxFrameMs":16.8,"stallsOver250ms":0,"pausedFrozen":true}}
+PASS 844 390
+932x430 {"width":932,"height":430,"document":932,"workspace":{"x":0,"y":77,"w":932,"h":248,"bottom":325,"sw":932,"cw":932},"dock":{"x":0,"y":325,"w":932,"h":105,"bottom":430,"sw":932,"cw":932},"timing":{"x":6,"y":81,"w":340.1875,"h":240,"bottom":321,"sw":340,"cw":340}}
+PASS 932 430
+1024x768 {"width":1024,"height":768,"document":1024,"workspace":{"x":0,"y":95,"w":1024,"h":516,"bottom":611,"sw":1024,"cw":1024},"dock":{"x":0,"y":611,"w":1024,"h":157,"bottom":768,"sw":1024,"cw":1024},"timing":{"x":6,"y":99,"w":374.421875,"h":508,"bottom":607,"sw":374,"cw":374}}
+performance 1024 {"perf":{"maxQueueDepth":0,"inFlight":false,"completedPredictions":1,"droppedStaleResponses":0,"lastPredictionComputeMs":1411.6,"lastTickMs":2.5},"animation":{"rafFrames":130,"interpolatedMoves":2160,"perCarMoves":108,"avgFrameMs":16.57,"maxFrameMs":16.8,"stallsOver250ms":0,"pausedFrozen":true}}
+PASS 1024 768
+1194x834 {"width":1194,"height":834,"document":1194,"workspace":{"x":0,"y":95,"w":1194,"h":582,"bottom":677,"sw":1194,"cw":1194},"dock":{"x":0,"y":677,"w":1194,"h":157,"bottom":834,"sw":1194,"cw":1194},"timing":{"x":6,"y":99,"w":437.703125,"h":574,"bottom":673,"sw":438,"cw":438}}
+PASS 1194 834
+1366x1024 {"width":1366,"height":1024,"document":1366,"workspace":{"x":0,"y":52,"w":1366,"h":850,"bottom":902,"sw":1366,"cw":1366},"dock":{"x":0,"y":902,"w":1366,"h":122,"bottom":1024,"sw":1366,"cw":1366},"timing":{"x":10,"y":59,"w":508,"h":673.5,"bottom":732.5,"sw":508,"cw":508}}
+PASS 1366 1024
+768x1024 {"width":768,"height":1024,"document":768,"workspace":{"x":0,"y":183,"w":768,"h":661,"bottom":844,"sw":768,"cw":768},"dock":{"x":0,"y":844,"w":768,"h":180,"bottom":1024,"sw":768,"cw":768},"timing":{"x":0,"y":0,"w":0,"h":0,"bottom":0,"sw":0,"cw":0}}
+PASS 768 1024
+500x850 {"width":500,"height":850,"document":500,"workspace":{"x":0,"y":174,"w":500,"h":440,"bottom":614,"sw":500,"cw":500},"dock":{"x":0,"y":614,"w":500,"h":236,"bottom":850,"sw":500,"cw":500},"timing":{"x":0,"y":0,"w":0,"h":0,"bottom":0,"sw":0,"cw":0}}
+PASS 500 850
+1280x720 {"width":1280,"height":720,"document":1280,"workspace":{"x":0,"y":50,"w":1280,"h":570,"bottom":620,"sw":1280,"cw":1280},"dock":{"x":0,"y":620,"w":1280,"h":100,"bottom":720,"sw":1280,"cw":1280},"timing":{"x":10,"y":57,"w":508,"h":393.5,"bottom":450.5,"sw":508,"cw":508}}
+PASS 1280 720
+1440x900 {"width":1440,"height":900,"document":1440,"workspace":{"x":0,"y":50,"w":1440,"h":750,"bottom":800,"sw":1440,"cw":1440},"dock":{"x":0,"y":800,"w":1440,"h":100,"bottom":900,"sw":1440,"cw":1440},"timing":{"x":10,"y":57,"w":520.734375,"h":573.5,"bottom":630.5,"sw":521,"cw":521}}
+PASS 1440 900
+1920x1080 {"width":1920,"height":1080,"document":1920,"workspace":{"x":0,"y":50,"w":1920,"h":930,"bottom":980,"sw":1920,"cw":1920},"dock":{"x":0,"y":980,"w":1920,"h":100,"bottom":1080,"sw":1920,"cw":1920},"timing":{"x":10,"y":57,"w":699.015625,"h":753.5,"bottom":810.5,"sw":699,"cw":699}}
+PASS 1920 1080
+390x844 {"width":390,"height":844,"document":390,"workspace":{"x":0,"y":174,"w":390,"h":434,"bottom":608,"sw":390,"cw":390},"dock":{"x":0,"y":608,"w":390,"h":236,"bottom":844,"sw":390,"cw":390},"timing":{"x":0,"y":0,"w":0,"h":0,"bottom":0,"sw":0,"cw":0}}
+PASS 390 844
