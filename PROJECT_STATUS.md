@@ -1,7 +1,7 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 6 已完成，摩纳哥、匈牙利、银石及跨设备适配版已获授权正式上线**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前阶段：**Sprint 6 及跨设备适配版已正式上线；全局赞助入口已完成本地评审版，等待用户确认**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 当前新增关卡：**2022 英国大奖赛银石 L38 接管 1.0.0**。项目方于 2026-12-17 确认赛事计时衍生数据和封面均可公开再分发，赛事数据状态为 `licensed`。公开包包含摩纳哥、匈牙利和银石三站。
 - 研究、规范与审查报告：
   - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
@@ -53,9 +53,8 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-20，上一代码检查点 `8188c82`。本轮响应式研发由 `a1a1e96` 建立独立分支 `review/responsive-devices`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树的五项暂存工程台改动保留，远端原有基线 `ce04a36` 为当前基线祖先。
-- [响应式样式](apps/web/src/styles/responsive-devices.css) 三栏、横屏双栏和窄屏标签布局复用原组件；横屏计时常驻，选中车手与双车 BOX 独立，策略/地图/对手/电台可切换。[App](apps/web/src/App.tsx) 使用媒体查询判断预测视图，[计时塔](apps/web/src/components/TimingTower.tsx) 对应紧凑列跨度，[指令台](apps/web/src/components/DualCarCommands.tsx) 复用 BOX 合法性判断。安全区和动态视口、短屏浮层、策略区域滚动纳入适配。
-- `npm run verify` 通过 96 项单测、TypeScript、模块边界及三站场景验证，Vite 大分块提示。`PITWALL_CHROME_PATH="$HOME/Library/Caches/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-mac-arm64/chrome-headless-shell" node tests/e2e/responsive-devices.mjs` 12 种实际 CSS 视口通过，0 console/page error、0 横向工作区溢出；844×390 旋转、指令、选中车手、暂停和保存恢复复核通过；真实统一模拟内核近终点存档完赛后七种视口结算通过。原 `sprint6-browser.mjs` 核心全流程通过（0 console/page error），最终 CSS 微调构建及 1280×720 专项通过。详细命令、截图、日志见 [报告](docs/reports/RESPONSIVE_DEVICES.md)。
-- 2026-12-20 用户确认正式发布，[生产站点](https://pitwall.47-84-122-212.sslip.io/) 已原子切换至响应式版，原入口备份 `/var/backups/pitwall/index-before-timing.pG9bkux4.html`。`npm run release:check` 通过（模块边界、公开构建、场景校验、Python 流水线测试），补入既有 Git 忽略的打赏图后执行 `VITE_ENABLE_PENDING_SCENARIOS=false npm run build` 成功（入口 JS 843354B、CSS 79658B）。生产入口 SHA256 `c19fead29aac7d140e1ba5f7970958f687aa16b4c8b9c4b271e3b0c5db24f8be`，入口和全部九个静态文件逐字节一致；私有统计两条入口均返回 401。GitHub `main` 已快进到 `8188c82`。
-- 生产 Chromium 回归：`PITWALL_PREVIEW_URL=https://pitwall.47-84-122-212.sslip.io/ PITWALL_SHOTS_DIR=/tmp/pitwall-responsive-live node tests/e2e/responsive-devices.mjs`（使用本机 headless shell 路径）12/12 通过，0 console/page error，844×390 旋转及 844×390、1024×768 存档恢复、20x 暂停通过。生产截图 `/tmp/pitwall-responsive-live/`，日志 `/tmp/pitwall-responsive-live.log`。
-- 未执行实体 iPhone/iPad、Safari、长期性能及外部车迷验证。原主工作树暂存的工程监控原型未纳入发布。
+- 日期 2026-12-20，上一代码检查点 `25064e8`；从已上线的 `b8936fb` 创建 `review/global-support`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树五项暂存工程台改动未触碰。本轮为试玩评审，尚未发布或推送。
+- [SupportDialog](apps/web/src/components/SupportDialog.tsx) 统一首页、赛事简报、比赛顶栏与完赛结果的入口及原有微信收款码弹窗。保留首页「支持本站」，比赛菜单右侧为「支持开发」，窄屏仅心形图标且保留可访问名称。横屏短视口采用双列弹窗，触控可下载原图。收款码继续由 Git 忽略资源加载，未写入提交。
+- [App](apps/web/src/App.tsx) 在赞助窗口打开时记录并暂停正在运行的比赛，关闭时只恢复打开前正在运行的同一个比赛控制器；原暂停及完赛状态不变。使用原 `RaceDialog` 原生模态及返回焦点逻辑。未更改计时塔、赛段、其他策略组件或模拟内核。
+- `npm run verify` 通过（13 个测试文件、96 项测试、TS 构建、模块边界、三站场景校验）。使用 Chromium headless shell 在 `http://127.0.0.1:4220/` 实测 `node tests/e2e/global-support.mjs` 的 9 种设备视口（大厅、简报、比赛，运行/已暂停两种打开状态、关闭按钮/ESC/遮罩、844×390 旋转、390×844 和 844×390 下载与原始收款码字节一致）；`PITWALL_SETTLEMENT_ONLY=1 node tests/e2e/global-support.mjs` 的 5 种完赛视口通过（真实内核确定性临近完赛存档后完成比赛）。`node tests/e2e/responsive-devices.mjs` 原 12 视口核心交互回归全部通过，三项浏览器执行均无 console/page error。
+- 评审截图与日志 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-support-review/`。实体 iPhone/iPad、Safari、微信实际扫码未验证；等待用户试玩确认发布。生产站点保持上一正式响应式版本。
