@@ -1,3 +1,4 @@
+import { SupportTrigger } from './SupportDialog.js';
 import type { GameDifficulty, PlayerObservation } from '@pitwall/contracts';
 import type { Ref } from 'react';
 import type { PlaybackSpeed } from '../app/gameController.js';
@@ -18,6 +19,7 @@ interface TopControlBarProps {
   onToggleAutoPause: () => void;
   onToggleDifficulty: () => void;
   onOpenMenu: () => void;
+  onOpenSupport: () => void;
 }
 
 const ALL_SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
@@ -36,6 +38,7 @@ export function TopControlBar({
   onToggleAutoPause,
   onToggleDifficulty,
   onOpenMenu,
+  onOpenSupport,
 }: TopControlBarProps) {
   const speeds = enable20xSpeed ? ALL_SPEEDS : ALL_SPEEDS.filter((s) => s < 20);
   const flagInfo = FLAG_LABELS[observation.globalFlag] ?? {
@@ -63,6 +66,7 @@ export function TopControlBar({
             <span className="pitwall-menu-icon" aria-hidden="true" />
             菜单 <kbd>Esc</kbd>
           </button>
+          <SupportTrigger onOpen={onOpenSupport} />
           <div className="top-race-title">
             {savedAt && (
               <time className="top-save-dot" dateTime={savedAt} data-testid="top-saved-indicator"

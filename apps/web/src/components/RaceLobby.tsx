@@ -1,6 +1,6 @@
 import type { ScenarioCatalogEntry } from '@pitwall/contracts';
 import { getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
-import { LobbySupport } from './LobbySupport.js';
+import { SupportTrigger } from './SupportDialog.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
 
 interface RaceLobbyProps {
@@ -10,6 +10,7 @@ interface RaceLobbyProps {
   onContinueGame: () => void;
   onDeleteSave: () => void;
   onOpenSettings: () => void;
+  onOpenSupport: () => void;
   onSelectScenario: (scenarioId: string) => void;
 }
 
@@ -20,12 +21,13 @@ export function RaceLobby({
   onContinueGame,
   onDeleteSave,
   onOpenSettings,
+  onOpenSupport,
   onSelectScenario,
 }: RaceLobbyProps) {
   return (
     <main className="race-entry race-lobby" data-testid="race-lobby">
       <div className="race-entry-wrap">
-        <RaceEntryHeader onOpenSettings={onOpenSettings} extraAction={<LobbySupport />} />
+        <RaceEntryHeader onOpenSettings={onOpenSettings} extraAction={<SupportTrigger onOpen={onOpenSupport} lobby />} />
 
         <div className="race-lobby-intro">
           <h1>接管<span>策略组</span></h1>

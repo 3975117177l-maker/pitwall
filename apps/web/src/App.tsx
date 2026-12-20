@@ -39,6 +39,7 @@ import { RaceLobby } from './components/RaceLobby.js';
 import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
 import { RivalAnalysisPanel } from './components/RivalAnalysisPanel.js';
+import { SupportDialog } from './components/SupportDialog.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
@@ -151,6 +152,8 @@ export function App() {
   const [difficulty, setDifficulty] = useState<GameDifficulty>(userSettings.defaultDifficulty);
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const supportResumeController = useRef<GameController | null>(null);
   const [savingBusy, setSavingBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<GameControllerSnapshot>(() =>
     controllerRef.current!.getSnapshot(),
@@ -737,6 +740,29 @@ export function App() {
     beginRaceHandoff('restart');
   };
 
+  const handleOpenSupport = () => {
+    const controller = controllerRef.current;
+    if (supportOpen) return;
+    if (screen === 'pitwall' && controller) {
+      const current = controller.getSnapshot();
+      if (current.observation.phase !== 'finished' && !current.paused) {
+        supportResumeController.current = controller;
+        setSnapshot(controller.setPaused(true));
+      }
+    }
+    setSupportOpen(true);
+  };
+
+  const handleCloseSupport = () => {
+    const controller = supportResumeController.current;
+    supportResumeController.current = null;
+    setSupportOpen(false);
+    if (controller && controller === controllerRef.current && screen === 'pitwall' &&
+        controller.getSnapshot().observation.phase !== 'finished') {
+      setSnapshot(controller.setPaused(false));
+    }
+  };
+
   const handleOpenPauseMenu = () => {
     if (controllerRef.current) {
       setSnapshot(controllerRef.current.setPaused(true));
@@ -873,6 +899,8 @@ export function App() {
     />
   );
 
+  const supportDialogEl = <SupportDialog open={supportOpen} onDismiss={handleCloseSupport} />;
+
   if (screen === 'lobby') {
     return (
       <>
@@ -885,9 +913,11 @@ export function App() {
             void clearSave();
           }}
           onOpenSettings={handleOpenSettings}
+          onOpenSupport={handleOpenSupport}
           onSelectScenario={handleSelectScenario}
         />
         {settingsModalEl}
+        {supportDialogEl}
       </>
     );
   }
@@ -904,12 +934,14 @@ export function App() {
           onStartRace={handleStartRace}
           onBackToLobby={handleGoToLobby}
           onOpenSettings={handleOpenSettings}
+          onOpenSupport={handleOpenSupport}
           onResumeSave={handleResumeSave}
           onDeleteSave={() => {
             void clearSave();
           }}
         />
         {settingsModalEl}
+        {supportDialogEl}
       </>
     );
   }
@@ -927,8 +959,10 @@ export function App() {
           onBackToBriefing={handleBackToBriefing}
           onSelectOtherScenario={handleGoToLobby}
           onBackToHome={handleGoToLobby}
+          onOpenSupport={handleOpenSupport}
         />
         {settingsModalEl}
+        {supportDialogEl}
       </>
     );
   }
@@ -978,6 +1012,7 @@ export function App() {
           onToggleAutoPause={handleToggleAutoPause}
           onToggleDifficulty={handleToggleDifficulty}
           onOpenMenu={handleOpenPauseMenu}
+          onOpenSupport={handleOpenSupport}
         />
 
         <nav className="mobile-tab-bar" aria-label="手机端视图切换">
@@ -1122,6 +1157,7 @@ export function App() {
         />
         {settingsModalEl}
       </div>
+      {supportDialogEl}
       {launch && (
         <RaceLaunchOverlay
           key={launch.generation}

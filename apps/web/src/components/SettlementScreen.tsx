@@ -1,3 +1,4 @@
+import { SupportTrigger } from './SupportDialog.js';
 import type { GameDifficulty, PlayerObservation, RaceTraceReferenceMode } from '@pitwall/contracts';
 import { useMemo, useState } from 'react';
 import { buildShareReport } from '../app/resultShare.js';
@@ -14,6 +15,7 @@ interface SettlementScreenProps {
   onBackToBriefing: () => void;
   onSelectOtherScenario: () => void;
   onBackToHome: () => void;
+  onOpenSupport: () => void;
 }
 
 function formatLimitPrefix(limitMs: number | null): string {
@@ -52,6 +54,7 @@ export function SettlementScreen({
   onBackToBriefing,
   onSelectOtherScenario,
   onBackToHome,
+  onOpenSupport,
 }: SettlementScreenProps) {
   const [traceRefMode, setTraceRefMode] = useState<RaceTraceReferenceMode>('leader');
   const [shareOpen, setShareOpen] = useState(false);
@@ -161,6 +164,7 @@ export function SettlementScreen({
     <main className="settlement-shell race-settlement" data-testid="settlement-screen">
       <section className="settlement-card">
         <div className="badge-row">
+          <SupportTrigger onOpen={onOpenSupport} />
           <span className={`pill ${observation.synthetic ? 'pill-synthetic' : 'pill-warn'}`}>
             {scenarioBadgeText}
           </span>

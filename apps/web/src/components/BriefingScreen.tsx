@@ -1,3 +1,4 @@
+import { SupportTrigger } from './SupportDialog.js';
 import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
 import { getBriefingMetrics, getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { COMPOUND_META } from './format.js';
@@ -12,6 +13,7 @@ interface BriefingScreenProps {
   onStartRace: () => void;
   onBackToLobby: () => void;
   onOpenSettings: () => void;
+  onOpenSupport: () => void;
   onResumeSave: () => void;
   onDeleteSave: () => void;
 }
@@ -30,6 +32,7 @@ export function BriefingScreen({
   onStartRace,
   onBackToLobby,
   onOpenSettings,
+  onOpenSupport,
   onResumeSave,
   onDeleteSave,
 }: BriefingScreenProps) {
@@ -41,7 +44,7 @@ export function BriefingScreen({
   return (
     <main className="race-entry race-briefing" data-testid="briefing-screen">
       <div className="race-entry-wrap">
-        <RaceEntryHeader onBack={onBackToLobby} onOpenSettings={onOpenSettings} />
+        <RaceEntryHeader onBack={onBackToLobby} onOpenSettings={onOpenSettings} extraAction={<SupportTrigger onOpen={onOpenSupport} />} />
         {loadWarning && <p className="race-entry-notice" role="alert">{loadWarning}</p>}
 
         <div className="race-briefing-layout">

@@ -84,24 +84,46 @@
   font-size: 16px;
 }
 
-.race-entry-nav .lobby-support-trigger {
-  color: var(--muted);
-  background: transparent;
+.support-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-track);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
 
-.lobby-support-trigger span {
+.race-entry-nav .support-trigger {
+  color: var(--muted);
+  background: transparent;
+}
+
+.support-trigger:hover:not(:disabled) {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+.support-trigger .support-heart {
   color: var(--brand);
-  font: 700 17px/1 sans-serif;
-  vertical-align: -1px;
+  font: 700 20px/1 sans-serif;
 }
 
 .race-dialog.lobby-support-dialog {
-  width: min(370px, calc(100% - 28px));
+  width: min(390px, calc(100% - 28px));
+  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  overflow: auto;
 }
 
-.lobby-support-content {
+.lobby-support-content, .support-details {
   display: grid;
   justify-items: center;
   gap: 12px;
@@ -110,7 +132,7 @@
 
 .lobby-support-content img {
   display: block;
-  width: min(100%, 278px, max(160px, calc(100dvh - 174px)));
+  width: min(100%, 278px);
   height: auto;
   border-radius: 6px;
   background: white;
@@ -139,6 +161,27 @@
 
 .lobby-support-content a:hover {
   background: var(--control-hover);
+}
+
+@media (pointer: coarse) {
+  .support-trigger { min-height: 44px; min-width: 44px; }
+}
+
+@media (min-width: 600px) and (max-width: 1239px) and (orientation: landscape) {
+  .top-title-group .support-trigger { min-width: 36px; }
+}
+
+@media (max-width: 700px) and (orientation: landscape), (max-width: 420px) {
+  .support-trigger .support-label { display: none; }
+  .support-trigger { min-width: 36px; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .top-title-group .support-trigger { min-height: 32px; }
+  .race-dialog.lobby-support-dialog { width: min(550px, calc(100% - 28px)); }
+  .lobby-support-dialog .race-dialog-content { gap: 10px; padding: 14px; }
+  .lobby-support-content { grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr); align-items: center; }
+  .lobby-support-content img { width: min(100%, 240px, calc(100dvh - 100px)); }
 }
 
 .race-entry :focus-visible,
