@@ -1,40 +1,27 @@
 import type {
-  DualCarStrategyPrediction,
   ErsMode,
   FuelMode,
   GameDifficulty,
   PaceMode,
-  SaveSlotEnvelope,
   TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
 import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
 import { computeRivalStrategyAnalysis } from '@pitwall/strategy-analysis';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  PredictionWorkerMessage,
-  PredictionWorkerResponse,
-} from './app/predictionWorker.js';
 import {
   GameController,
   type GameControllerSnapshot,
-  getTickSchedule,
   type PlaybackSpeed,
 } from './app/gameController.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
-import { getStrategyPredictionView, isPredictionForSelection } from './app/strategyPredictionView.js';
-import {
-  checkSaveCompatibility,
-  deleteSaveSlot,
-  PRIMARY_SAVE_SLOT_ID,
-  readLatestSaveSlot,
-  type SaveCompatibilityResult,
-  writeSaveSlot,
-} from './app/saveManager.js';
+import { usePredictionWorker } from './app/usePredictionWorker.js';
+import { useRaceSave } from './app/useRaceSave.js';
+import { useRaceLoop } from './app/useRaceLoop.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
-import { RaceLaunchOverlay, type LaunchWorkerStatus, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
+import { RaceLaunchOverlay, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
 import { RaceLobby } from './components/RaceLobby.js';
 import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
@@ -48,9 +35,6 @@ import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
 
 type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
-const PREDICTION_META_TIMEOUT_MS = 2000;
-
-type SaveFeedback = { kind: 'saved' | 'error'; copy: string };
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
 
 declare global {
@@ -166,46 +150,12 @@ export function App() {
     defaultCompoundsForBundle(bundle),
   );
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
-  const [compactWorkspace, setCompactWorkspace] = useState(() => window.matchMedia('(max-width: 1239px)').matches);
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 1239px)');
-    const update = () => setCompactWorkspace(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  const [dualPredictionState, setDualPredictionState] = useState<DualCarStrategyPrediction | null>(
-    null,
-  );
-  const [savedEnvelope, setSavedEnvelope] = useState<SaveSlotEnvelope | null>(null);
-  const [saveFeedback, setSaveFeedback] = useState<SaveFeedback | null>(null);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-
   const [launch, setLaunch] = useState<{ generation: number; mode: RaceLaunchMode } | null>(null);
   const [paintedGeneration, setPaintedGeneration] = useState(0);
-  const [workerReadyGeneration, setWorkerReadyGeneration] = useState(0);
-  const [workerFailed, setWorkerFailed] = useState(false);
   const launchGeneration = launch?.generation;
-  const workerStatus: LaunchWorkerStatus = !releaseConfig.enableLivePrediction
-    ? 'disabled'
-    : workerFailed || typeof Worker === 'undefined'
-      ? 'fallback'
-      : workerReadyGeneration === launchGeneration ? 'ready' : 'pending';
   const workspacePainted = paintedGeneration === launchGeneration;
-  const isLaunching = Boolean(launch && (!workspacePainted || workerStatus === 'pending'));
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-
-  const workerRef = useRef<Worker | null>(null);
-  const workerInFlightRef = useRef(false);
-  const pendingPredictMsgRef = useRef<Extract<PredictionWorkerMessage, { type: 'PREDICT' }> | null>(
-    null,
-  );
   const raceGenerationRef = useRef(1);
-  const jobIdRef = useRef(0);
-  const lastAppliedJobRef = useRef(0);
-  const lastReqKeyRef = useRef('');
-  const lastAutoSavedLapRef = useRef(-1);
-  const finishedSaveClearedGenRef = useRef(-1);
   const perfStatsRef = useRef({
     maxQueueDepth: 0,
     inFlight: false,
@@ -214,56 +164,57 @@ export function App() {
     lastPredictionComputeMs: 0,
     lastTickMs: 0,
   });
-
-  const latestSelectionRef = useRef<{
-    raceGeneration: number;
-    scenarioId: string;
-    seed: number;
-    carAId: string;
-    compA: TyreCompound;
-    carBId: string;
-    compB: TyreCompound;
-  }>({
-    raceGeneration: 1,
-    scenarioId: bundle.scenario.id,
-    seed: snapshot.seed,
-    carAId: bundle.scenario.playerDriverIds[0],
-    compA: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
-    carBId: bundle.scenario.playerDriverIds[1],
-    compB: bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I',
-  });
+  const publishPerfStats = useCallback(() => {
+    window.__pitwallPerf = { ...perfStatsRef.current };
+  }, []);
 
   const carAId = bundle.scenario.playerDriverIds[0];
   const carBId = bundle.scenario.playerDriverIds[1];
   const defaultFallbackComp: TyreCompound = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
   const compA: TyreCompound = selectedCompounds[carAId] ?? defaultFallbackComp;
   const compB: TyreCompound = selectedCompounds[carBId] ?? defaultFallbackComp;
-  const activeCompound: TyreCompound = selectedCompounds[selectedDriverId] ?? defaultFallbackComp;
   const handleSelectCompound = (driverId: string, compound: TyreCompound) => {
     setSelectedCompounds((previous) => ({ ...previous, [driverId]: compound }));
   };
 
-  latestSelectionRef.current = {
-    raceGeneration: raceGenerationRef.current,
+  const { workerStatus, isLaunching, predictionView, resetPrediction } = usePredictionWorker({
+    enabled: releaseConfig.enableLivePrediction,
+    isPitwall: screen === 'pitwall',
+    mobileTab,
+    launchGeneration,
+    workspacePainted,
+    controllerRef,
+    raceGenerationRef,
+    snapshot,
     scenarioId: bundle.scenario.id,
-    seed: snapshot.seed,
     carAId,
     compA,
     carBId,
     compB,
-  };
-
-  // Load saved checkpoint on mount
-  useEffect(() => {
-    if (!releaseConfig.enableSaveLoad) return;
-    let active = true;
-    void readLatestSaveSlot(PRIMARY_SAVE_SLOT_ID).then((slot) => {
-      if (active) setSavedEnvelope(slot);
-    });
-    return () => {
-      active = false;
-    };
-  }, [releaseConfig.enableSaveLoad]);
+    perfStatsRef,
+    publishPerfStats,
+  });
+  const { savedSlotInfo, saveFeedback, lastSavedAt, persistCurrentSave, clearSave, resetRaceSave } = useRaceSave({
+    enabled: releaseConfig.enableSaveLoad,
+    isPitwall: screen === 'pitwall',
+    isLaunching,
+    controllerRef,
+    raceGenerationRef,
+    snapshot,
+    selectedCompounds,
+  });
+  useRaceLoop({
+    isPitwall: screen === 'pitwall',
+    isLaunching,
+    controllerRef,
+    raceGenerationRef,
+    snapshot,
+    setSnapshot,
+    perfStatsRef,
+    publishPerfStats,
+    clearSave,
+    setPauseMenuOpen,
+  });
 
   useLayoutEffect(() => {
     if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
@@ -287,156 +238,6 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [settingsOpen, pauseMenuOpen, isLaunching, screen, snapshot.observation.phase]);
 
-  // Compute compatibility of loaded save slot against current catalog
-  const savedSlotInfo = useMemo<{
-    envelope: SaveSlotEnvelope;
-    compatibility: SaveCompatibilityResult;
-  } | null>(() => {
-    if (!savedEnvelope || !releaseConfig.enableSaveLoad) return null;
-    let targetBundle: ReturnType<typeof getScenarioBundleById> | null = null;
-    if (SCENARIO_IDS.includes(savedEnvelope.summary.scenarioId)) {
-      try {
-        targetBundle = getScenarioBundleById(savedEnvelope.summary.scenarioId);
-      } catch {
-        targetBundle = null;
-      }
-    }
-    return {
-      envelope: savedEnvelope,
-      compatibility: checkSaveCompatibility(savedEnvelope.summary, targetBundle),
-    };
-  }, [savedEnvelope, releaseConfig.enableSaveLoad]);
-
-  // Serialize writes and deletes to the single save slot using snapshots taken at the action.
-  const queueSaveOperation = useCallback(<T,>(operation: () => Promise<T>) => {
-    const result = saveQueueRef.current.then(operation);
-    saveQueueRef.current = result.then(() => undefined, () => undefined);
-    return result;
-  }, []);
-
-  const persistCurrentSave = useCallback(
-    async (isManual: boolean): Promise<boolean> => {
-      if (!releaseConfig.enableSaveLoad || !controllerRef.current) return false;
-      if (controllerRef.current.getSnapshot().observation.phase === 'finished') return false;
-      const generation = raceGenerationRef.current;
-      const envelope = controllerRef.current.exportSaveEnvelope(
-        PRIMARY_SAVE_SLOT_ID,
-        selectedCompounds,
-      );
-      return queueSaveOperation(async () => {
-        const res = await writeSaveSlot(envelope);
-        if (res.ok) setSavedEnvelope(envelope);
-        if (generation !== raceGenerationRef.current) return res.ok;
-        if (res.ok) {
-          setLastSavedAt(envelope.summary.savedAtIso);
-          if (isManual) {
-            const time = new Date(envelope.summary.savedAtIso).toLocaleTimeString('zh-CN', { hour12: false });
-            setSaveFeedback({ kind: 'saved', copy: `已保存 · ${time}` });
-          }
-        } else if (isManual) {
-          setSaveFeedback({ kind: 'error', copy: '保存失败。请检查浏览器存储后重试。' });
-        }
-        return res.ok;
-      });
-    },
-    [releaseConfig.enableSaveLoad, selectedCompounds, queueSaveOperation],
-  );
-
-  const clearSave = useCallback((race?: { scenarioId: string; seed: number }) => {
-    if (!releaseConfig.enableSaveLoad) return Promise.resolve();
-    return queueSaveOperation(async () => {
-      if (race) {
-        const slot = await readLatestSaveSlot(PRIMARY_SAVE_SLOT_ID);
-        if (slot?.summary.scenarioId !== race.scenarioId || slot.summary.seed !== race.seed) return;
-      }
-      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
-      setSavedEnvelope(null);
-      setLastSavedAt(null);
-      setSaveFeedback(null);
-    });
-  }, [releaseConfig.enableSaveLoad, queueSaveOperation]);
-
-  const failPredictionWorker = useCallback(() => {
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    workerInFlightRef.current = false;
-    pendingPredictMsgRef.current = null;
-    lastReqKeyRef.current = '';
-    perfStatsRef.current.inFlight = false;
-    window.__pitwallPerf = { ...perfStatsRef.current };
-    setWorkerFailed(true);
-  }, []);
-
-  // Worker lifecycle with single in-flight + 1 replaceable pending slot backpressure
-  useEffect(() => {
-    if (!releaseConfig.enableLivePrediction || typeof Worker === 'undefined') return;
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('./app/predictionWorker.ts', import.meta.url), { type: 'module' });
-    } catch {
-      failPredictionWorker();
-      return;
-    }
-    worker.onerror = (event) => {
-      event.preventDefault();
-      failPredictionWorker();
-    };
-    worker.onmessageerror = failPredictionWorker;
-    worker.onmessage = (event: MessageEvent<PredictionWorkerResponse>) => {
-      const { raceGeneration } = event.data;
-      if (event.data.type === 'META_READY') {
-        if (
-          raceGeneration === latestSelectionRef.current.raceGeneration &&
-          event.data.scenarioId === latestSelectionRef.current.scenarioId
-        ) {
-          setWorkerReadyGeneration(raceGeneration);
-        }
-        return;
-      }
-      const { jobId, computeMs, prediction } = event.data;
-      workerInFlightRef.current = false;
-      perfStatsRef.current.inFlight = false;
-      perfStatsRef.current.lastPredictionComputeMs = computeMs;
-
-      const curSel = latestSelectionRef.current;
-      const validGeneration = raceGeneration === curSel.raceGeneration;
-      const validSelection =
-        validGeneration &&
-        jobId >= lastAppliedJobRef.current &&
-        isPredictionForSelection(prediction, curSel);
-
-      if (validSelection) {
-        lastAppliedJobRef.current = jobId;
-        perfStatsRef.current.completedPredictions += 1;
-        setDualPredictionState(prediction);
-      } else {
-        perfStatsRef.current.droppedStaleResponses += 1;
-      }
-
-      // Immediately dispatch the latest pending request (coalesced slot of depth 1)
-      const nextPending = pendingPredictMsgRef.current;
-      if (nextPending) {
-        pendingPredictMsgRef.current = null;
-        if (nextPending.raceGeneration === latestSelectionRef.current.raceGeneration) {
-          workerInFlightRef.current = true;
-          perfStatsRef.current.inFlight = true;
-          worker.postMessage(nextPending);
-        }
-      }
-      window.__pitwallPerf = { ...perfStatsRef.current };
-    };
-    workerRef.current = worker;
-    workerInFlightRef.current = false;
-    pendingPredictMsgRef.current = null;
-
-    return () => {
-      worker.terminate();
-      workerRef.current = null;
-      workerInFlightRef.current = false;
-      pendingPredictMsgRef.current = null;
-    };
-  }, [releaseConfig.enableLivePrediction, failPredictionWorker]);
-
   // The controller is initialized/restored before launch is set. Wait for the mounted
   // workspace to reach a paint opportunity, including when prediction is disabled.
   useLayoutEffect(() => {
@@ -452,172 +253,15 @@ export function App() {
   }, [screen, launchGeneration]);
 
   useEffect(() => {
-    if (launchGeneration === undefined || !workerRef.current) return;
-    try {
-      workerRef.current.postMessage({
-        type: 'INIT_META',
-        scenarioId: bundle.scenario.id,
-        raceGeneration: launchGeneration,
-        meta: controllerRef.current!.getBundleMeta(),
-      } satisfies PredictionWorkerMessage);
-    } catch {
-      failPredictionWorker();
-    }
-  }, [launchGeneration, bundle.scenario.id, failPredictionWorker]);
-
-  useEffect(() => {
-    if (!launch || workerStatus !== 'pending') return;
-    // Recovery for an unresponsive worker. Healthy launches wait only for the real ack.
-    const timeout = window.setTimeout(failPredictionWorker, PREDICTION_META_TIMEOUT_MS);
-    return () => window.clearTimeout(timeout);
-  }, [launch, workerStatus, failPredictionWorker]);
-
-  useEffect(() => {
     if (launchGeneration !== undefined && !isLaunching) {
       menuButtonRef.current?.focus({ preventScroll: true });
     }
   }, [launchGeneration, isLaunching]);
 
-  // Enqueue coalesced prediction request (queue depth strictly <= 1)
-  useEffect(() => {
-    if (!releaseConfig.enableLivePrediction) return;
-    if (screen !== 'pitwall' || isLaunching || snapshot.observation.phase === 'finished') return;
-    if (compactWorkspace && mobileTab !== 'strategy') {
-      return;
-    }
-    const obs = snapshot.observation;
-    const revStride = snapshot.speed >= 10 ? 24 : 12;
-    const bucket = Math.floor(obs.revision / revStride);
-    const cmdSig = obs.playerCommands
-      .slice(0, 4)
-      .map((c) => `${c.commandId}:${c.status}`)
-      .join('|');
-    const reqKey = `${raceGenerationRef.current}:${bundle.scenario.id}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
-    if (lastReqKeyRef.current === reqKey) return;
-    lastReqKeyRef.current = reqKey;
-
-    jobIdRef.current += 1;
-    const currentJobId = jobIdRef.current;
-
-    if (workerRef.current) {
-      const msg: Extract<PredictionWorkerMessage, { type: 'PREDICT' }> = {
-        type: 'PREDICT',
-        jobId: currentJobId,
-        raceGeneration: raceGenerationRef.current,
-        requestKey: reqKey,
-        observation: obs,
-        carA: { driverId: carAId, targetCompound: compA },
-        carB: { driverId: carBId, targetCompound: compB },
-        sampleSeed: snapshot.seed,
-      };
-      if (workerInFlightRef.current) {
-        // Coalesce: overwrite the single pending slot so queue depth never exceeds 1
-        pendingPredictMsgRef.current = msg;
-        perfStatsRef.current.maxQueueDepth = Math.max(perfStatsRef.current.maxQueueDepth, 1);
-      } else {
-        workerInFlightRef.current = true;
-        perfStatsRef.current.inFlight = true;
-        workerRef.current.postMessage(msg);
-      }
-      window.__pitwallPerf = { ...perfStatsRef.current };
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (cancelled || !controllerRef.current) return;
-      const pred = controllerRef.current.getDualCarPrediction(
-        obs,
-        { driverId: carAId, targetCompound: compA },
-        { driverId: carBId, targetCompound: compB },
-      );
-      if (!cancelled) {
-        setDualPredictionState(pred);
-      }
-    }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    releaseConfig.enableLivePrediction,
-    screen,
-    mobileTab,
-    compactWorkspace,
-    bundle.scenario.id,
-    isLaunching,
-    workerFailed,
-    snapshot.seed,
-    snapshot.speed,
-    snapshot.observation.revision,
-    snapshot.observation.phase,
-    carAId,
-    compA,
-    carBId,
-    compB,
-  ]);
-
-  // Auto-save on each completed leader lap and clear matching saves at finish.
-  useEffect(() => {
-    if (screen !== 'pitwall' || isLaunching) return;
-    const obs = snapshot.observation;
-    if (obs.phase === 'finished') {
-      setPauseMenuOpen(false);
-      if (finishedSaveClearedGenRef.current !== raceGenerationRef.current) {
-        finishedSaveClearedGenRef.current = raceGenerationRef.current;
-        void clearSave({ scenarioId: obs.scenarioId, seed: snapshot.seed });
-      }
-      return;
-    }
-    if (
-      releaseConfig.enableSaveLoad &&
-      obs.leaderLap > lastAutoSavedLapRef.current &&
-      obs.revision > 0
-    ) {
-      lastAutoSavedLapRef.current = obs.leaderLap;
-      void persistCurrentSave(false);
-    }
-  }, [
-    screen,
-    snapshot.observation.phase,
-    snapshot.observation.leaderLap,
-    snapshot.observation.revision,
-    snapshot.observation.scenarioId,
-    releaseConfig.enableSaveLoad,
-    persistCurrentSave,
-    isLaunching,
-    snapshot.seed,
-    clearSave,
-  ]);
-
-  // Fixed-rate playback loop with live tick timing instrumentation
-  useEffect(() => {
-    if (screen !== 'pitwall' || isLaunching) return;
-    if (snapshot.paused || snapshot.observation.phase === 'finished') return;
-
-    const schedule = getTickSchedule(snapshot.speed);
-    const timer = window.setInterval(() => {
-      if (controllerRef.current) {
-        const t0 = performance.now();
-        const nextSnap = controllerRef.current.tick(schedule.stepsPerTick);
-        perfStatsRef.current.lastTickMs = Math.round((performance.now() - t0) * 100) / 100;
-        window.__pitwallPerf = { ...perfStatsRef.current };
-        setSnapshot(nextSnap);
-      }
-    }, schedule.wallIntervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [screen, isLaunching, snapshot.paused, snapshot.speed, snapshot.observation.phase]);
-
   const bumpRaceGeneration = () => {
     raceGenerationRef.current += 1;
-    pendingPredictMsgRef.current = null;
-    lastReqKeyRef.current = '';
-    lastAppliedJobRef.current = 0;
-    lastAutoSavedLapRef.current = -1;
-    setDualPredictionState(null);
-    setSaveFeedback(null);
-    setLastSavedAt(null);
+    resetPrediction();
+    resetRaceSave();
   };
 
   const beginRaceHandoff = (mode: RaceLaunchMode) => {
@@ -708,8 +352,7 @@ export function App() {
         ? env.selectedCompounds
         : defaultCompoundsForBundle(targetBundle),
     );
-    lastAutoSavedLapRef.current = res.snapshot.observation.leaderLap;
-    setLastSavedAt(env.summary.savedAtIso);
+    resetRaceSave(res.snapshot.observation.leaderLap, env.summary.savedAtIso);
     beginRaceHandoff('resume');
   };
 
@@ -967,12 +610,6 @@ export function App() {
     );
   }
 
-  const predictionView = getStrategyPredictionView(
-    dualPredictionState,
-    latestSelectionRef.current,
-    snapshot.observation.revision,
-    releaseConfig.enableLivePrediction,
-  );
   const crossover = controllerRef.current!.getTyreCrossover(snapshot.observation);
   const tyreAnalysisA = controllerRef.current!.getTyreStrategyAnalysis(
     snapshot.observation,

@@ -1,0 +1,223 @@
+import type { DualCarStrategyPrediction, TyreCompound } from '@pitwall/contracts';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import type { LaunchWorkerStatus } from '../components/RaceLaunchOverlay.js';
+import type { GameController, GameControllerSnapshot } from './gameController.js';
+import type { PredictionWorkerMessage, PredictionWorkerResponse } from './predictionWorker.js';
+import { getStrategyPredictionView, isPredictionForSelection } from './strategyPredictionView.js';
+
+const PREDICTION_META_TIMEOUT_MS = 2000;
+type PredictMessage = Extract<PredictionWorkerMessage, { type: 'PREDICT' }>;
+
+interface PredictionWorkerOptions {
+  enabled: boolean;
+  isPitwall: boolean;
+  mobileTab: string;
+  launchGeneration: number | undefined;
+  workspacePainted: boolean;
+  controllerRef: RefObject<GameController | null>;
+  raceGenerationRef: RefObject<number>;
+  snapshot: GameControllerSnapshot;
+  scenarioId: string;
+  carAId: string;
+  compA: TyreCompound;
+  carBId: string;
+  compB: TyreCompound;
+  perfStatsRef: RefObject<NonNullable<Window['__pitwallPerf']>>;
+  publishPerfStats: () => void;
+}
+
+export function usePredictionWorker({
+  enabled, isPitwall, mobileTab, launchGeneration, workspacePainted,
+  controllerRef, raceGenerationRef, snapshot, scenarioId, carAId, compA, carBId, compB,
+  perfStatsRef, publishPerfStats,
+}: PredictionWorkerOptions) {
+  const [compactWorkspace, setCompactWorkspace] = useState(() => window.matchMedia('(max-width: 1239px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1239px)');
+    const update = () => setCompactWorkspace(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  const [dualPredictionState, setDualPredictionState] = useState<DualCarStrategyPrediction | null>(null);
+  const [workerReadyGeneration, setWorkerReadyGeneration] = useState(0);
+  const [workerFailed, setWorkerFailed] = useState(false);
+  const workerStatus: LaunchWorkerStatus = !enabled ? 'disabled'
+    : workerFailed || typeof Worker === 'undefined' ? 'fallback'
+      : workerReadyGeneration === launchGeneration ? 'ready' : 'pending';
+  const isLaunching = launchGeneration !== undefined && (!workspacePainted || workerStatus === 'pending');
+
+  const workerRef = useRef<Worker | null>(null);
+  const inFlightJobRef = useRef<number | null>(null);
+  const pendingPredictMsgRef = useRef<PredictMessage | null>(null);
+  const jobIdRef = useRef(0);
+  const lastAppliedJobRef = useRef(0);
+  const lastReqKeyRef = useRef('');
+  const metaTimeoutRef = useRef<number | undefined>(undefined);
+  const generation = raceGenerationRef.current;
+  const selection = { raceGeneration: generation, scenarioId, seed: snapshot.seed, carAId, compA, carBId, compB };
+  const latestSelectionRef = useRef(selection);
+  useLayoutEffect(() => {
+    latestSelectionRef.current = selection;
+  });
+
+  const resetPrediction = useCallback(() => {
+    pendingPredictMsgRef.current = null;
+    lastReqKeyRef.current = '';
+    lastAppliedJobRef.current = 0;
+    setDualPredictionState(null);
+    // The old job still occupies the worker until its response arrives.
+  }, []);
+
+  const stopWorker = useCallback(() => {
+    window.clearTimeout(metaTimeoutRef.current);
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    inFlightJobRef.current = null;
+    pendingPredictMsgRef.current = null;
+    lastReqKeyRef.current = '';
+    perfStatsRef.current.inFlight = false;
+    publishPerfStats();
+  }, [perfStatsRef, publishPerfStats]);
+
+  const failPredictionWorker = useCallback(() => {
+    stopWorker();
+    setWorkerFailed(true);
+  }, [stopWorker]);
+
+  const dispatchPrediction = useCallback((worker: Worker, msg: PredictMessage) => {
+    try {
+      worker.postMessage(msg);
+      inFlightJobRef.current = msg.jobId;
+      perfStatsRef.current.inFlight = true;
+    } catch {
+      failPredictionWorker();
+    }
+  }, [perfStatsRef, failPredictionWorker]);
+
+  // Keep the worker across races. Only one computation and one replaceable pending job exist.
+  useEffect(() => {
+    if (!enabled || typeof Worker === 'undefined') return;
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./predictionWorker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      failPredictionWorker();
+      return;
+    }
+    workerRef.current = worker;
+    setWorkerFailed(false);
+    worker.onerror = (event) => {
+      event.preventDefault();
+      if (workerRef.current === worker) failPredictionWorker();
+    };
+    worker.onmessageerror = () => {
+      if (workerRef.current === worker) failPredictionWorker();
+    };
+    worker.onmessage = (event: MessageEvent<PredictionWorkerResponse>) => {
+      if (workerRef.current !== worker) return;
+      const { raceGeneration } = event.data;
+      const validGeneration = raceGeneration === raceGenerationRef.current;
+      const curSel = latestSelectionRef.current;
+      if (event.data.type === 'META_READY') {
+        if (validGeneration && raceGeneration === curSel.raceGeneration && event.data.scenarioId === curSel.scenarioId) {
+          window.clearTimeout(metaTimeoutRef.current);
+          setWorkerReadyGeneration(raceGeneration);
+        }
+        return;
+      }
+
+      const { jobId, computeMs, prediction } = event.data;
+      if (jobId !== inFlightJobRef.current) return;
+      inFlightJobRef.current = null;
+      perfStatsRef.current.inFlight = false;
+      perfStatsRef.current.lastPredictionComputeMs = computeMs;
+      if (validGeneration && raceGeneration === curSel.raceGeneration &&
+          jobId >= lastAppliedJobRef.current && isPredictionForSelection(prediction, curSel)) {
+        lastAppliedJobRef.current = jobId;
+        perfStatsRef.current.completedPredictions += 1;
+        setDualPredictionState(prediction);
+      } else {
+        perfStatsRef.current.droppedStaleResponses += 1;
+      }
+
+      const nextPending = pendingPredictMsgRef.current;
+      pendingPredictMsgRef.current = null;
+      if (nextPending?.raceGeneration === raceGenerationRef.current) {
+        dispatchPrediction(worker, nextPending);
+      }
+      publishPerfStats();
+    };
+
+    return () => {
+      if (workerRef.current === worker) stopWorker();
+    };
+  }, [enabled, raceGenerationRef, perfStatsRef, publishPerfStats, dispatchPrediction, failPredictionWorker, stopWorker]);
+
+  useEffect(() => {
+    const worker = workerRef.current;
+    if (!isPitwall || launchGeneration === undefined || !worker || launchGeneration !== raceGenerationRef.current) return;
+    try {
+      worker.postMessage({
+        type: 'INIT_META',
+        scenarioId,
+        raceGeneration: launchGeneration,
+        meta: controllerRef.current!.getBundleMeta(),
+      } satisfies PredictionWorkerMessage);
+    } catch {
+      failPredictionWorker();
+      return;
+    }
+    // A healthy launch waits only for the matching ACK, otherwise fall back after two seconds.
+    const timeout = window.setTimeout(() => {
+      if (workerRef.current === worker && launchGeneration === raceGenerationRef.current) failPredictionWorker();
+    }, PREDICTION_META_TIMEOUT_MS);
+    metaTimeoutRef.current = timeout;
+    return () => window.clearTimeout(timeout);
+  }, [enabled, isPitwall, launchGeneration, scenarioId, controllerRef, raceGenerationRef, failPredictionWorker]);
+
+  useEffect(() => {
+    if (!enabled || !isPitwall || isLaunching || snapshot.observation.phase === 'finished') return;
+    if (generation !== raceGenerationRef.current || (compactWorkspace && mobileTab !== 'strategy')) return;
+    const obs = snapshot.observation;
+    const revStride = snapshot.speed >= 10 ? 24 : 12;
+    const bucket = Math.floor(obs.revision / revStride);
+    const cmdSig = obs.playerCommands.slice(0, 4).map((c) => `${c.commandId}:${c.status}`).join('|');
+    const reqKey = `${generation}:${scenarioId}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
+    if (lastReqKeyRef.current === reqKey) return;
+    lastReqKeyRef.current = reqKey;
+    jobIdRef.current += 1;
+    const carA = { driverId: carAId, targetCompound: compA };
+    const carB = { driverId: carBId, targetCompound: compB };
+    const worker = workerRef.current;
+    if (worker) {
+      const msg: PredictMessage = {
+        type: 'PREDICT', jobId: jobIdRef.current, raceGeneration: generation, requestKey: reqKey,
+        observation: obs, carA, carB, sampleSeed: snapshot.seed,
+      };
+      if (inFlightJobRef.current !== null) {
+        pendingPredictMsgRef.current = msg;
+        perfStatsRef.current.maxQueueDepth = Math.max(perfStatsRef.current.maxQueueDepth, 1);
+      } else {
+        dispatchPrediction(worker, msg);
+      }
+      publishPerfStats();
+      return;
+    }
+
+    const controller = controllerRef.current;
+    const timer = window.setTimeout(() => {
+      if (!controller || controller !== controllerRef.current || generation !== raceGenerationRef.current) return;
+      const prediction = controller.getDualCarPrediction(obs, carA, carB);
+      setDualPredictionState(prediction);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    enabled, isPitwall, mobileTab, compactWorkspace, scenarioId, isLaunching, workerFailed,
+    generation, snapshot.seed, snapshot.speed, snapshot.observation.revision, snapshot.observation.phase,
+    carAId, compA, carBId, compB, controllerRef, raceGenerationRef, perfStatsRef, publishPerfStats, dispatchPrediction,
+  ]);
+
+  const predictionView = getStrategyPredictionView(dualPredictionState, selection, snapshot.observation.revision, enabled);
+  return { workerStatus, isLaunching, predictionView, resetPrediction };
+}
