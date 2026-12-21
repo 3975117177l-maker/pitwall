@@ -48,13 +48,19 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
-  2. **公开包体积**：部署版入口 JS `840,886 B`、CSS `72,889 B`，银石关卡主 JSON 使用独立构建块，入口符合发布预算。
+  2. **公开包体积**：本地重构后入口 JS `600,613 B`（gzip `179.7 KB`）、CSS `80,844 B`（gzip `16.3 KB`），摩纳哥（`76.5 KB`）、匈牙利（`170.3 KB`）、银石（`147.3 KB`）三站主 JSON 均拆为独立构建块，符合发布预算。
   3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-20，上一代码检查点 `25064e8`；从已上线的 `b8936fb` 创建 `review/global-support`，工作树 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-responsive`。原主工作树五项暂存工程台改动未触碰。本轮为试玩评审，尚未发布或推送。
-- [SupportDialog](apps/web/src/components/SupportDialog.tsx) 统一首页、赛事简报、比赛顶栏与完赛结果的入口及原有微信收款码弹窗。保留首页「支持本站」，比赛菜单右侧为「支持开发」，窄屏仅心形图标且保留可访问名称。横屏短视口采用双列弹窗，触控可下载原图。收款码继续由 Git 忽略资源加载，未写入提交。
-- [App](apps/web/src/App.tsx) 在赞助窗口打开时记录并暂停正在运行的比赛，关闭时只恢复打开前正在运行的同一个比赛控制器；原暂停及完赛状态不变。使用原 `RaceDialog` 原生模态及返回焦点逻辑。未更改计时塔、赛段、其他策略组件或模拟内核。
-- `npm run verify` 通过（13 个测试文件、96 项测试、TS 构建、模块边界、三站场景校验）。使用 Chromium headless shell 在 `http://127.0.0.1:4220/` 实测 `node tests/e2e/global-support.mjs` 的 9 种设备视口（大厅、简报、比赛，运行/已暂停两种打开状态、关闭按钮/ESC/遮罩、844×390 旋转、390×844 和 844×390 下载与原始收款码字节一致）；`PITWALL_SETTLEMENT_ONLY=1 node tests/e2e/global-support.mjs` 的 5 种完赛视口通过（真实内核确定性临近完赛存档后完成比赛）。`node tests/e2e/responsive-devices.mjs` 原 12 视口核心交互回归全部通过，三项浏览器执行均无 console/page error。
-- 评审截图与日志 `/Users/ccy/Documents/Codex/2026-12-19/pitwall-support-review/`。实体 iPhone/iPad、Safari、微信实际扫码未验证；等待用户试玩确认发布。生产站点保持上一正式响应式版本。
+- 日期 2026-12-21，上一代码检查点 `70e847a`（本地 `main`，领先 `origin/main` 4 个提交：`4b83d0c` → `10bf096` → `63b2f43` → `70e847a`；仅保留在本地，未推送或部署）。原主工作区 5 项 `?ui=engineering` 暂存预览与旧交接改动安全备份在 `stash@{0}`（`backup-engineering-preview-and-status-before-sync`），未跟踪的 `tools/ui-lab/`、`tools/visual-research/` 与 3 份视觉研究报告均原样保留未动。
+- **双 AI 协作流程持久化与实测**：与本机 Codex（`codex-cli 0.179.0`）共同审阅并落地「Antigravity 主控 + Codex 审查/开发/测试」按风险分级协同规范，写入跨项目全局规则 `~/.gemini/config/AGENTS.md` 与仓库 [AGENTS.md](AGENTS.md)（检查点 `4b83d0c`）。
+- **核心前端文件三片重构（Antigravity 主控定方案与验收 + Codex 前置审查与实施）**：
+  1. **Slice 1（`10bf096`）**：将 3,700 行 `pitwall.css` 按连续规则顺序物理拆分为 [apps/web/src/styles/pitwall/](apps/web/src/styles/pitwall/) 下 7 个模块并由 [main.tsx](apps/web/src/main.tsx) 原序引入（拼接与原文件逐字节一致，构建 CSS 字节一致）；更新 [index.html](apps/web/index.html) 正式标题与 `description`/`og:*` 元信息；在 [vite.config.ts](apps/web/vite.config.ts) 将摩纳哥与匈牙利 `scenario.json` 一并拆出独立 chunk，入口 JS 从 `844,409 B` 降至 `600,613 B`（−28.9%）。
+  2. **Slice 2（`63b2f43`）**：从 [App.tsx](apps/web/src/App.tsx)（1,175 → 812 行）抽取 [usePredictionWorker.ts](apps/web/src/app/usePredictionWorker.ts)、[useRaceSave.ts](apps/web/src/app/useRaceSave.ts)、[useRaceLoop.ts](apps/web/src/app/useRaceLoop.ts) 三个独立 Hook，由 `App` 统一持有 `controllerRef`/`raceGenerationRef`/`snapshot`/`perfStatsRef`，并将初始读档纳入串行队列修复迟到覆盖竞态。
+  3. **Slice 3（`70e847a`）**：将 [StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)（1,268 → 243 行）拆分为 [apps/web/src/components/strategy/](apps/web/src/components/strategy/) 下 9 个高内聚子组件，父组件保留共享 hover/pin、参考车手、Tab 状态及 Esc 湿度优先/详情其次与焦点恢复逻辑。
+- **实际验证结果（全量通过）**：
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 96 测试全通过、`vite build` 通过、3 站 `scenarios:validate` 全通过）。
+  - `npm run release:check`：通过（0 待授权/虚构关卡泄漏，`mainJsBytes: 600,613`、`mainCssBytes: 80,844`，Python 离线管线与校准单测全通过）。
+  - 真实 Chrome 浏览器端到端回归（`http://127.0.0.1:4183/` 与 `4220/`，0 console/page error）：`node tests/e2e/sprint6-browser.mjs` 通过（20x `maxQueueDepth=1`、`lastTickMs=3.4ms`、`avgFrameMs=16.78ms`、`stallsOver250ms=0`）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口（含原图下载校验）全通过。
+- **未运行/风险与下一步**：未运行实体 iPhone/iPad 真机与 Safari 手动试玩；本地提交尚未推送至 `origin/main`。下一步可由用户确认是否推送本次核心文件重构提交，以及后续优先推进方向（如将 `tools/ui-lab/` 新视觉正式合入主站，或补齐新手引导/音效/多存档槽位）。
