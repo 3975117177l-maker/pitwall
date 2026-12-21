@@ -1,0 +1,667 @@
+/* Mobile <= 768px Independent 100dvh 4-Row Architecture */
+@media (max-width: 1239px) {
+  .settlement-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pitwall-shell {
+    height: 100dvh;
+  }
+
+  .top-bar-main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 8px;
+    row-gap: 6px;
+  }
+
+  .top-title-group {
+    grid-row: 1;
+  }
+
+  .top-telemetry-strip {
+    grid-row: 2;
+    padding-block: 4px;
+    border-block: 1px solid var(--border-subtle);
+  }
+
+  .top-track-status {
+    margin-left: auto;
+  }
+
+  .top-lap {
+    padding-inline: 5px 8px;
+    border-left: 0;
+    font-size: 30px;
+  }
+
+  .top-clocks {
+    gap: 7px;
+  }
+
+  .playback-controls {
+    justify-self: stretch;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .top-toggle,
+  .top-play-toggle,
+  .pitwall-menu-btn {
+    min-height: 36px;
+    padding-inline: 7px;
+  }
+
+  .top-play-toggle {
+    min-width: 0;
+  }
+
+  .btn-speed {
+    min-height: 34px;
+    min-width: 30px;
+    padding-inline: 3px;
+  }
+
+  .mobile-tab-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .mobile-tab-btn {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 8px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    background: transparent;
+  }
+
+  .mobile-tab-btn.active {
+    color: #ffffff;
+    border-bottom-color: var(--brand);
+    background: var(--control-selected);
+  }
+
+  .pitwall-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 8px;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .workspace-col,
+  .panel,
+  .strat-card,
+  .dual-pred-tile {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .strat-card-head,
+  .chart-subhead,
+  .radio-filter-row,
+  .dual-conflict-bar {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .dual-conflict-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.3;
+  }
+
+  .workspace-col {
+    display: none;
+  }
+
+  .workspace-col.mobile-visible {
+    display: flex;
+    height: auto;
+  }
+
+  .panel {
+    height: auto;
+  }
+
+  .col-timing .timing-panel {
+    /* Keep the table usable above the rival panel in short touch viewports. */
+    min-height: 168px;
+  }
+
+  .desktop-only-cell,
+  .desktop-only-inline,
+  .legend-inline {
+    display: none;
+  }
+
+  .timing-table:not(.live-timing-table) {
+    table-layout: auto;
+  }
+
+  .live-timing-table { min-width: 0; }
+  .live-timing-table th.col-pos { width: 22px; }
+  .live-timing-table th.col-delta { width: 26px; }
+  .live-timing-table th.col-gap { width: 46px; }
+  .live-timing-table th.col-status { width: 42px; }
+
+  .map-slot,
+  .radio-slot {
+    display: none;
+    flex: none;
+    max-height: none;
+    min-height: 0;
+  }
+
+  .map-slot.mobile-slot-active,
+  .radio-slot.mobile-slot-active {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .radio-slot.mobile-slot-active {
+    min-height: 360px;
+  }
+
+  .dual-pred-grid,
+  .dual-tyre-health-row,
+  .joint-seq-strip,
+  .analytics-modal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .deg-svg {
+    height: auto;
+    aspect-ratio: 460 / 112;
+    min-height: 88px;
+  }
+
+  .deg-svg-trace {
+    height: auto;
+    aspect-ratio: 460 / 132;
+    min-height: 112px;
+  }
+
+  .stint-chart-block {
+    flex: none;
+  }
+
+  .stint-rows {
+    flex: 0 1 auto;
+    max-height: 220px;
+  }
+
+  .rival-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .desktop-dual-commands {
+    display: none;
+  }
+
+  .mobile-commands {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .command-dock {
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-car-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .mobile-car-tab {
+    padding: 6px 7px;
+    font-size: 11.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .mobile-car-tab.active {
+    background: var(--control-selected);
+    box-shadow: var(--selection-line);
+  }
+
+  .car-cmd-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .car-cmd-identity {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .pit-action-cluster {
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+
+  .order-popover-menu {
+    left: 0;
+    right: auto;
+  }
+
+  .pit-action-cluster {
+    position: relative;
+  }
+
+  .tyre-dropdown-wrap {
+    position: static;
+  }
+
+  .tyre-popover-menu {
+    width: min(278px, 100%);
+  }
+
+  .tyre-popover-menu::after {
+    display: none;
+  }
+
+  .car-cmd-controls {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .btn-box,
+  .btn-cancel-pit {
+    min-height: 32px;
+  }
+
+  .btn-pace,
+  .btn-ers,
+  .btn-fuel {
+    min-height: 30px;
+  }
+
+  .multi-stop-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tyre-tab-stage {
+    height: auto;
+    min-height: 156px;
+    overflow: visible;
+  }
+
+  .tyre-curve-view .deg-svg {
+    height: 112px;
+    flex: none;
+  }
+}
+
+/* Native dialogs keep focus inside the active menu and restore it on close. */
+.race-dialog {
+  width: min(560px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-float);
+  background: var(--material-glass);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: translateY(8px) scale(.993);
+  transition:
+    opacity var(--race-overlay) var(--race-ease),
+    transform var(--race-overlay) var(--race-ease),
+    overlay var(--race-overlay) allow-discrete,
+    display var(--race-overlay) allow-discrete;
+  backdrop-filter: blur(15px);
+}
+
+.race-dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+.race-dialog::backdrop {
+  background: var(--scrim);
+  backdrop-filter: blur(7px);
+  opacity: 0;
+  transition: opacity var(--race-overlay) var(--race-ease), display var(--race-overlay) allow-discrete, overlay var(--race-overlay) allow-discrete;
+}
+
+.race-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+.race-dialog:not([open]),
+.race-dialog:not([open])::backdrop {
+  pointer-events: none;
+}
+
+@starting-style {
+  .race-dialog[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(.993);
+  }
+
+  .race-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.race-dialog-content {
+  display: grid;
+  gap: 16px;
+  padding: clamp(14px, 2.2vw, 26px);
+  background: var(--brand-edge) top / 100% 4px no-repeat;
+}
+
+.race-dialog.analytics-modal {
+  width: min(1180px, 95vw);
+  max-height: 90dvh;
+  background: var(--material-panel);
+}
+
+.analytics-modal::backdrop {
+  background: rgba(3, 4, 6, 0.84);
+  backdrop-filter: blur(8px);
+}
+
+.analytics-modal .race-dialog-content {
+  gap: 10px;
+  padding: 14px;
+}
+
+.analytics-modal-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  background: var(--material-panel);
+}
+
+.race-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 7px 12px;
+}
+
+.race-dialog-header h2 {
+  margin: 3px 0 0;
+  font-size: clamp(20px, 2.2vw, 27px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+.race-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-control);
+  min-height: 36px;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.race-dialog-close > span {
+  font-size: 17px;
+}
+
+.pause-status-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 14px;
+  border: 0;
+  background: var(--panel-well);
+  border-radius: var(--radius-panel);
+}
+
+.pause-lap {
+  color: var(--text);
+  font-size: clamp(32px, 4vw, 47px);
+  line-height: 1;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.pause-lap small {
+  color: var(--muted);
+  font-size: .56em;
+}
+
+.pause-session {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.pause-session span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pause-controls {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.race-dialog .pause-resume {
+  width: 100%;
+  min-height: 50px;
+  font-size: 16px;
+}
+
+.pause-save-group {
+  display: grid;
+  gap: 8px;
+  padding: 9px 0 3px;
+  border: 0;
+  background: transparent;
+  border-top: 1px solid var(--border);
+}
+
+.pause-save-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-inline: 2px;
+}
+
+.pause-save-caption h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pause-save-feedback {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-save-feedback[data-kind='saved'] {
+  color: var(--ok);
+}
+
+.pause-save-feedback[data-kind='error'] {
+  color: var(--danger-text);
+}
+
+.pause-action-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.race-dialog-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--control-secondary);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.race-dialog-action:hover:not(:disabled),
+.race-dialog-close:hover:not(:disabled) {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+.race-dialog-action span {
+  color: var(--muted);
+}
+
+.pause-danger-area {
+  border-top: 1px solid var(--border);
+}
+
+.race-dialog .pause-abandon {
+  color: var(--danger-text);
+  padding-inline: 2px 12px;
+}
+
+.pause-confirm-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 0;
+  background: var(--panel-well);
+  --scene-offset: 3px;
+  animation: race-scene-in var(--race-overlay) var(--race-ease) both;
+  border-radius: var(--radius-control);
+}
+
+.pause-confirm-box h3,
+.pause-confirm-box p {
+  margin: 0;
+}
+
+.pause-confirm-box p,
+.settings-description {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pause-confirm-box > .race-entry-quiet {
+  justify-self: start;
+}
+
+.pause-confirm-box.is-danger {
+  box-shadow: inset 2px 0 var(--red);
+}
+
+.race-action-danger {
+  color: #ffd8dd;
+  border-color: #90545e;
+  background: #401f26;
+}
+
+.race-action-danger:hover:not(:disabled) {
+  color: #ffe3e7;
+  border-color: #bd6d78;
+  background: #582832;
+}
+
+.settings-list {
+  display: grid;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px 12px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-row-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.settings-row > button,
+.settings-segmented {
+  flex-shrink: 0;
+}
+
+.settings-segmented button {
+  min-height: 38px;
+  min-width: 34px;
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 450px) {
+  .race-dialog-header {
+    flex-wrap: wrap;
+  }
+
+  .race-dialog-header > button {
+    margin-left: auto;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 360px) {
+  .top-switch {
+    display: none;
+  }
+
+  .top-telemetry-strip {
+    gap: 5px;
+  }
+
+  .top-track-status {
+    gap: 3px;
+  }
+
+  .playback-controls {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race-dialog,
+  .race-dialog[open] {
+    transform: none;
+  }
+}

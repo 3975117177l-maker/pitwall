@@ -1,0 +1,74 @@
+.review-moments {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Sprint 6: Save / Resume Banner & Result Share Panel */
+.share-result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel-well);
+  border: 0;
+}
+
+.share-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-panel-head h2 {
+  margin: 0 0 2px;
+}
+
+.share-btn-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.share-status-note {
+  font-size: 11.5px;
+  color: #6ee7b7;
+}
+
+.share-preview-box {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.review-lap-svg {
+  width: 100%;
+  height: 150px;
+  background: var(--bg);
+  border-radius: var(--radius-control);
+}
+
+.review-legend {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.review-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+

@@ -1,0 +1,149 @@
+/* Smooth 60fps Track Map */
+.map-panel {
+  justify-content: space-between;
+}
+
+.map-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--panel-well);
+  background-image:
+    radial-gradient(var(--border) .8px, transparent 1px),
+    linear-gradient(var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+  background-size: 16px 16px, 64px 64px, 64px 64px;
+  background-position: center;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--radius-control);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-driver-label {
+  stroke: var(--panel-well);
+  stroke-width: .32em;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.map-drs-legend {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--control-track);
+  border: 0;
+  font-size: 9.5px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-legend-line {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--drs);
+}
+
+.map-legend-line.is-dim {
+  opacity: 0.55;
+  background: repeating-linear-gradient(90deg, var(--drs) 0 4px, transparent 4px 7px);
+}
+
+.map-legend-det {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #f59e0b;
+  transform: rotate(45deg);
+}
+
+.map-legend-active {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--drs);
+  color: #052e16;
+}
+
+.track-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: block;
+}
+
+.map-footer-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sector-wetness-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.sector-wet-pill {
+  background: var(--panel-well);
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 4px 7px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.sector-wet-pill.is-yellow {
+  background: rgba(234, 179, 8, 0.14);
+  color: #facc15;
+}
+
+.weather-outlook-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 3px;
+}
+
+.weather-outlook-toggle {
+  cursor: pointer;
+  list-style: none;
+}
+
+.weather-outlook-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.weather-outlook-strip .weather-outlook-detail {
+  font-size: 10.5px;
+}
+

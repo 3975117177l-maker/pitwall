@@ -1,0 +1,386 @@
+/* Pro Timing Tower */
+.timing-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.timing-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.timing-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 2.5px 2.5px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  font-size: 10.5px;
+  background: var(--panel-well);
+}
+
+.timing-table td {
+  padding: 3px 2.5px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.is-dense-grid .timing-table td {
+  padding: 2.9px 2.5px;
+}
+
+.timing-table tr.is-player {
+  background: linear-gradient(90deg, var(--panel-hover), var(--panel-elev));
+  cursor: pointer;
+}
+
+.timing-table tr.is-rival-row {
+  cursor: pointer;
+}
+
+.timing-table tr.is-rival-row:hover {
+  background: var(--control-secondary);
+}
+
+.timing-table tr.is-rival-focus {
+  background: var(--control-secondary);
+  outline: none;
+  outline-offset: -1px;
+  box-shadow: inset 2px 0 var(--muted);
+}
+
+.rival-focus-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+/* Left-Bottom Rival Strategy Analysis Panel */
+.rival-panel {
+  height: auto;
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.rival-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.rival-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rival-title-group h2 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rival-quick-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.rival-identity-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.rival-id-left,
+.rival-id-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rival-fullname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+}
+
+.rival-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1.2fr;
+  gap: 1px;
+  background: var(--panel-well);
+  border-radius: var(--radius-control);
+}
+
+.rival-kpi-box {
+  background: transparent;
+  border: 0;
+  padding: 4px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rival-kpi-label {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rival-kpi-box strong {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rival-strategy-row {
+  background: var(--control-secondary);
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 2.5px 6px;
+  font-size: 10px;
+}
+
+.rival-strat-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.rival-note {
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rival-click-hint {
+  color: var(--subtle);
+}
+
+@media (min-width: 1240px) {
+  .mobile-expand-row {
+    display: none;
+  }
+}
+
+.timing-table tr.is-selected {
+  background: linear-gradient(90deg, var(--control-selected), var(--panel-hover));
+  box-shadow: inset 2px 0 var(--brand);
+}
+
+.live-timing-scroll {
+  overflow: auto;
+}
+
+.live-timing-table {
+  min-width: 480px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.live-timing-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* The first row defines the shared widths for every row. The driver column fills the remainder. */
+.live-timing-table th.col-pos { width: 19px; }
+.live-timing-table th.col-delta { width: 20px; }
+.live-timing-table th.col-gap { width: 43px; }
+.live-timing-table th.col-int { width: 41px; }
+.live-timing-table th.col-last { width: 46px; }
+.live-timing-table th.col-sector { width: 33px; }
+.live-timing-table th.col-tyre { width: 23px; }
+.live-timing-table th.col-tyre-age { width: 24px; }
+.live-timing-table th.col-tyre-wear { width: 30px; }
+.live-timing-table th.col-pit { width: 18px; }
+.live-timing-table th.col-status { width: 39px; }
+
+.live-timing-table :is(.col-pos, .col-gap, .col-int, .col-last) {
+  text-align: right;
+}
+
+.live-timing-table :is(.col-delta, .col-sector, .col-tyre, .col-tyre-age, .col-tyre-wear, .col-pit, .col-status) {
+  text-align: center;
+}
+
+.live-timing-table td.col-int { color: var(--muted); }
+.live-timing-table td.col-delta,
+.live-timing-table td.col-last,
+.live-timing-table td.col-sector { font-size: 10px; }
+.live-timing-table td.col-last { padding-inline: 1px 3px; }
+.live-timing-table td.col-sector { padding-inline: 0; }
+
+.delta-up { color: var(--ok); }
+.delta-down { color: #ff8a80; }
+.delta-flat { color: var(--subtle); }
+
+.timing-driver {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.team-bar {
+  display: inline-block;
+  width: 3px;
+  height: 13px;
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+.driver-code {
+  font-weight: 700;
+}
+
+.driver-num {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--subtle);
+  font-size: 10px;
+}
+
+.slot-badge,
+.slot-tag {
+  color: var(--number-ink);
+  background: var(--number-plate);
+  font-weight: 850;
+}
+
+.slot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  flex-shrink: 0;
+}
+
+.sector-times-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-size: 10px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.sector-reference-note {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.timing-sector {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  line-height: 1.1;
+  color: var(--muted);
+}
+
+.mini-sector-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: min(24px, 100%);
+  gap: 1px;
+  height: 4px;
+}
+
+.mini-seg {
+  border-radius: 1px;
+}
+
+.live-timing-table .tyre-age {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.tyre-wear-pct {
+  font-size: 10.5px;
+}
+
+.wear-low { color: var(--ok); }
+.wear-medium { color: #93c5fd; }
+.wear-high { color: var(--warn); }
+.wear-cliff { color: var(--danger-text); font-weight: 700; }
+
+.pit-pending-tag,
+.in-pit-tag,
+.outlap-tag,
+.traffic-blocked-tag,
+.traffic-dirty-tag,
+.traffic-clear-tag,
+.blue-flag-tag,
+.drs-active-tag,
+.drs-eligible-tag {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-block;
+}
+
+.pit-pending-tag { background: rgba(234, 179, 8, 0.16); color: #facc15; }
+.in-pit-tag { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+.outlap-tag { background: rgba(192, 132, 252, 0.18); color: var(--purple); }
+.drs-active-tag { background: rgba(34, 197, 94, 0.24); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.52); }
+.drs-eligible-tag { background: rgba(34, 197, 94, 0.1); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.28); }
+.traffic-blocked-tag { background: rgba(225, 29, 46, 0.2); color: var(--danger-text); }
+.traffic-dirty-tag { background: rgba(234, 179, 8, 0.14); color: #facc15; }
+.traffic-clear-tag { color: var(--subtle); font-weight: 500; }
+.blue-flag-tag { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
+
+.live-timing-table td.col-int.is-drs-range {
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.mobile-expand-row {
+  background: var(--bg);
+}
+
+.mobile-expand-box {
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.expand-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+}
+

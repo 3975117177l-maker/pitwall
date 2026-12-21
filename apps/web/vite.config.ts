@@ -20,6 +20,8 @@ export default defineConfig(({ command }) => {
         output: {
           manualChunks: {
             silverstone: [path.resolve(rootDir, 'content/scenarios/hist-2022-silverstone-01/scenario.json')],
+            monaco: [path.resolve(rootDir, 'content/scenarios/hist-2022-monaco-01/scenario.json')],
+            hungary: [path.resolve(rootDir, 'content/scenarios/hist-2022-hungary-01/scenario.json')],
           },
         },
       },
