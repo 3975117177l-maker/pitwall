@@ -53,14 +53,11 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-21，上一代码检查点 `70e847a`（本地 `main`，领先 `origin/main` 4 个提交：`4b83d0c` → `10bf096` → `63b2f43` → `70e847a`；仅保留在本地，未推送或部署）。原主工作区 5 项 `?ui=engineering` 暂存预览与旧交接改动安全备份在 `stash@{0}`（`backup-engineering-preview-and-status-before-sync`），未跟踪的 `tools/ui-lab/`、`tools/visual-research/` 与 3 份视觉研究报告均原样保留未动。
-- **双 AI 协作流程持久化与实测**：与本机 Codex（`codex-cli 0.179.0`）共同审阅并落地「Antigravity 主控 + Codex 审查/开发/测试」按风险分级协同规范，写入跨项目全局规则 `~/.gemini/config/AGENTS.md` 与仓库 [AGENTS.md](AGENTS.md)（检查点 `4b83d0c`）。
-- **核心前端文件三片重构（Antigravity 主控定方案与验收 + Codex 前置审查与实施）**：
-  1. **Slice 1（`10bf096`）**：将 3,700 行 `pitwall.css` 按连续规则顺序物理拆分为 [apps/web/src/styles/pitwall/](apps/web/src/styles/pitwall/) 下 7 个模块并由 [main.tsx](apps/web/src/main.tsx) 原序引入（拼接与原文件逐字节一致，构建 CSS 字节一致）；更新 [index.html](apps/web/index.html) 正式标题与 `description`/`og:*` 元信息；在 [vite.config.ts](apps/web/vite.config.ts) 将摩纳哥与匈牙利 `scenario.json` 一并拆出独立 chunk，入口 JS 从 `844,409 B` 降至 `600,613 B`（−28.9%）。
-  2. **Slice 2（`63b2f43`）**：从 [App.tsx](apps/web/src/App.tsx)（1,175 → 812 行）抽取 [usePredictionWorker.ts](apps/web/src/app/usePredictionWorker.ts)、[useRaceSave.ts](apps/web/src/app/useRaceSave.ts)、[useRaceLoop.ts](apps/web/src/app/useRaceLoop.ts) 三个独立 Hook，由 `App` 统一持有 `controllerRef`/`raceGenerationRef`/`snapshot`/`perfStatsRef`，并将初始读档纳入串行队列修复迟到覆盖竞态。
-  3. **Slice 3（`70e847a`）**：将 [StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)（1,268 → 243 行）拆分为 [apps/web/src/components/strategy/](apps/web/src/components/strategy/) 下 9 个高内聚子组件，父组件保留共享 hover/pin、参考车手、Tab 状态及 Esc 湿度优先/详情其次与焦点恢复逻辑。
+- 日期 2026-12-22，上一代码检查点 `90384ee`（`main` 已验证并准备推送至 `origin/main`；2019 德国大奖赛待授权研发预览与两项新引擎机制继续隔离在本地分支 `preview/germany-2019`，未并入 `main`）。
+- **大厅、赛前简报与游戏内部指挥台 `unslop` 排版去噪精修（`90384ee`）**：
+  1. **大厅与赛前简报**（[RaceEntryShared.tsx](apps/web/src/components/RaceEntryShared.tsx)、[SupportDialog.tsx](apps/web/src/components/SupportDialog.tsx)、[race-entry.css](apps/web/src/styles/race-entry.css)）：去除中文主标题 `skewX(-9deg)` 假斜体与过紧负字距，收口至规范 `400/500/600/700` 字重与 `line-break: strict`；将顶栏 Unicode `←`/`♡`/`⚙` 替换为统一 `16×16` `1.5px` 描边线性 SVG 图标；对齐 4px 间距网格并优化简报三格主数字与次级单位层次。
+  2. **游戏内部指挥台**（[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[base-shell.css](apps/web/src/styles/pitwall/base-shell.css)、[timing-rival.css](apps/web/src/styles/pitwall/timing-rival.css)、[strategy-suite.css](apps/web/src/styles/pitwall/strategy-suite.css)、[dual-car-commands.css](apps/web/src/styles/pitwall/dual-car-commands.css)）：将常态状态胶囊（`pill-info`/`pill-ok`/`pill-muted`）退为安静纯文字并保持等高 `2px` 纵距零跳动；去掉 7 处重复红色双斜杠与右栏灰色标题条/胎温彩底嵌套；修正底部健康油量误亮橙色为中性灰；修复计时塔退赛车行（显示 `OUT`/`—`/`退赛` 并整体压暗，消除前距数字撞车）。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 96 测试全通过、`vite build` 通过、3 站 `scenarios:validate` 全通过）。
-  - `npm run release:check`：通过（0 待授权/虚构关卡泄漏，`mainJsBytes: 600,613`、`mainCssBytes: 80,844`，Python 离线管线与校准单测全通过）。
-  - 真实 Chrome 浏览器端到端回归（`http://127.0.0.1:4183/` 与 `4220/`，0 console/page error）：`node tests/e2e/sprint6-browser.mjs` 通过（20x `maxQueueDepth=1`、`lastTickMs=3.4ms`、`avgFrameMs=16.78ms`、`stallsOver250ms=0`）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口（含原图下载校验）全通过。
-- **未运行/风险与下一步**：未运行实体 iPhone/iPad 真机与 Safari 手动试玩；本地提交尚未推送至 `origin/main`。下一步可由用户确认是否推送本次核心文件重构提交，以及后续优先推进方向（如将 `tools/ui-lab/` 新视觉正式合入主站，或补齐新手引导/音效/多存档槽位）。
+  - `npm run verify`（`main` 分支）：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 96 测试全通过、`vite build` 通过，3 站 `scenarios:validate` 全通过，入口 JS `601.8 KB`、CSS `81.4 KB`）。
+  - 真实 Chrome 浏览器端到端回归（`0 console/page error`）：`node tests/e2e/sprint6-browser.mjs` 通过（桌面 `1280×720`~`1920×1080` 大厅零滚动、策略切换 `0px` 漂移、右栏 `736/736` 零溢出、手机 `390×844` 简报与指挥台通过）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口（含原图下载校验）全通过。
+- **未运行/下一步**：实体 iPhone/iPad 真机与 Safari 手动试玩未运行。下一步：用户在本地 `preview/germany-2019` 试玩 2019 德国大奖赛并确认手感、授权与封面图后再评审是否合入 `main`。
