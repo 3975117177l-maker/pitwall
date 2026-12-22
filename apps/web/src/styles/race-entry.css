@@ -3,7 +3,8 @@
   min-height: 100svh;
   background: var(--bg);
   color: var(--text);
-  padding: 0 clamp(18px, 4.45vw, 70px) 40px;
+  padding: 0 clamp(16px, 4.4vw, 64px) 40px;
+  line-break: strict;
 }
 
 .race-entry-wrap {
@@ -12,11 +13,11 @@
 }
 
 .race-entry-header {
-  min-height: clamp(58px, 7.5vh, 76px);
+  min-height: clamp(56px, 7.2vh, 72px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   border-bottom: 1px solid var(--border);
   background: var(--brand-edge) left bottom / 78% 2px no-repeat;
 }
@@ -25,14 +26,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font: italic 900 34px/1 var(--font-display);
+  font: italic 800 32px/1 var(--font-display);
   letter-spacing: .03em;
   color: var(--text);
 }
 
 .race-entry-mark {
-  width: 23px;
-  height: 17px;
+  width: 24px;
+  height: 16px;
   background: var(--brand);
   transform: skewX(-23deg);
   clip-path: polygon(0 0, 100% 0, 100% 50%, 79% 71%, 33% 71%, 33% 100%, 0 100%, 0 43%, 67% 43%, 67% 28%, 0 28%);
@@ -41,19 +42,24 @@
 .race-entry-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .race-entry-nav button,
 .race-entry-quiet {
-  min-height: 44px;
-  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .race-entry-nav button,
@@ -78,10 +84,15 @@
   color: var(--text);
 }
 
-.race-entry-settings-glyph {
-  margin-right: 3px;
-  font-family: sans-serif;
-  font-size: 16px;
+.race-entry-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+
+.race-entry-nav button:hover .race-entry-icon {
+  color: var(--text);
 }
 
 .support-trigger {
@@ -89,20 +100,24 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 34px;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--control-track);
   color: var(--text);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
 
 .race-entry-nav .support-trigger {
+  min-height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 13px;
   color: var(--muted);
   background: transparent;
 }
@@ -113,8 +128,10 @@
 }
 
 .support-trigger .support-heart {
+  width: 16px;
+  height: 16px;
+  flex: none;
   color: var(--brand);
-  font: 700 20px/1 sans-serif;
 }
 
 .race-dialog.lobby-support-dialog {
@@ -193,16 +210,17 @@
 
 .race-entry-label,
 .race-card-category {
-  color: var(--text);
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 750;
-  letter-spacing: .12em;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .race-entry-number {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .race-lobby {
@@ -226,7 +244,7 @@
 }
 
 .race-lobby-intro {
-  padding: clamp(24px, 4.8vh, 56px) 0 clamp(20px, 2.8vh, 32px);
+  padding: clamp(24px, 4.4vh, 48px) 0 clamp(20px, 2.8vh, 32px);
 }
 
 .race-lobby-intro h1 span {
@@ -235,25 +253,25 @@
 
 .race-lobby-intro h1 {
   margin: 0;
-  font-size: clamp(38px, min(4.7vw, 7.2vh), 68px);
-  font-weight: 850;
-  line-height: 1.08;
-  letter-spacing: -.055em;
-  width: fit-content;
-  transform: skewX(-9deg);
+  font-size: clamp(36px, min(4.2vw, 6.4vh), 60px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .race-lobby-intro p {
   color: var(--muted);
   margin: 12px 0 0;
   font-size: 15px;
+  font-weight: 400;
   line-height: 1.6;
 }
 
 .race-lobby-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 @media (min-width: 1024px) {
@@ -275,7 +293,7 @@
 .race-track-artwork {
   width: 100%;
   height: 100%;
-  padding: 16px 16px 90px;
+  padding: 16px 16px 88px;
   box-sizing: border-box;
   background: repeating-linear-gradient(135deg, var(--panel) 0 27px, var(--panel-well) 28px 29px);
   color: var(--brand);
@@ -319,7 +337,6 @@
 .race-lobby-card:focus-visible {
   background-color: var(--panel-well);
   box-shadow: 0 0 0 1px var(--brand);
-  transform: translateY(-3px);
 }
 
 .race-lobby-card::after {
@@ -366,27 +383,27 @@
 
 @media (hover: hover) {
   .race-lobby-card:hover img {
-    transform: scale(1.035);
+    transform: scale(1.02);
   }
 }
 
 .race-lobby-card:focus-visible img {
-  transform: scale(1.035);
+  transform: scale(1.02);
 }
 
 .race-card-session {
   position: absolute;
-  left: 23px;
+  left: 20px;
   top: 20px;
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
   color: var(--action-ink);
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1;
   background: var(--scrim);
-  padding: 5px 24px 5px 10px;
+  padding: 6px 24px 6px 12px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   border-radius: 2px;
   box-shadow: inset 4px 0 var(--brand);
@@ -394,15 +411,15 @@
 }
 
 .race-card-session b {
-  font-size: 32px;
+  font-size: 28px;
   font-style: italic;
   color: inherit;
 }
 
 .race-card-copy {
   display: grid;
-  gap: 5px;
-  padding: 0 24px 18px;
+  gap: 4px;
+  padding: 0 24px 20px;
   position: relative;
 }
 
@@ -416,54 +433,53 @@
   mask-image: linear-gradient(90deg, black, transparent 88%);
 }
 
-.race-card-category::before,
-.race-briefing-headline .race-entry-label::before,
-.race-command-section h2::before,
-.race-mode-select legend::before,
 .race-dialog-header h2::before,
 .briefing-panel h2::before {
   content: '';
   display: inline-block;
-  width: 14px;
-  height: .8em;
+  width: 12px;
+  height: .75em;
   margin-right: 8px;
   transform: skewX(-23deg);
   background: var(--brand-mark);
 }
 
 .race-card-copy strong {
-  font-size: clamp(23px, 2.75vw, 42px);
-  font-weight: 850;
-  line-height: 1.14;
-  letter-spacing: -.04em;
+  font-size: clamp(22px, 2.4vw, 36px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .race-card-question {
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .race-card-action {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 50px;
+  min-height: 48px;
   padding: 0 24px;
-  color: white;
-  border-top: 1px solid var(--border);
+  color: var(--text);
+  border-top: 1px solid var(--border-subtle);
   background: var(--panel-elev);
-  font-size: 16px;
-  font-weight: 750;
+  font-size: 14px;
+  font-weight: 600;
   transition: background-color var(--race-press) var(--race-ease), color var(--race-press) var(--race-ease);
 }
 
 .race-card-action span {
-  font-size: 19px;
+  font-size: 16px;
   transition: transform var(--race-press) var(--race-ease);
   display: grid;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-control);
   background: var(--brand);
   color: var(--action-ink);
@@ -550,10 +566,10 @@
 }
 
 .race-briefing-layout {
-  margin: clamp(20px, 3vw, 44px) 0 16px;
+  margin: clamp(20px, 3vw, 40px) 0 16px;
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 22px;
+  gap: 24px;
   align-items: stretch;
 }
 
@@ -585,38 +601,43 @@
 
 .race-briefing-headline {
   width: 100%;
-  padding: 18px 24px;
+  padding: 20px 24px;
 }
 
 .race-briefing-headline h1 {
-  margin: 4px 0 0;
-  font-size: clamp(26px, 3.3vw, 49px);
-  font-weight: 850;
-  line-height: 1.13;
-  letter-spacing: -.045em;
+  margin: 8px 0 0;
+  font-size: clamp(26px, 3vw, 44px);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
   text-shadow: 0 1px 2px var(--scrim);
 }
 
 .race-briefing-headline .race-entry-label span {
-  color: var(--muted);
-  padding-inline: 3px;
+  color: var(--subtle);
+  padding-inline: 4px;
 }
 
 .race-briefing-turn {
-  padding: 18px 24px 20px;
+  padding: 20px 24px 24px;
 }
 
 .race-briefing-turn h2 {
-  margin: 0 0 6px;
-  font-size: clamp(18px, 1.8vw, 25px);
-  letter-spacing: -.025em;
+  margin: 0 0 8px;
+  font-size: clamp(18px, 1.7vw, 24px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 .race-briefing-turn p {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-  line-height: 1.6;
+  font-weight: 400;
+  line-height: 1.65;
 }
 
 .race-briefing-metrics {
@@ -629,7 +650,7 @@
 
 .race-briefing-metrics div {
   min-width: 0;
-  padding: 15px 16px 18px 24px;
+  padding: 16px 20px 20px 24px;
 }
 
 .race-briefing-metrics div + div {
@@ -639,43 +660,50 @@
 .race-briefing-metrics dt,
 .race-briefing-metrics span {
   font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .race-briefing-metrics dd {
-  margin: 2px 0;
+  margin: 8px 0 4px;
   color: var(--text);
-  font-size: clamp(24px, 3.2vw, 43px);
-  line-height: 1.04;
+  font-size: clamp(24px, 2.8vw, 38px);
+  font-weight: 700;
+  line-height: 1.05;
   white-space: nowrap;
 }
 
 .race-briefing-metrics small {
-  color: var(--text);
-  font-size: .5em;
+  color: var(--muted);
+  font-size: .46em;
+  font-weight: 500;
+  margin-left: 2px;
 }
 
 .race-briefing-command {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: clamp(14px, 1.6vw, 23px);
-  padding: clamp(17px, 2.1vw, 30px);
+  gap: clamp(16px, 1.8vw, 24px);
+  padding: clamp(20px, 2.2vw, 28px);
   background: var(--brand-edge) top / 100% 4px no-repeat, var(--material-metal);
 }
 
 .race-command-section h2,
 .race-mode-select legend {
-  margin: 0 0 9px;
+  margin: 0 0 12px;
   padding: 0;
-  font-size: 18px;
-  font-weight: 800;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .race-objectives {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -683,11 +711,12 @@
 
 .race-objectives li {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: baseline;
   color: var(--text);
   font-size: 14px;
-  line-height: 1.4;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
 .race-objectives li > span {
@@ -700,9 +729,10 @@
 }
 
 .race-rule {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .race-grid-snapshot,
@@ -713,8 +743,8 @@
 }
 
 .race-grid-car {
-  padding: 8px 11px 10px;
-  border: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
   background: var(--panel-well);
   border-radius: var(--radius-control);
 }
@@ -725,13 +755,14 @@
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 7px;
+  gap: 0 8px;
   color: var(--muted);
   font-size: 12px;
 }
 
 .race-driver strong {
-  font-size: 28px;
+  font-size: 26px;
+  font-weight: 700;
   line-height: 1;
   color: var(--text);
 }
@@ -749,12 +780,13 @@
 
 .race-mode-options label {
   display: grid;
-  grid-template-columns: 15px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
-  gap: 3px 7px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
+  gap: 4px 8px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
   font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
   transition: border-color var(--race-press) var(--race-ease), background-color var(--race-press) var(--race-ease);
   background: var(--control-secondary);
@@ -787,12 +819,13 @@
 
 .race-takeover-btn {
   width: 100%;
-  min-height: 52px;
-  font-size: 16px;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .race-takeover-btn span {
-  font-size: 23px;
+  font-size: 20px;
 }
 
 @media (max-width: 760px) {
@@ -900,7 +933,11 @@
   }
 
   .race-briefing-metrics div {
-    padding: 10px 8px 12px 12px;
+    padding: 8px 8px 10px 12px;
+  }
+
+  .race-briefing-metrics dd {
+    margin: 4px 0 2px;
   }
 
   .race-briefing-metrics dt,
@@ -909,13 +946,22 @@
   }
 
   .race-briefing-command {
-    padding: 12px 14px;
+    padding: 12px 16px;
     gap: 12px;
   }
 
   .race-command-section h2,
   .race-mode-select legend {
-    font-size: 15px;
+    margin: 0 0 8px;
+    font-size: 13px;
+  }
+
+  .race-grid-car {
+    padding: 8px 10px;
+  }
+
+  .race-mode-options label {
+    padding: 8px 10px;
   }
 }
 

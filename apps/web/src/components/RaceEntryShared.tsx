@@ -38,7 +38,10 @@ export function RaceEntryHeader({
       <div className="race-entry-nav">
         {onBack && (
           <button type="button" data-testid="briefing-back-lobby-btn" onClick={onBack}>
-            <span aria-hidden="true">←</span> 返回大厅
+            <svg className="race-entry-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 3.5 5.5 8 10 12.5" />
+            </svg>
+            <span>返回大厅</span>
           </button>
         )}
         {extraAction}
@@ -47,7 +50,11 @@ export function RaceEntryHeader({
           data-testid={onBack ? 'briefing-settings-btn' : 'home-settings-btn'}
           onClick={onOpenSettings}
         >
-          <span aria-hidden="true" className="race-entry-settings-glyph">⚙</span> 设置
+          <svg className="race-entry-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.25" />
+            <path d="M13.2 8a5.2 5.2 0 0 0-.08-.9l1.38-1.07-1.3-2.25-1.64.5a5.3 5.3 0 0 0-1.56-.9L9.65 1.7h-2.6l-.35 1.68a5.3 5.3 0 0 0-1.56.9l-1.64-.5-1.3 2.25L3.58 7.1a5.2 5.2 0 0 0 0 1.8l-1.38 1.07 1.3 2.25 1.64-.5c.47.38 1 .68 1.56.9l.35 1.68h2.6l.35-1.68c.56-.22 1.09-.52 1.56-.9l1.64.5 1.3-2.25-1.38-1.07c.05-.3.08-.6.08-.9Z" />
+          </svg>
+          <span>设置</span>
         </button>
       </div>
     </header>

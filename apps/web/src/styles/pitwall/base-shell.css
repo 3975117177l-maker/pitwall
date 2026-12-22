@@ -68,38 +68,44 @@ button:disabled {
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   border: 0;
   white-space: nowrap;
 }
 
 .pill-synthetic {
-  background: rgba(234, 179, 8, 0.11);
+  background: rgba(234, 179, 8, 0.12);
   color: #facc15;
 }
 
 .pill-info {
-  background: color-mix(in srgb, var(--info) 10%, transparent);
+  background: transparent;
+  padding: 2px 2px;
   color: #7dd3fc;
 }
 
 .pill-ok {
-  background: rgba(52, 211, 153, 0.12);
-  color: #6ee7b7;
+  background: transparent;
+  padding: 2px 2px;
+  color: var(--ok);
+  font-weight: 600;
 }
 
 .pill-warn {
   background: rgba(234, 179, 8, 0.12);
   color: #facc15;
+  font-weight: 600;
 }
 
 .pill-danger {
   background: rgba(225, 29, 46, 0.16);
   color: var(--danger-text);
+  font-weight: 600;
 }
 
 .pill-muted {
-  background: var(--panel-elev);
+  background: transparent;
+  padding: 2px 2px;
   color: var(--muted);
 }
 
@@ -580,9 +586,9 @@ button:disabled {
   border: 0;
   border-radius: 4px;
   min-height: 30px;
-  padding: 0 7px;
+  padding: 0 8px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   background: transparent;
   color: var(--muted);
@@ -673,20 +679,9 @@ button:disabled {
 .panel-header h2 {
   margin: 0;
   font-size: 12px;
-  font-weight: 750;
-  letter-spacing: .035em;
-}
-
-.panel-header h2::before,
-.rival-title-group h2::before,
-.strat-card-head > strong::before {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-inline-end: 5px;
-  transform: skewX(-22deg);
-  background: var(--brand-mark);
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0;
 }
 
 .legend-inline {

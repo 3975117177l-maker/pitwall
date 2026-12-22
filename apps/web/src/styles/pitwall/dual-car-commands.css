@@ -68,7 +68,7 @@
 .car-driver-tag {
   white-space: nowrap;
   flex-shrink: 0;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .cmd-status-pill {
@@ -153,12 +153,12 @@
 .fuel-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 0 2px;
   background: transparent;
   border: 0;
-  font-size: 10px;
-  color: var(--fuel-text);
+  font-size: 10.5px;
+  color: var(--muted);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -166,7 +166,7 @@
 .fuel-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--fuel);
+  color: var(--subtle);
   line-height: 1;
 }
 
@@ -207,10 +207,10 @@
 .car-cmd-controls {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr);
-  gap: 9px;
+  gap: 8px;
   align-items: stretch;
   padding-top: 5px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .pit-action-cluster {

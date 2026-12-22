@@ -14,7 +14,9 @@ export function SupportTrigger({ onOpen, lobby = false }: { onOpen: () => void; 
   return (
     <button type="button" className="support-trigger" data-testid="support-trigger" aria-haspopup="dialog"
       aria-label={label} title={label} onClick={onOpen}>
-      <span className="support-heart" aria-hidden="true">♡</span>
+      <svg className="support-heart" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 13.4s-4.8-3.05-5.75-5.7A3.15 3.15 0 0 1 8 4.45a3.15 3.15 0 0 1 5.75 3.25C12.8 10.35 8 13.4 8 13.4Z" />
+      </svg>
       <span className="support-label">{label}</span>
     </button>
   );
