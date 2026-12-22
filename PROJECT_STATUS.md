@@ -53,14 +53,17 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-21，上一代码检查点 `70e847a`（本地 `main`，领先 `origin/main` 4 个提交：`4b83d0c` → `10bf096` → `63b2f43` → `70e847a`；仅保留在本地，未推送或部署）。原主工作区 5 项 `?ui=engineering` 暂存预览与旧交接改动安全备份在 `stash@{0}`（`backup-engineering-preview-and-status-before-sync`），未跟踪的 `tools/ui-lab/`、`tools/visual-research/` 与 3 份视觉研究报告均原样保留未动。
-- **双 AI 协作流程持久化与实测**：与本机 Codex（`codex-cli 0.179.0`）共同审阅并落地「Antigravity 主控 + Codex 审查/开发/测试」按风险分级协同规范，写入跨项目全局规则 `~/.gemini/config/AGENTS.md` 与仓库 [AGENTS.md](AGENTS.md)（检查点 `4b83d0c`）。
-- **核心前端文件三片重构（Antigravity 主控定方案与验收 + Codex 前置审查与实施）**：
-  1. **Slice 1（`10bf096`）**：将 3,700 行 `pitwall.css` 按连续规则顺序物理拆分为 [apps/web/src/styles/pitwall/](apps/web/src/styles/pitwall/) 下 7 个模块并由 [main.tsx](apps/web/src/main.tsx) 原序引入（拼接与原文件逐字节一致，构建 CSS 字节一致）；更新 [index.html](apps/web/index.html) 正式标题与 `description`/`og:*` 元信息；在 [vite.config.ts](apps/web/vite.config.ts) 将摩纳哥与匈牙利 `scenario.json` 一并拆出独立 chunk，入口 JS 从 `844,409 B` 降至 `600,613 B`（−28.9%）。
-  2. **Slice 2（`63b2f43`）**：从 [App.tsx](apps/web/src/App.tsx)（1,175 → 812 行）抽取 [usePredictionWorker.ts](apps/web/src/app/usePredictionWorker.ts)、[useRaceSave.ts](apps/web/src/app/useRaceSave.ts)、[useRaceLoop.ts](apps/web/src/app/useRaceLoop.ts) 三个独立 Hook，由 `App` 统一持有 `controllerRef`/`raceGenerationRef`/`snapshot`/`perfStatsRef`，并将初始读档纳入串行队列修复迟到覆盖竞态。
-  3. **Slice 3（`70e847a`）**：将 [StrategySuite.tsx](apps/web/src/components/StrategySuite.tsx)（1,268 → 243 行）拆分为 [apps/web/src/components/strategy/](apps/web/src/components/strategy/) 下 9 个高内聚子组件，父组件保留共享 hover/pin、参考车手、Tab 状态及 Esc 湿度优先/详情其次与焦点恢复逻辑。
+- 日期 2026-12-22，分支 `preview/germany-2019`（基于已同步的 `main@85374e6`），上一代码检查点 `d2b0d6d`（`f1156bf` 通用引擎机制 → `d2b0d6d` 2019 德国站研发预览；**仅保留在本地分支，未合并至 `main`，未推送或公开发布**）。
+- **两项通用模拟引擎机制与 VSC 退赛扩展（`f1156bf`，由能力开关控制，旧 3 站逐位零回归）**：
+  1. `pit_crew_readiness`（[crewReadiness.ts](packages/simulation/src/pit/crewReadiness.ts)、[pitModel.ts](packages/simulation/src/pit/pitModel.ts)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)）：保留 `commitPointM` 锁定点与 `CANCEL_PIT` 语义；按 BOX 接受至工位服务开始的有效赛时计算线性封顶备胎准备罚时（双车排队可消化准备时间、取消重下重置计时、红旗免费换胎豁免），修正延长停站进度并同步策略预测分支、Worker 缓存键与底部控制台「备胎仓促 / 下圈进站」提示。
+  2. `wet_slick_aquaplaning`（[aquaplaning.ts](packages/simulation/src/pace/aquaplaning.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)）：限绿旗态、独立命名随机流、按每车每圈每赛段判定干胎高湿打滑风险（随积水、节奏 `save/normal/push` 与湿地能力单调变化），在交通求解前缩放自由速度自然产生降速失时与封顶轻损，并补充对手 AI 局部风险与湿度滞回。
+  3. 通用扩展 [loader.ts](packages/scenarios/src/loader.ts) 与 `engine.ts` 支持 `GLOBAL_VSC_ON` 携带 `retireDriverId`。
+- **2019 德国大奖赛 · 霍根海姆研发预览（`d2b0d6d`，`licenseStatus: pending` 隔离于 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts)）**：
+  - 离线可复现构建脚本 [build_germany_2019_preview.py](tools/data-pipeline/scenarios/build_germany_2019_preview.py)、五文件关卡包 [content/scenarios/hist-2019-germany-01/](content/scenarios/hist-2019-germany-01/)、反事实评估脚本 [evaluate-germany-2019.mjs](scripts/evaluate-germany-2019.mjs) 与研发报告 [docs/reports/GERMANY_2019_PREVIEW.md](docs/reports/GERMANY_2019_PREVIEW.md)。
+  - 基于 4 份官方 FIA 2019 德国站计时 PDF + Pirelli 胎段记录 + MIT `de-1932.geojson`（4,574m / 17 弯 / 2019 FIA 2 段 DRS），于 L24 完结进入 L25（剩余 40 圈至 L64）接管梅赛德斯 `HAM #44`（P1）与 `BOT #77`（P2）；4 策略 × 5 种子实测均分：冷静留场 `32.8` > 双车分叉 `30.4` > 迟报 BOX `26.0`（5/5 触发 `unprepared`）> 早赌干胎 `24.0`（累计触发 11 次积水打滑）。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 96 测试全通过、`vite build` 通过、3 站 `scenarios:validate` 全通过）。
-  - `npm run release:check`：通过（0 待授权/虚构关卡泄漏，`mainJsBytes: 600,613`、`mainCssBytes: 80,844`，Python 离线管线与校准单测全通过）。
-  - 真实 Chrome 浏览器端到端回归（`http://127.0.0.1:4183/` 与 `4220/`，0 console/page error）：`node tests/e2e/sprint6-browser.mjs` 通过（20x `maxQueueDepth=1`、`lastTickMs=3.4ms`、`avgFrameMs=16.78ms`、`stallsOver250ms=0`）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口（含原图下载校验）全通过。
-- **未运行/风险与下一步**：未运行实体 iPhone/iPad 真机与 Safari 手动试玩；本地提交尚未推送至 `origin/main`。下一步可由用户确认是否推送本次核心文件重构提交，以及后续优先推进方向（如将 `tools/ui-lab/` 新视觉正式合入主站，或补齐新手引导/音效/多存档槽位）。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest **14 文件 / 117 测试**全通过、`vite build` 通过、4 站 `scenarios:validate` 全通过，`hist-2019-germany-01` 内容哈希 `592f7ad356e3b9f7`）。
+  - `node scripts/evaluate-germany-2019.mjs`：通过（20 场完整完赛，对手停站 51–54 次/场）。
+  - `npm run release:check`：通过（`pendingIdsChecked: ["hist-2019-germany-01"]`、`leakedPendingIds: []` 公开构建零泄漏，`mainJsBytes: 610,766`，Python 离线管线单测全通过）。
+  - 真实 Chrome 浏览器验收：2019 德国站本地预览（`VITE_ENABLE_PENDING_SCENARIOS=true`）`1440×900` 与 `390×844` 通过（`overflowX=0`、0 报错、实拍核验大厅轮廓卡、L25/64 双车工作台与「备胎仓促 +3.1s」提示）；公开版 `node tests/e2e/sprint6-browser.mjs` 回归零退化通过。
+- **未运行/阶段门与下一步**：实体手机/Safari 手动试玩未运行；当前处于 `pending` 人工试玩与授权评审阶段门，待用户试玩确认手感、衍生数据公开授权与 2019 德国站封面图后，再决定是否切为 `licensed` 合并入 `main` 上线。本地试玩启动命令：`VITE_ENABLE_PENDING_SCENARIOS=true npm run dev`。
