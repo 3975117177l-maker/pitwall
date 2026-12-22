@@ -1,35 +1,38 @@
 /* Right Strategy Suite */
 .strategy-panel {
-  gap: 5px;
+  gap: 4px;
   overflow: hidden;
-  padding: 6px 8px;
+  padding: 6px 10px;
 }
 
 .strat-card {
   background: transparent;
   border: 0;
-  padding: 4px 3px;
+  padding: 3px 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
 .strategy-panel > .strat-card + .strat-card {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 4px;
 }
 
 .strat-card-head {
-  background: var(--control-secondary);
-  border-radius: 3px;
+  background: transparent;
+  border-radius: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 8px;
+  font-size: 12px;
 }
 
 .strat-card-head > strong {
-  padding-left: 5px;
+  padding-left: 0;
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .rejoin-kpi-grid {
@@ -153,13 +156,13 @@
 }
 
 .tyre-car-card {
-  background: var(--control-secondary);
+  background: var(--panel-well);
   border: 0;
   border-radius: 4px;
-  padding: 3px 6px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
+  gap: 2px;
   text-align: left;
   color: var(--text);
   cursor: pointer;
@@ -169,12 +172,10 @@
 
 .tyre-car-card.is-thermal-cold {
   border-left-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.08);
 }
 
 .tyre-car-card.is-thermal-warming {
   border-left-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.08);
 }
 
 .tyre-car-card.is-thermal-optimal {
@@ -183,7 +184,7 @@
 
 .tyre-car-card.is-thermal-hot {
   border-left-color: var(--red);
-  background: rgba(239, 68, 68, 0.12);
+  background: rgba(239, 68, 68, 0.08);
 }
 
 .tyre-car-card.active {
@@ -222,33 +223,35 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 5px;
-  height: 15px;
+  padding: 0 4px;
+  height: 16px;
   border-radius: 3px;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .thermal-corner-badge.is-cold {
-  background: rgba(56, 189, 248, 0.22);
+  background: transparent;
+  padding: 0;
   color: #7dd3fc;
 }
 
 .thermal-corner-badge.is-warming {
-  background: rgba(245, 158, 11, 0.22);
+  background: rgba(245, 158, 11, 0.16);
   color: #fcd34d;
 }
 
 .thermal-corner-badge.is-optimal {
-  background: rgba(52, 211, 153, 0.16);
+  background: transparent;
+  padding: 0;
   color: #6ee7b7;
 }
 
 .thermal-corner-badge.is-hot {
-  background: rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.22);
   color: #fca5a5;
 }
 
@@ -358,15 +361,16 @@
 
 .dual-pred-tile {
   text-align: left;
-  background: var(--control-secondary);
+  background: var(--panel-well);
   border: 0;
   border-radius: var(--radius-control);
-  padding: 3px 6px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
+  gap: 2px;
   color: var(--text);
   cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
 .dual-pred-tile.is-focused {

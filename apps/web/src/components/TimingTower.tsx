@@ -49,6 +49,7 @@ function SectorTiming({ car, index, showLabel = false }: {
 }
 
 function getTrafficPriorityBadge(car: CarStandingView): { text: string; cls: string } {
+  if (car.status === 'retired') return { text: '退赛', cls: 'retired-tag' };
   if (car.path !== 'track') return { text: '进站', cls: 'in-pit-tag' };
   if (car.isOutLap) return { text: '出站', cls: 'outlap-tag' };
   if (car.blueFlagActive) return { text: '蓝旗', cls: 'blue-flag-tag' };
@@ -140,7 +141,7 @@ export function TimingTower({
                 <Fragment key={car.driverId}>
                   <tr
                     data-testid={`timing-row-${car.driverId}`}
-                    className={`${car.isPlayer ? 'is-player' : 'is-rival-row'} ${isSelected ? 'is-selected' : ''} ${isRivalFocus ? 'is-rival-focus' : ''}`}
+                    className={`${car.isPlayer ? 'is-player' : 'is-rival-row'} ${car.status === 'retired' ? 'is-retired' : ''} ${isSelected ? 'is-selected' : ''} ${isRivalFocus ? 'is-rival-focus' : ''}`}
                     onClick={() => {
                       if (car.isPlayer) {
                         onSelectDriver(car.driverId);
@@ -167,12 +168,15 @@ export function TimingTower({
                       </div>
                     </td>
                     <td className="mono col-gap">
-                      {car.status === 'finished'
-                        ? 'FIN'
-                        : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
+                      {car.status === 'retired'
+                        ? 'OUT'
+                        : car.status === 'finished'
+                          ? 'FIN'
+                          : formatGap(car.gapToLeaderMs, car.lapsBehindLeader, car.position === 1)}
                     </td>
                     <td
                       className={`mono col-int ${
+                        car.status !== 'retired' &&
                         car.position > 1 &&
                         car.intervalToAheadMs !== null &&
                         car.intervalToAheadMs <= 1000 &&
@@ -181,10 +185,12 @@ export function TimingTower({
                           : ''
                       }`}
                     >
-                      {formatInterval(car.intervalToAheadMs, car.position === 1)}
+                      {car.status === 'retired'
+                        ? '—'
+                        : formatInterval(car.intervalToAheadMs, car.position === 1)}
                     </td>
                     <td className="mono col-last desktop-only-cell">
-                      {formatLapTime(car.lastLapMs)}
+                      {car.status === 'retired' ? '—' : formatLapTime(car.lastLapMs)}
                     </td>
                     {sectors.map((index) => (
                       <td key={index} className="mono col-sector desktop-only-cell">
