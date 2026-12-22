@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "id": "season-2019-germany",
+  "version": "1.0.0",
+  "year": 2019,
+  "provenance": "estimated",
+  "teams": [
+    {
+      "id": "team-mer",
+      "name": "Mercedes AMG Petronas",
+      "shortName": "MER",
+      "color": "#DCE7E5",
+      "carPaceDeltaMs": -160,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-rbr",
+      "name": "Aston Martin Red Bull Racing",
+      "shortName": "RBR",
+      "color": "#3671C6",
+      "carPaceDeltaMs": -340,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-fer",
+      "name": "Scuderia Ferrari",
+      "shortName": "FER",
+      "color": "#E53935",
+      "carPaceDeltaMs": -310,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-tr",
+      "name": "Red Bull Toro Rosso Honda",
+      "shortName": "STR",
+      "color": "#5587D6",
+      "carPaceDeltaMs": 240,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-rp",
+      "name": "SportPesa Racing Point",
+      "shortName": "RPT",
+      "color": "#F596C8",
+      "carPaceDeltaMs": 260,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-mcl",
+      "name": "McLaren Renault",
+      "shortName": "MCL",
+      "color": "#FF8700",
+      "carPaceDeltaMs": 140,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-ren",
+      "name": "Renault F1 Team",
+      "shortName": "REN",
+      "color": "#FFD800",
+      "carPaceDeltaMs": 210,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-haa",
+      "name": "Rich Energy Haas F1 Team",
+      "shortName": "HAA",
+      "color": "#B6BABD",
+      "carPaceDeltaMs": 280,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-alf",
+      "name": "Alfa Romeo Racing",
+      "shortName": "ALF",
+      "color": "#A52238",
+      "carPaceDeltaMs": 290,
+      "strategyRisk": "conservative"
+    },
+    {
+      "id": "team-wil",
+      "name": "ROKiT Williams Racing",
+      "shortName": "WIL",
+      "color": "#B5D8F4",
+      "carPaceDeltaMs": 950,
+      "strategyRisk": "conservative"
+    }
+  ],
+  "compounds": {
+    "S": {
+      "code": "S",
+      "label": "C4 软胎",
+      "category": "dry",
+      "baseLapDeltaMs": -700,
+      "degPerLapMs": 72,
+      "cliffWearThreshold": 0.74,
+      "cliffPenaltyMs": 2100,
+      "warmupLaps": 0.38,
+      "warmupPenaltyMs": 440,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.12,
+      "mismatchPenaltyMs": 28000
+    },
+    "M": {
+      "code": "M",
+      "label": "C3 中性胎",
+      "category": "dry",
+      "baseLapDeltaMs": 250,
+      "degPerLapMs": 65,
+      "cliffWearThreshold": 0.84,
+      "cliffPenaltyMs": 1550,
+      "warmupLaps": 0.55,
+      "warmupPenaltyMs": 580,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 28000
+    },
+    "H": {
+      "code": "H",
+      "label": "C2 硬胎",
+      "category": "dry",
+      "baseLapDeltaMs": 320,
+      "degPerLapMs": 95,
+      "cliffWearThreshold": 0.86,
+      "cliffPenaltyMs": 1150,
+      "warmupLaps": 1.15,
+      "warmupPenaltyMs": 1380,
+      "coldTrackThresholdC": 27,
+      "coldWarmupExtraLaps": 0.5,
+      "coldWarmupExtraPenaltyMs": 1320,
+      "coldSteadyOffsetMs": 520,
+      "optimalWetnessMin": 0,
+      "optimalWetnessMax": 0.18,
+      "mismatchPenaltyMs": 12500
+    },
+    "I": {
+      "code": "I",
+      "label": "半雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 4800,
+      "degPerLapMs": 60,
+      "cliffWearThreshold": 0.76,
+      "cliffPenaltyMs": 1850,
+      "warmupLaps": 0.3,
+      "warmupPenaltyMs": 340,
+      "optimalWetnessMin": 0.12,
+      "optimalWetnessMax": 0.72,
+      "mismatchPenaltyMs": 5000
+    },
+    "W": {
+      "code": "W",
+      "label": "全雨胎",
+      "category": "wet",
+      "baseLapDeltaMs": 12000,
+      "degPerLapMs": 160,
+      "cliffWearThreshold": 0.8,
+      "cliffPenaltyMs": 1500,
+      "warmupLaps": 0.25,
+      "warmupPenaltyMs": 240,
+      "optimalWetnessMin": 0.72,
+      "optimalWetnessMax": 1.0,
+      "mismatchPenaltyMs": 9000
+    }
+  }
+}
