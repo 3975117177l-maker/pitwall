@@ -5,7 +5,7 @@ import {
   type SaveSlotSummary,
   type ScenarioBundle,
 } from '@pitwall/contracts';
-import { computeBundleContentHash } from '@pitwall/scenarios';
+import { computeBundleContentHash } from '@pitwall/scenarios/loader';
 import { FIXED_STEP_MS } from '@pitwall/simulation';
 
 export const PRIMARY_SAVE_SLOT_ID = 'autosave_latest';

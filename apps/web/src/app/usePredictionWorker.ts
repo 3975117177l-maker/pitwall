@@ -16,7 +16,7 @@ interface PredictionWorkerOptions {
   workspacePainted: boolean;
   controllerRef: RefObject<GameController | null>;
   raceGenerationRef: RefObject<number>;
-  snapshot: GameControllerSnapshot;
+  snapshot: GameControllerSnapshot | null;
   scenarioId: string;
   carAId: string;
   compA: TyreCompound;
@@ -55,7 +55,11 @@ export function usePredictionWorker({
   const lastReqKeyRef = useRef('');
   const metaTimeoutRef = useRef<number | undefined>(undefined);
   const generation = raceGenerationRef.current;
-  const selection = { raceGeneration: generation, scenarioId, seed: snapshot.seed, carAId, compA, carBId, compB };
+  const snapshotSeed = snapshot?.seed ?? 0;
+  const snapshotSpeed = snapshot?.speed ?? 1;
+  const snapshotRevision = snapshot?.observation.revision ?? 0;
+  const snapshotPhase = snapshot?.observation.phase ?? null;
+  const selection = { raceGeneration: generation, scenarioId, seed: snapshotSeed, carAId, compA, carBId, compB };
   const latestSelectionRef = useRef(selection);
   useLayoutEffect(() => {
     latestSelectionRef.current = selection;
@@ -177,13 +181,13 @@ export function usePredictionWorker({
   }, [enabled, isPitwall, launchGeneration, scenarioId, controllerRef, raceGenerationRef, failPredictionWorker]);
 
   useEffect(() => {
-    if (!enabled || !isPitwall || isLaunching || snapshot.observation.phase === 'finished') return;
+    if (!enabled || !isPitwall || isLaunching || !snapshot || snapshotPhase === 'finished') return;
     if (generation !== raceGenerationRef.current || (compactWorkspace && mobileTab !== 'strategy')) return;
     const obs = snapshot.observation;
-    const revStride = snapshot.speed >= 10 ? 24 : 12;
+    const revStride = snapshotSpeed >= 10 ? 24 : 12;
     const bucket = Math.floor(obs.revision / revStride);
     const cmdSig = obs.playerCommands.slice(0, 4).map((c) => `${c.commandId}:${c.status}`).join('|');
-    const reqKey = `${generation}:${scenarioId}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
+    const reqKey = `${generation}:${scenarioId}:${snapshotSeed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
     if (lastReqKeyRef.current === reqKey) return;
     lastReqKeyRef.current = reqKey;
     jobIdRef.current += 1;
@@ -193,7 +197,7 @@ export function usePredictionWorker({
     if (worker) {
       const msg: PredictMessage = {
         type: 'PREDICT', jobId: jobIdRef.current, raceGeneration: generation, requestKey: reqKey,
-        observation: obs, carA, carB, sampleSeed: snapshot.seed,
+        observation: obs, carA, carB, sampleSeed: snapshotSeed,
       };
       if (inFlightJobRef.current !== null) {
         pendingPredictMsgRef.current = msg;
@@ -214,10 +218,10 @@ export function usePredictionWorker({
     return () => window.clearTimeout(timer);
   }, [
     enabled, isPitwall, mobileTab, compactWorkspace, scenarioId, isLaunching, workerFailed,
-    generation, snapshot.seed, snapshot.speed, snapshot.observation.revision, snapshot.observation.phase,
+    generation, snapshot, snapshotSeed, snapshotSpeed, snapshotRevision, snapshotPhase,
     carAId, compA, carBId, compB, controllerRef, raceGenerationRef, perfStatsRef, publishPerfStats, dispatchPrediction,
   ]);
 
-  const predictionView = getStrategyPredictionView(dualPredictionState, selection, snapshot.observation.revision, enabled);
+  const predictionView = getStrategyPredictionView(dualPredictionState, selection, snapshotRevision, enabled);
   return { workerStatus, isLaunching, predictionView, resetPrediction };
 }

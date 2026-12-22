@@ -3,10 +3,15 @@ import type {
   FuelMode,
   GameDifficulty,
   PaceMode,
+  ScenarioBundle,
   TeamOrderMode,
   TyreCompound,
 } from '@pitwall/contracts';
-import { getScenarioBundleById, listScenarios, SCENARIO_IDS } from '@pitwall/scenarios';
+import {
+  listScenarios,
+  loadScenarioBundleById,
+  SCENARIO_IDS,
+} from '@pitwall/scenarios/web';
 import { computeRivalStrategyAnalysis } from '@pitwall/strategy-analysis';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -22,18 +27,20 @@ import {
 } from './app/bestRecords.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
 import { RaceAudio, readRaceAudioFrame, type RaceAudioCursor } from './app/raceAudio.js';
+import { checkSaveCompatibility } from './app/saveManager.js';
 import { usePredictionWorker } from './app/usePredictionWorker.js';
 import { useRaceSave, type SavedSlotEntry } from './app/useRaceSave.js';
 import { useRaceLoop } from './app/useRaceLoop.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
+import { RaceEntryHeader } from './components/RaceEntryShared.js';
 import { RaceLaunchOverlay, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
 import { RaceLobby } from './components/RaceLobby.js';
 import { PauseMenuModal } from './components/PauseMenuModal.js';
 import { RadioPanel } from './components/RadioPanel.js';
 import { RivalAnalysisPanel } from './components/RivalAnalysisPanel.js';
-import { SupportDialog } from './components/SupportDialog.js';
+import { SupportDialog, SupportTrigger } from './components/SupportDialog.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { SettlementScreen } from './components/SettlementScreen.js';
 import { StrategySuite } from './components/StrategySuite.js';
@@ -89,7 +96,7 @@ function updateScenarioUrl(scenarioId?: string): void {
 }
 
 function pickDefaultCompoundForCar(
-  bundle: ReturnType<typeof getScenarioBundleById>,
+  bundle: ScenarioBundle,
   driverId: string,
 ): TyreCompound {
   const preference: TyreCompound[] =
@@ -102,7 +109,7 @@ function pickDefaultCompoundForCar(
 }
 
 function defaultCompoundsForBundle(
-  bundle: ReturnType<typeof getScenarioBundleById>,
+  bundle: ScenarioBundle,
 ): Record<string, TyreCompound> {
   return {
     [bundle.scenario.playerDriverIds[0]]: pickDefaultCompoundForCar(
@@ -128,34 +135,30 @@ export function App() {
     loadUserSettings(releaseConfig.enable20xSpeed),
   );
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>(initialSelection.id);
+  const [activeBundle, setActiveBundle] = useState<ScenarioBundle | null>(null);
+  const [loadingScenarioId, setLoadingScenarioId] = useState<string | null>(() =>
+    initialSelection.initialScreen === 'briefing' ? initialSelection.id : null,
+  );
   const [loadWarning, setLoadWarning] = useState<string | null>(initialSelection.warning);
-
-  const bundle = useMemo(() => getScenarioBundleById(selectedScenarioId), [selectedScenarioId]);
+  const loadRequestIdRef = useRef(0);
 
   const controllerRef = useRef<GameController | null>(null);
-  if (!controllerRef.current) {
-    controllerRef.current = new GameController(bundle, 202604, userSettings.defaultDifficulty);
-    controllerRef.current.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
-    controllerRef.current.setSpeed(userSettings.defaultSpeed);
-  }
 
   const [screen, setScreen] = useState<ScreenMode>(initialSelection.initialScreen);
   const [difficulty, setDifficulty] = useState<GameDifficulty>(userSettings.defaultDifficulty);
+  const difficultyRef = useRef<GameDifficulty>(difficulty);
+  difficultyRef.current = difficulty;
+  const userSettingsRef = useRef<UserSettings>(userSettings);
+  userSettingsRef.current = userSettings;
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const supportResumeController = useRef<{ controller: GameController; generation: number } | null>(null);
   const [savingBusy, setSavingBusy] = useState(false);
-  const [snapshot, setSnapshot] = useState<GameControllerSnapshot>(() =>
-    controllerRef.current!.getSnapshot(),
-  );
-  const [selectedDriverId, setSelectedDriverId] = useState<string>(
-    bundle.scenario.playerDriverIds[0],
-  );
+  const [snapshot, setSnapshot] = useState<GameControllerSnapshot | null>(null);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [focusedRivalId, setFocusedRivalId] = useState<string | null>(null);
-  const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>(() =>
-    defaultCompoundsForBundle(bundle),
-  );
+  const [selectedCompounds, setSelectedCompounds] = useState<Record<string, TyreCompound>>({});
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
   const [bestRecords, setBestRecords] = useState<BestRecordsMap>(() => loadBestRecords());
   const bestRecordsRef = useRef<BestRecordsMap>(bestRecords);
@@ -185,9 +188,10 @@ export function App() {
     window.__pitwallPerf = { ...perfStatsRef.current };
   }, []);
 
-  const carAId = bundle.scenario.playerDriverIds[0];
-  const carBId = bundle.scenario.playerDriverIds[1];
-  const defaultFallbackComp: TyreCompound = bundle.ruleset.mandatoryDryCompounds >= 2 ? 'M' : 'I';
+  const carAId = activeBundle?.scenario.playerDriverIds[0] ?? '';
+  const carBId = activeBundle?.scenario.playerDriverIds[1] ?? '';
+  const defaultFallbackComp: TyreCompound =
+    (activeBundle?.ruleset.mandatoryDryCompounds ?? 0) >= 2 ? 'M' : 'I';
   const compA: TyreCompound = selectedCompounds[carAId] ?? defaultFallbackComp;
   const compB: TyreCompound = selectedCompounds[carBId] ?? defaultFallbackComp;
   const handleSelectCompound = (driverId: string, compound: TyreCompound) => {
@@ -203,7 +207,7 @@ export function App() {
     controllerRef,
     raceGenerationRef,
     snapshot,
-    scenarioId: bundle.scenario.id,
+    scenarioId: activeBundle?.scenario.id ?? selectedScenarioId,
     carAId,
     compA,
     carBId,
@@ -246,6 +250,8 @@ export function App() {
     if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
   }, [screen]);
 
+  const snapshotPhase = snapshot?.observation.phase ?? null;
+
   // Keep native keyboard activation inside interactive controls and dialogs.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -253,7 +259,7 @@ export function App() {
         event.defaultPrevented || event.repeat ||
         document.querySelector('dialog[open]') ||
         settingsOpen || pauseMenuOpen || supportOpen || isLaunching || screen !== 'pitwall' ||
-        snapshot.observation.phase === 'finished'
+        !controllerRef.current || snapshotPhase === 'finished'
       ) return;
 
       if (event.code === 'Space') {
@@ -262,16 +268,16 @@ export function App() {
               'input, textarea, select, [contenteditable], button, a, [role="button"], [role="tab"], [role="menuitem"], [role="option"]',
             ))) return;
         event.preventDefault();
-        setSnapshot(controllerRef.current!.togglePause());
+        setSnapshot(controllerRef.current.togglePause());
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        setSnapshot(controllerRef.current!.setPaused(true));
+        setSnapshot(controllerRef.current.setPaused(true));
         setPauseMenuOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, pauseMenuOpen, supportOpen, isLaunching, screen, snapshot.observation.phase]);
+  }, [settingsOpen, pauseMenuOpen, supportOpen, isLaunching, screen, snapshotPhase]);
 
   // Unlock only in response to user interaction, including keyboard-only navigation.
   useEffect(() => {
@@ -292,6 +298,8 @@ export function App() {
     if (
       screen !== 'pitwall' ||
       isLaunching ||
+      !snapshot ||
+      !activeBundle ||
       raceGeneration !== raceGenerationRef.current ||
       snapshot.observation.phase !== 'finished'
     ) {
@@ -302,7 +310,7 @@ export function App() {
     const result = recordFinishedRaceBest(
       bestRecordsRef.current,
       snapshot.observation,
-      bundle.scenario.version,
+      activeBundle.scenario.version,
       snapshot.seed,
       snapshot.difficulty,
     );
@@ -317,14 +325,12 @@ export function App() {
     screen,
     isLaunching,
     raceGeneration,
-    snapshot.observation,
-    snapshot.seed,
-    snapshot.difficulty,
-    bundle.scenario.version,
+    snapshot,
+    activeBundle,
   ]);
 
   useEffect(() => {
-    if (raceGeneration !== raceGenerationRef.current) return;
+    if (!snapshot || raceGeneration !== raceGenerationRef.current) return;
     const { cursor, sound } = readRaceAudioFrame(
       audioCursorRef.current,
       raceGeneration,
@@ -355,11 +361,52 @@ export function App() {
     }
   }, [launchGeneration, isLaunching, screen]);
 
-  const bumpRaceGeneration = () => {
+  const bumpRaceGeneration = useCallback(() => {
     raceGenerationRef.current += 1;
     resetPrediction();
     resetRaceSave();
-  };
+  }, [resetPrediction, resetRaceSave]);
+
+  const loadScenarioForBriefing = useCallback(
+    async (nextId: string) => {
+      if (!SCENARIO_IDS.includes(nextId)) return;
+      const reqId = ++loadRequestIdRef.current;
+      setSelectedScenarioId(nextId);
+      setLoadWarning(null);
+      updateScenarioUrl(nextId);
+      setLoadingScenarioId(nextId);
+      setScreen('briefing');
+      try {
+        const nextBundle = await loadScenarioBundleById(nextId);
+        if (reqId !== loadRequestIdRef.current) return;
+        bumpRaceGeneration();
+        const ctl = new GameController(nextBundle, 202604, difficultyRef.current);
+        ctl.setAutoPauseOnCritical(userSettingsRef.current.autoPauseOnCritical);
+        ctl.setSpeed(userSettingsRef.current.defaultSpeed);
+        controllerRef.current = ctl;
+        setActiveBundle(nextBundle);
+        setSnapshot(ctl.getSnapshot());
+        setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
+        setFocusedRivalId(null);
+        setSelectedCompounds(defaultCompoundsForBundle(nextBundle));
+        setLoadingScenarioId(null);
+      } catch {
+        if (reqId !== loadRequestIdRef.current) return;
+        setLoadingScenarioId(null);
+        setLoadWarning('赛事数据加载失败，请检查网络后重试。');
+        updateScenarioUrl();
+        setScreen('lobby');
+      }
+    },
+    [bumpRaceGeneration],
+  );
+
+  // Direct URL entry (?scenario=...) loads only the requested scenario bundle on demand.
+  useEffect(() => {
+    if (initialSelection.initialScreen === 'briefing') {
+      void loadScenarioForBriefing(initialSelection.id);
+    }
+  }, [initialSelection.initialScreen, initialSelection.id, loadScenarioForBriefing]);
 
   const beginRaceHandoff = (mode: RaceLaunchMode) => {
     setLaunch({ generation: raceGenerationRef.current, mode });
@@ -389,6 +436,8 @@ export function App() {
   };
 
   const handleGoToLobby = () => {
+    loadRequestIdRef.current += 1;
+    setLoadingScenarioId(null);
     setLaunch(null);
     setPauseMenuOpen(false);
     setLoadWarning(null);
@@ -397,53 +446,65 @@ export function App() {
   };
 
   const handleSelectScenario = (nextId: string) => {
-    if (!SCENARIO_IDS.includes(nextId)) return;
-    const nextBundle = getScenarioBundleById(nextId);
-    bumpRaceGeneration();
-    setSelectedScenarioId(nextId);
-    setLoadWarning(null);
-    updateScenarioUrl(nextId);
-    const ctl = new GameController(nextBundle, 202604, difficulty);
-    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
-    ctl.setSpeed(userSettings.defaultSpeed);
-    controllerRef.current = ctl;
-    setSnapshot(ctl.getSnapshot());
-    setSelectedDriverId(nextBundle.scenario.playerDriverIds[0]);
-    setFocusedRivalId(null);
-    setSelectedCompounds(defaultCompoundsForBundle(nextBundle));
-    setScreen('briefing');
+    void loadScenarioForBriefing(nextId);
   };
 
   const handleStartRace = () => {
+    if (!activeBundle || !controllerRef.current) return;
     bumpRaceGeneration();
     setPauseMenuOpen(false);
-    const ctl = controllerRef.current!;
-    ctl.startNew(bundle, 202604, difficulty);
+    const ctl = controllerRef.current;
+    ctl.startNew(activeBundle, 202604, difficulty);
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     const next = ctl.setSpeed(userSettings.defaultSpeed);
     setSnapshot(next);
-    setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setSelectedDriverId(activeBundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
-    setSelectedCompounds(defaultCompoundsForBundle(bundle));
+    setSelectedCompounds(defaultCompoundsForBundle(activeBundle));
     beginRaceHandoff('start');
   };
 
-  const handleResumeSave = (slotEntry: SavedSlotEntry | null = savedSlotInfo) => {
+  const handleResumeSave = async (slotEntry: SavedSlotEntry | null = savedSlotInfo) => {
     if (!slotEntry || !slotEntry.compatibility.compatible) return;
     const env = slotEntry.envelope;
-    const targetBundle = getScenarioBundleById(env.summary.scenarioId);
+    const reqId = ++loadRequestIdRef.current;
+    setLoadWarning(null);
+    let targetBundle: ScenarioBundle;
+    try {
+      if (activeBundle && activeBundle.scenario.id === env.summary.scenarioId) {
+        targetBundle = activeBundle;
+      } else {
+        setLoadingScenarioId(env.summary.scenarioId);
+        targetBundle = await loadScenarioBundleById(env.summary.scenarioId);
+      }
+    } catch {
+      if (reqId !== loadRequestIdRef.current) return;
+      setLoadingScenarioId(null);
+      setLoadWarning('赛事数据加载失败，请检查网络后重试。');
+      return;
+    }
+    if (reqId !== loadRequestIdRef.current) return;
+    const verifiedCompat = checkSaveCompatibility(env.summary, targetBundle);
+    if (!verifiedCompat.compatible) {
+      setLoadingScenarioId(null);
+      setLoadWarning('无法恢复此存档。你可以清除旧档并开始新比赛。');
+      return;
+    }
     const ctl = new GameController(targetBundle, env.summary.seed, env.summary.difficulty);
     const res = ctl.restoreFromSaveEnvelope(targetBundle, env);
     if (!res.ok) {
+      setLoadingScenarioId(null);
       setLoadWarning('无法恢复此存档。你可以清除旧档并开始新比赛。');
       return;
     }
     bumpRaceGeneration();
+    setLoadingScenarioId(null);
     setPauseMenuOpen(false);
+    setActiveBundle(targetBundle);
     setSelectedScenarioId(targetBundle.scenario.id);
     setDifficulty(env.summary.difficulty);
     setLoadWarning(null);
-    ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
+    ctl.setAutoPauseOnCritical(userSettingsRef.current.autoPauseOnCritical);
     controllerRef.current = ctl;
     setSnapshot(ctl.getSnapshot());
     setSelectedDriverId(targetBundle.scenario.playerDriverIds[0]);
@@ -458,29 +519,31 @@ export function App() {
   };
 
   const handleRestartSameSeed = () => {
+    if (!activeBundle || !controllerRef.current) return;
     bumpRaceGeneration();
     setPauseMenuOpen(false);
-    const ctl = controllerRef.current!;
+    const ctl = controllerRef.current;
     ctl.restartSameSeed();
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     setSnapshot(ctl.setSpeed(userSettings.defaultSpeed));
-    setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setSelectedDriverId(activeBundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
-    setSelectedCompounds(defaultCompoundsForBundle(bundle));
+    setSelectedCompounds(defaultCompoundsForBundle(activeBundle));
     beginRaceHandoff('restart');
   };
 
   const handleRestartNewSeed = () => {
+    if (!activeBundle || !controllerRef.current || !snapshot) return;
     const newSeed = nextDeterministicSeed(snapshot.seed);
     bumpRaceGeneration();
     setPauseMenuOpen(false);
-    const ctl = controllerRef.current!;
-    ctl.startNew(bundle, newSeed, difficulty);
+    const ctl = controllerRef.current;
+    ctl.startNew(activeBundle, newSeed, difficulty);
     ctl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
     setSnapshot(ctl.setSpeed(userSettings.defaultSpeed));
-    setSelectedDriverId(bundle.scenario.playerDriverIds[0]);
+    setSelectedDriverId(activeBundle.scenario.playerDriverIds[0]);
     setFocusedRivalId(null);
-    setSelectedCompounds(defaultCompoundsForBundle(bundle));
+    setSelectedCompounds(defaultCompoundsForBundle(activeBundle));
     beginRaceHandoff('restart');
   };
 
@@ -518,7 +581,7 @@ export function App() {
 
   const handlePauseResumePlay = () => {
     setPauseMenuOpen(false);
-    if (controllerRef.current && snapshot.observation.phase !== 'finished') {
+    if (controllerRef.current && snapshot && snapshot.observation.phase !== 'finished') {
       setSnapshot(controllerRef.current.setPaused(false));
     }
   };
@@ -534,14 +597,14 @@ export function App() {
   };
 
   const handleAbandonRace = async () => {
-    if (savingBusy) return;
+    if (savingBusy || !activeBundle || !snapshot) return;
     setSavingBusy(true);
-    const abandonedId = bundle.scenario.id;
+    const abandonedId = activeBundle.scenario.id;
     const abandonedSeed = snapshot.seed;
     try {
       await clearSave({ scenarioId: abandonedId, seed: abandonedSeed });
       bumpRaceGeneration();
-      const freshCtl = new GameController(bundle, 202604, difficulty);
+      const freshCtl = new GameController(activeBundle, 202604, difficulty);
       freshCtl.setAutoPauseOnCritical(userSettings.autoPauseOnCritical);
       freshCtl.setSpeed(userSettings.defaultSpeed);
       controllerRef.current = freshCtl;
@@ -555,13 +618,13 @@ export function App() {
   const handleBackToBriefing = () => {
     setLaunch(null);
     setPauseMenuOpen(false);
-    if (controllerRef.current) {
+    if (controllerRef.current && snapshot) {
       controllerRef.current.setPaused(true);
       if (snapshot.observation.phase !== 'finished' && snapshot.observation.revision > 0) {
         void persistCurrentSave(false);
       }
     }
-    updateScenarioUrl(bundle.scenario.id);
+    updateScenarioUrl(activeBundle?.scenario.id ?? selectedScenarioId);
     setScreen('briefing');
   };
 
@@ -600,28 +663,32 @@ export function App() {
   };
 
   const handleToggleAutoPause = () => {
+    if (!controllerRef.current || !snapshot) return;
     setSnapshot(
-      controllerRef.current!.setAutoPauseOnCritical(!snapshot.autoPauseOnCritical),
+      controllerRef.current.setAutoPauseOnCritical(!snapshot.autoPauseOnCritical),
     );
   };
 
   const handleToggleDifficulty = () => {
+    if (!controllerRef.current || !snapshot) return;
     const nextDiff: GameDifficulty = snapshot.difficulty === 'casual' ? 'pro' : 'casual';
     setDifficulty(nextDiff);
-    setSnapshot(controllerRef.current!.setDifficulty(nextDiff));
+    setSnapshot(controllerRef.current.setDifficulty(nextDiff));
   };
 
   // Memoize rival analysis outside JSX so unrelated UI interactions don't recompute
   const rivalAnalysis = useMemo(
     () =>
-      computeRivalStrategyAnalysis(
-        snapshot.observation,
-        bundle.circuit,
-        bundle.season,
-        selectedDriverId,
-        focusedRivalId,
-      ),
-    [snapshot.observation, bundle.circuit, bundle.season, selectedDriverId, focusedRivalId],
+      screen === 'pitwall' && activeBundle && snapshot
+        ? computeRivalStrategyAnalysis(
+            snapshot.observation,
+            activeBundle.circuit,
+            activeBundle.season,
+            selectedDriverId,
+            focusedRivalId,
+          )
+        : null,
+    [screen, activeBundle, snapshot, selectedDriverId, focusedRivalId],
   );
 
   const savedSlotsDisplay = useMemo(
@@ -646,8 +713,11 @@ export function App() {
   const activeScenarioSaveEntry = savedSlotByScenarioId[selectedScenarioId] ?? null;
   const activeScenarioSaveDisplay = savedSlotsByScenarioDisplay[selectedScenarioId] ?? null;
   const activeScenarioBestRecord = useMemo(
-    () => getBestRecordForScenario(bestRecords, bundle.scenario.id, bundle.scenario.version),
-    [bestRecords, bundle.scenario.id, bundle.scenario.version],
+    () =>
+      activeBundle
+        ? getBestRecordForScenario(bestRecords, activeBundle.scenario.id, activeBundle.scenario.version)
+        : null,
+    [bestRecords, activeBundle],
   );
 
   const settingsModalEl = (
@@ -666,6 +736,30 @@ export function App() {
 
   const supportDialogEl = <SupportDialog open={supportOpen} onDismiss={handleCloseSupport} />;
 
+  const loadingScenarioEntry = loadingScenarioId
+    ? scenarios.find((item) => item.id === loadingScenarioId) ?? null
+    : null;
+  const loadingScreenEl = (
+    <>
+      <main className="race-entry race-briefing" data-testid="scenario-loading-screen">
+        <div className="race-entry-wrap">
+          <RaceEntryHeader
+            onBack={handleGoToLobby}
+            onOpenSettings={handleOpenSettings}
+            extraAction={<SupportTrigger onOpen={handleOpenSupport} />}
+          />
+          <section className="race-loading-card" aria-busy="true">
+            <span className="race-entry-label">按需加载赛事数据包</span>
+            <h1>{loadingScenarioEntry ? loadingScenarioEntry.circuitName : '正在载入赛道'}</h1>
+            <p>正在获取赛程、轮胎与遥测基线，马上进入策略简报…</p>
+          </section>
+        </div>
+      </main>
+      {settingsModalEl}
+      {supportDialogEl}
+    </>
+  );
+
   if (screen === 'lobby') {
     return (
       <>
@@ -675,7 +769,9 @@ export function App() {
           savedSlotsByScenario={savedSlotsByScenarioDisplay}
           bestRecords={bestRecords}
           loadWarning={loadWarning}
-          onContinueGame={() => handleResumeSave(savedSlotInfo)}
+          onContinueGame={() => {
+            void handleResumeSave(savedSlotInfo);
+          }}
           onDeleteSave={() => {
             if (savedSlotInfo) {
               void clearSave({ slotId: savedSlotInfo.envelope.summary.slotId });
@@ -692,11 +788,14 @@ export function App() {
   }
 
   if (screen === 'briefing') {
+    if (!activeBundle || activeBundle.scenario.id !== selectedScenarioId || loadingScenarioId) {
+      return loadingScreenEl;
+    }
     return (
       <>
         <BriefingScreen
           loadWarning={loadWarning}
-          bundle={bundle}
+          bundle={activeBundle}
           difficulty={difficulty}
           savedSlot={activeScenarioSaveDisplay}
           bestRecord={activeScenarioBestRecord}
@@ -705,7 +804,9 @@ export function App() {
           onBackToLobby={handleGoToLobby}
           onOpenSettings={handleOpenSettings}
           onOpenSupport={handleOpenSupport}
-          onResumeSave={() => handleResumeSave(activeScenarioSaveEntry)}
+          onResumeSave={() => {
+            void handleResumeSave(activeScenarioSaveEntry);
+          }}
           onDeleteSave={() => {
             if (activeScenarioSaveEntry) {
               void clearSave({ slotId: activeScenarioSaveEntry.envelope.summary.slotId });
@@ -717,6 +818,12 @@ export function App() {
       </>
     );
   }
+
+  if (!activeBundle || !snapshot || !controllerRef.current) {
+    return loadingScreenEl;
+  }
+
+  const bundle = activeBundle;
 
   if (snapshot.observation.phase === 'finished') {
     return (

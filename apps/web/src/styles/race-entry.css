@@ -474,6 +474,30 @@
   width: fit-content;
 }
 
+.race-loading-card {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin: clamp(48px, 12vh, 120px) auto 0;
+  padding: 28px 32px;
+  border-radius: var(--radius-panel);
+  background: var(--material-panel);
+  box-shadow: inset 2px 0 var(--brand), var(--specular), var(--shadow-panel);
+}
+
+.race-loading-card h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+}
+
+.race-loading-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .race-card-copy {
   display: grid;
   gap: 4px;

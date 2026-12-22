@@ -90,11 +90,17 @@ for (const file of stratFiles) {
 }
 
 // 3c. apps/web non-test source must never import internal synthetic test fixtures
+// or the eager synchronous root @pitwall/scenarios registry (must use /web or /loader)
 const webFiles = walkFiles(path.join(rootDir, 'apps/web/src')).filter((f) => !f.endsWith('.test.ts'));
 for (const file of webFiles) {
   const content = fs.readFileSync(file, 'utf8');
   if (/@pitwall\/scenarios\/fixtures/.test(content)) {
     errors.push(`apps/web runtime must not import internal test fixtures: ${path.relative(rootDir, file)}`);
+  }
+  if (/from\s+['"]@pitwall\/scenarios['"]/.test(content)) {
+    errors.push(
+      `apps/web runtime must import @pitwall/scenarios/web or @pitwall/scenarios/loader instead of eager root @pitwall/scenarios: ${path.relative(rootDir, file)}`,
+    );
   }
 }
 

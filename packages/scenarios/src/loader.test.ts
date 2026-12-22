@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeBundleContentHash,
   getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
   getScenarioBundleById,
@@ -7,6 +8,12 @@ import {
   loadScenarioBundle,
   ScenarioValidationError,
 } from './index.js';
+import {
+  getScenarioCompatibilityTarget,
+  listScenarios as listWebScenarios,
+  loadScenarioBundleById,
+  SCENARIO_IDS as WEB_SCENARIO_IDS,
+} from './web.js';
 import {
   getSynDanubeGp01Bundle,
   getSynDryHighspeed01Bundle,
@@ -125,5 +132,36 @@ describe('Scenario loader & multi-scenario contract validation (Sprint 0–3)', 
     expect(hungary.circuit.pitPoints?.length).toBe(8);
     expect(hungary.scenario.takeoverLap).toBe(38);
     expect(hungary.scenario.initialWeather.trackTempC).toBe(25.5);
+  });
+
+  it('keeps lightweight web catalog metadata and lazy dynamic bundle loader strictly in parity with authoritative scenarios', async () => {
+    const fullCatalog = listScenarios();
+    const webCatalog = listWebScenarios();
+    expect(WEB_SCENARIO_IDS).toEqual(fullCatalog.map((item) => item.id));
+    expect(webCatalog.map((item) => item.id)).toEqual(fullCatalog.map((item) => item.id));
+
+    for (const fullEntry of fullCatalog) {
+      const webEntry = webCatalog.find((item) => item.id === fullEntry.id)!;
+      expect({ ...webEntry, trackPoints: [] }).toEqual({ ...fullEntry, trackPoints: [] });
+
+      const syncBundle = getScenarioBundleById(fullEntry.id);
+      const target = getScenarioCompatibilityTarget(fullEntry.id);
+      expect(target).toEqual({
+        id: syncBundle.scenario.id,
+        version: syncBundle.scenario.version,
+        rulesetVersion: syncBundle.ruleset.version,
+        circuitVersion: syncBundle.circuit.version,
+        contentHash: computeBundleContentHash(syncBundle),
+      });
+
+      const lazyBundle = await loadScenarioBundleById(fullEntry.id);
+      expect(lazyBundle).toEqual(syncBundle);
+      // Verify lazy loader returns isolated clones
+      lazyBundle.scenario.title = 'MUTATED_LAZY';
+      const lazyAgain = await loadScenarioBundleById(fullEntry.id);
+      expect(lazyAgain.scenario.title).toBe(syncBundle.scenario.title);
+    }
+
+    await expect(loadScenarioBundleById('non-existent-gp')).rejects.toThrowError(ScenarioValidationError);
   });
 });

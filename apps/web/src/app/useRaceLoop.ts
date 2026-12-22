@@ -6,7 +6,7 @@ interface RaceLoopOptions {
   isLaunching: boolean;
   controllerRef: RefObject<GameController | null>;
   raceGenerationRef: RefObject<number>;
-  snapshot: GameControllerSnapshot;
+  snapshot: GameControllerSnapshot | null;
   setSnapshot: (snapshot: GameControllerSnapshot) => void;
   perfStatsRef: RefObject<NonNullable<Window['__pitwallPerf']>>;
   publishPerfStats: () => void;
@@ -20,23 +20,27 @@ export function useRaceLoop({
 }: RaceLoopOptions) {
   const finishedSaveClearedGenRef = useRef(-1);
   const generation = raceGenerationRef.current;
+  const obsPhase = snapshot?.observation.phase ?? null;
+  const obsScenarioId = snapshot?.observation.scenarioId ?? null;
+  const snapshotSeed = snapshot?.seed ?? 0;
+  const snapshotPaused = snapshot?.paused ?? true;
+  const snapshotSpeed = snapshot?.speed ?? 1;
 
   useEffect(() => {
-    if (!isPitwall || isLaunching || generation !== raceGenerationRef.current || snapshot.observation.phase !== 'finished') return;
+    if (!isPitwall || isLaunching || generation !== raceGenerationRef.current || obsPhase !== 'finished' || !obsScenarioId) return;
     setPauseMenuOpen(false);
     if (finishedSaveClearedGenRef.current !== generation) {
       finishedSaveClearedGenRef.current = generation;
-      void clearSave({ scenarioId: snapshot.observation.scenarioId, seed: snapshot.seed });
+      void clearSave({ scenarioId: obsScenarioId, seed: snapshotSeed });
     }
-  }, [isPitwall, isLaunching, generation, raceGenerationRef, snapshot.observation.phase,
-    snapshot.observation.scenarioId, snapshot.seed, clearSave, setPauseMenuOpen]);
+  }, [isPitwall, isLaunching, generation, raceGenerationRef, obsPhase, obsScenarioId, snapshotSeed, clearSave, setPauseMenuOpen]);
 
   // Fixed-rate playback loop with live tick timing instrumentation.
   useEffect(() => {
-    if (!isPitwall || isLaunching || snapshot.paused || snapshot.observation.phase === 'finished') return;
+    if (!isPitwall || isLaunching || snapshotPaused || !obsPhase || obsPhase === 'finished') return;
     const controller = controllerRef.current;
     if (!controller) return;
-    const schedule = getTickSchedule(snapshot.speed);
+    const schedule = getTickSchedule(snapshotSpeed);
     const timer = window.setInterval(() => {
       if (controller !== controllerRef.current || generation !== raceGenerationRef.current) return;
       const t0 = performance.now();
@@ -46,6 +50,6 @@ export function useRaceLoop({
       setSnapshot(nextSnap);
     }, schedule.wallIntervalMs);
     return () => window.clearInterval(timer);
-  }, [isPitwall, isLaunching, generation, snapshot.paused, snapshot.speed, snapshot.observation.phase,
+  }, [isPitwall, isLaunching, generation, snapshotPaused, snapshotSpeed, obsPhase,
     controllerRef, raceGenerationRef, perfStatsRef, publishPerfStats, setSnapshot]);
 }

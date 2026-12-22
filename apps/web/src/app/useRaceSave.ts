@@ -1,9 +1,9 @@
 import type { SaveSlotEnvelope, TyreCompound } from '@pitwall/contracts';
-import { getScenarioBundleById, SCENARIO_IDS } from '@pitwall/scenarios';
+import { getScenarioCompatibilityTarget } from '@pitwall/scenarios/web';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { GameController, GameControllerSnapshot } from './gameController.js';
 import {
-  checkSaveCompatibility,
+  checkSaveCompatibilityWithTarget,
   clearAllSaveSlots,
   deleteSaveSlot,
   getScenarioSaveSlotId,
@@ -26,20 +26,13 @@ interface RaceSaveOptions {
   isLaunching: boolean;
   controllerRef: RefObject<GameController | null>;
   raceGenerationRef: RefObject<number>;
-  snapshot: GameControllerSnapshot;
+  snapshot: GameControllerSnapshot | null;
   selectedCompounds: Record<string, TyreCompound>;
 }
 
 function evaluateSlotCompatibility(envelope: SaveSlotEnvelope): SaveCompatibilityResult {
-  let targetBundle: ReturnType<typeof getScenarioBundleById> | null = null;
-  if (SCENARIO_IDS.includes(envelope.summary.scenarioId)) {
-    try {
-      targetBundle = getScenarioBundleById(envelope.summary.scenarioId);
-    } catch {
-      targetBundle = null;
-    }
-  }
-  return checkSaveCompatibility(envelope.summary, targetBundle);
+  const target = getScenarioCompatibilityTarget(envelope.summary.scenarioId);
+  return checkSaveCompatibilityWithTarget(envelope.summary, target);
 }
 
 export function useRaceSave({
@@ -183,15 +176,17 @@ export function useRaceSave({
     setSaveFeedback(null);
   }, []);
 
+  const obsPhase = snapshot?.observation.phase ?? null;
+  const obsLeaderLap = snapshot?.observation.leaderLap ?? -1;
+  const obsRevision = snapshot?.observation.revision ?? 0;
+
   useEffect(() => {
-    if (!enabled || !isPitwall || isLaunching || generation !== raceGenerationRef.current) return;
-    const obs = snapshot.observation;
-    if (obs.phase !== 'finished' && obs.leaderLap > lastAutoSavedLapRef.current && obs.revision > 0) {
-      lastAutoSavedLapRef.current = obs.leaderLap;
+    if (!enabled || !isPitwall || isLaunching || !obsPhase || generation !== raceGenerationRef.current) return;
+    if (obsPhase !== 'finished' && obsLeaderLap > lastAutoSavedLapRef.current && obsRevision > 0) {
+      lastAutoSavedLapRef.current = obsLeaderLap;
       void persistCurrentSave(false);
     }
-  }, [enabled, isPitwall, isLaunching, generation, raceGenerationRef, snapshot.observation.phase,
-    snapshot.observation.leaderLap, snapshot.observation.revision, persistCurrentSave]);
+  }, [enabled, isPitwall, isLaunching, generation, raceGenerationRef, obsPhase, obsLeaderLap, obsRevision, persistCurrentSave]);
 
   return {
     savedSlotInfo,

@@ -21,7 +21,7 @@ import {
   type TyreDegCurvePoint,
   type TyreStrategyAnalysis,
 } from '@pitwall/contracts';
-import { computeBundleContentHash } from '@pitwall/scenarios';
+import { computeBundleContentHash } from '@pitwall/scenarios/loader';
 import {
   advanceBranchUntil,
   buildPlayerObservation,

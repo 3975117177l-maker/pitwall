@@ -13,29 +13,23 @@ export default defineConfig(({ command }) => {
     rootDir,
     'packages/scenarios/src/pendingScenarios.disabled.ts',
   );
+  const disabledPendingWebModule = path.resolve(
+    rootDir,
+    'packages/scenarios/src/pendingScenarios.web.disabled.ts',
+  );
 
   return {
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks: {
-            silverstone: [path.resolve(rootDir, 'content/scenarios/hist-2022-silverstone-01/scenario.json')],
-            monaco: [path.resolve(rootDir, 'content/scenarios/hist-2022-monaco-01/scenario.json')],
-            hungary: [path.resolve(rootDir, 'content/scenarios/hist-2022-hungary-01/scenario.json')],
-          },
-        },
-      },
-    },
     plugins: [
       react(),
       {
         name: 'pitwall-gate-pending-scenarios',
         enforce: 'pre',
         resolveId(source) {
-          if (
-            !includePendingScenarios &&
-            /(?:^|\/)pendingScenarios(?:\.js|\.ts)?$/.test(source)
-          ) {
+          if (includePendingScenarios) return null;
+          if (/(?:^|\/)pendingScenarios\.web(?:\.js|\.ts)?$/.test(source)) {
+            return disabledPendingWebModule;
+          }
+          if (/(?:^|\/)pendingScenarios(?:\.js|\.ts)?$/.test(source)) {
             return disabledPendingModule;
           }
           return null;
@@ -45,6 +39,8 @@ export default defineConfig(({ command }) => {
     resolve: {
       alias: {
         '@pitwall/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
+        '@pitwall/scenarios/web': path.resolve(rootDir, 'packages/scenarios/src/web.ts'),
+        '@pitwall/scenarios/loader': path.resolve(rootDir, 'packages/scenarios/src/loader.ts'),
         '@pitwall/scenarios': path.resolve(rootDir, 'packages/scenarios/src/index.ts'),
         '@pitwall/simulation': path.resolve(rootDir, 'packages/simulation/src/index.ts'),
         '@pitwall/strategy-analysis': path.resolve(
