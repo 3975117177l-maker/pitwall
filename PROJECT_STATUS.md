@@ -48,16 +48,25 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
-  2. **公开包体积**：本地重构后入口 JS `600,613 B`（gzip `179.7 KB`）、CSS `80,844 B`（gzip `16.3 KB`），摩纳哥（`76.5 KB`）、匈牙利（`170.3 KB`）、银石（`147.3 KB`）三站主 JSON 均拆为独立构建块，符合发布预算。
+  2. **公开包体积**：按需动态懒加载改造后入口 JS `586,845 B`、CSS `82,880 B`；摩纳哥（`87 KB`）、匈牙利（`181 KB`）、银石（`160 KB`）三站完整 5 文件包均拆为独立按需异步 chunk（`dist/index.html` 零预加载，冷启动零下载），符合发布预算。
   3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-22，上一代码检查点 `90384ee`（`main` 已验证并准备推送至 `origin/main`；2019 德国大奖赛待授权研发预览与两项新引擎机制继续隔离在本地分支 `preview/germany-2019`，未并入 `main`）。
-- **大厅、赛前简报与游戏内部指挥台 `unslop` 排版去噪精修（`90384ee`）**：
-  1. **大厅与赛前简报**（[RaceEntryShared.tsx](apps/web/src/components/RaceEntryShared.tsx)、[SupportDialog.tsx](apps/web/src/components/SupportDialog.tsx)、[race-entry.css](apps/web/src/styles/race-entry.css)）：去除中文主标题 `skewX(-9deg)` 假斜体与过紧负字距，收口至规范 `400/500/600/700` 字重与 `line-break: strict`；将顶栏 Unicode `←`/`♡`/`⚙` 替换为统一 `16×16` `1.5px` 描边线性 SVG 图标；对齐 4px 间距网格并优化简报三格主数字与次级单位层次。
-  2. **游戏内部指挥台**（[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)、[base-shell.css](apps/web/src/styles/pitwall/base-shell.css)、[timing-rival.css](apps/web/src/styles/pitwall/timing-rival.css)、[strategy-suite.css](apps/web/src/styles/pitwall/strategy-suite.css)、[dual-car-commands.css](apps/web/src/styles/pitwall/dual-car-commands.css)）：将常态状态胶囊（`pill-info`/`pill-ok`/`pill-muted`）退为安静纯文字并保持等高 `2px` 纵距零跳动；去掉 7 处重复红色双斜杠与右栏灰色标题条/胎温彩底嵌套；修正底部健康油量误亮橙色为中性灰；修复计时塔退赛车行（显示 `OUT`/`—`/`退赛` 并整体压暗，消除前距数字撞车）。
+- 日期 2026-12-22，当前本地特性分支 `feat/polish-audio-multisave-lazyload`，上一代码检查点 `8cbdc34`（基于 `main@0ee55df`，尚未合入 `main` 与推送远端；2019 德国大奖赛待授权研发预览与两项新引擎机制继续隔离在本地分支 `preview/germany-2019`）。
+- **本轮 4 项 Bug 修复 + 4 项体验升级（`a8df6c2` → `007454a` → `8cbdc34`）**：
+  1. **Bug 修复（4/4）**：
+     - 退赛（DNF）战报与结算展示（[resultShare.ts](apps/web/src/app/resultShare.ts)、[SettlementScreen.tsx](apps/web/src/components/SettlementScreen.tsx)）：修复退赛车手只显示名次未标 `DNF` 的问题，统一 SVG 战报卡为暗黑+法拉利红 Pitwall 配色，并新增独立 PNG 战报图片导出按钮（`share-export-png-btn`）。
+     - 退赛原因透出（[simulation.ts](packages/contracts/src/simulation.ts)、[observation.ts](packages/simulation/src/core/observation.ts)、[TimingTower.tsx](apps/web/src/components/TimingTower.tsx)）：将 `retirementReason` 透传至观察态并在计时塔退赛徽章悬浮提示与移动端展开详情中展示。
+     - 赞助弹窗暂停/恢复令牌修复（[App.tsx](apps/web/src/App.tsx)）：改用 `{ controller, generation }` 一次性令牌校验，彻底消除跨局/切页误恢复播放的竞态。
+     - 完赛进度条修正（[TopControlBar.tsx](apps/web/src/components/TopControlBar.tsx)）：`phase === 'finished'` 时进度条稳定钳制到 `100%`。
+  2. **体验与性能升级（4/4）**：
+     - **空格键暂停/继续**（[App.tsx](apps/web/src/App.tsx)）：仅绑定 `Space` 切换暂停/继续，严格避让输入框、弹窗与已聚焦按钮。
+     - **零素材原生 Web Audio 赛场音效**（[raceAudio.ts](apps/web/src/app/raceAudio.ts)、[userSettings.ts](apps/web/src/app/userSettings.ts)、[SettingsModal.tsx](apps/web/src/components/SettingsModal.tsx)）：无线电、关键告警、进站确认与冲线提示，内置频率节流与静音开关，低环境降级不报错。
+     - **每场赛事独立存档槽 + 本地最佳战绩**（[saveManager.ts](apps/web/src/app/saveManager.ts)、[useRaceSave.ts](apps/web/src/app/useRaceSave.ts)、[bestRecords.ts](apps/web/src/app/bestRecords.ts)、[RaceLobby.tsx](apps/web/src/components/RaceLobby.tsx)、[BriefingScreen.tsx](apps/web/src/components/BriefingScreen.tsx)）：按 `scenario:<id>` 隔离各站存档并保持旧单档（`autosave_latest` / `pitwall_save_envelope_v1`）与不兼容旧档完全兼容；完赛或放弃仅清理对应场次与种子；大厅卡片与简报页清爽展示分站存档/最佳战绩徽章且桌面 `1280×720`~`1920×1080` 保持零滚动。
+     - **赛事数据包按需动态懒加载**（[web.ts](packages/scenarios/src/web.ts)、[bundles/](packages/scenarios/src/bundles/)、[vite.config.ts](apps/web/vite.config.ts)、[check-boundaries.mjs](scripts/check-boundaries.mjs)）：新增轻量入口 `@pitwall/scenarios/web` 与 `@pitwall/scenarios/loader`（保留根入口同步供测试与脚本使用），大厅冷启动零下载赛道 JSON，选站或读档时按需拉取目标单站并带过期请求丢弃保护。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`（`main` 分支）：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 96 测试全通过、`vite build` 通过，3 站 `scenarios:validate` 全通过，入口 JS `601.8 KB`、CSS `81.4 KB`）。
-  - 真实 Chrome 浏览器端到端回归（`0 console/page error`）：`node tests/e2e/sprint6-browser.mjs` 通过（桌面 `1280×720`~`1920×1080` 大厅零滚动、策略切换 `0px` 漂移、右栏 `736/736` 零溢出、手机 `390×844` 简报与指挥台通过）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口（含原图下载校验）全通过。
-- **未运行/下一步**：实体 iPhone/iPad 真机与 Safari 手动试玩未运行。下一步：用户在本地 `preview/germany-2019` 试玩 2019 德国大奖赛并确认手感、授权与封面图后再评审是否合入 `main`。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 13 文件 / 105 测试全通过、`vite build` 通过、3 站 `scenarios:validate` 全通过）。
+  - `npm run release:check`：通过（边界校验、公开隔离构建、`mainJsBytes = 586,845`、`mainCssBytes = 82,880`、3 站校验、Python 离线校准测试 12/12 全通过）。
+  - 真实 Chrome 浏览器端到端回归（`0 console/page error`）：`node tests/e2e/sprint6-browser.mjs` 通过；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口全通过；专项验收脚本通过（冷启动大厅 0 赛道 chunk 请求，点击摩纳哥仅下载摩纳哥单站、点击匈牙利仅增量下载匈牙利、`Space` 暂停/防误触、双站独立存档互不干扰、完赛新纪录 + PNG 导出、`1280×720` 严格零滚动）。
+- **未运行/下一步**：实体手机/Safari 真机手测音效解锁与 PNG 下载未运行；当前改动仅在本地分支 `feat/polish-audio-multisave-lazyload`。下一步：等用户确认后合入 `main` 并推送上线，同时将本地 `preview/germany-2019` 同步到最新基线。
