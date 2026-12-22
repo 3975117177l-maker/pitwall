@@ -1,5 +1,6 @@
 import { SupportTrigger } from './SupportDialog.js';
 import type { GameDifficulty, ScenarioBundle } from '@pitwall/contracts';
+import type { ScenarioBestRecord } from '../app/bestRecords.js';
 import { getBriefingMetrics, getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { COMPOUND_META } from './format.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
@@ -9,6 +10,7 @@ interface BriefingScreenProps {
   bundle: ScenarioBundle;
   difficulty: GameDifficulty;
   savedSlot: RaceEntrySave | null;
+  bestRecord: ScenarioBestRecord | null;
   onSelectDifficulty: (mode: GameDifficulty) => void;
   onStartRace: () => void;
   onBackToLobby: () => void;
@@ -28,6 +30,7 @@ export function BriefingScreen({
   bundle,
   difficulty,
   savedSlot,
+  bestRecord,
   onSelectDifficulty,
   onStartRace,
   onBackToLobby,
@@ -58,6 +61,11 @@ export function BriefingScreen({
               <div className="race-briefing-headline">
                 <span className="race-entry-label">赛前简报 <span aria-hidden="true">/</span> {circuit.name}</span>
                 <h1>{raceDisplayTitle(scenario.title)}</h1>
+                {bestRecord && (
+                  <span className="race-briefing-best" data-testid="briefing-best-record">
+                    历史最佳 · <b className="race-entry-number">{bestRecord.playerPoints} 分</b>（{bestRecord.playerFinishSummary} · {bestRecord.difficulty === 'pro' ? '专业' : '休闲'}）
+                  </span>
+                )}
               </div>
             </div>
             <div className="race-briefing-turn">

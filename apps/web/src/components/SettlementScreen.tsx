@@ -10,6 +10,7 @@ interface SettlementScreenProps {
   seed: number;
   difficulty: GameDifficulty;
   enableShareCard?: boolean;
+  isNewBest?: boolean;
   onRestartSameSeed: () => void;
   onRestartNewSeed: () => void;
   onBackToBriefing: () => void;
@@ -49,6 +50,7 @@ export function SettlementScreen({
   seed,
   difficulty,
   enableShareCard = true,
+  isNewBest = false,
   onRestartSameSeed,
   onRestartNewSeed,
   onBackToBriefing,
@@ -191,6 +193,11 @@ export function SettlementScreen({
           <span className={`pill ${observation.synthetic ? 'pill-synthetic' : 'pill-warn'}`}>
             {scenarioBadgeText}
           </span>
+          {isNewBest && (
+            <span className="pill pill-ok" data-testid="new-best-badge">
+              个人最佳新纪录
+            </span>
+          )}
           {summary && (
             <span className="pill pill-info" data-testid="finish-reason-badge">
               {getFinishReasonLabel(

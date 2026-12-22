@@ -9,17 +9,35 @@ import { computeBundleContentHash } from '@pitwall/scenarios';
 import { FIXED_STEP_MS } from '@pitwall/simulation';
 
 export const PRIMARY_SAVE_SLOT_ID = 'autosave_latest';
+export const SCENARIO_SAVE_SLOT_PREFIX = 'scenario:';
 const IDB_NAME = 'pitwall_saves_v1';
 const IDB_STORE = 'slots';
-const LS_FALLBACK_KEY = 'pitwall_save_envelope_v1';
+export const LS_FALLBACK_KEY = 'pitwall_save_envelope_v1';
+
+interface LocalStorageSlotContainer {
+  version: 2;
+  slots: Record<string, SaveSlotEnvelope>;
+}
+
+export interface SaveCompatibilityTarget {
+  id: string;
+  version: string;
+  rulesetVersion: string;
+  circuitVersion: string;
+  contentHash: string;
+}
 
 export type SaveCompatibilityResult =
   | { compatible: true }
   | { compatible: false; reason: string };
 
-export function checkSaveCompatibility(
+export function getScenarioSaveSlotId(scenarioId: string): string {
+  return `${SCENARIO_SAVE_SLOT_PREFIX}${scenarioId}`;
+}
+
+export function checkSaveCompatibilityWithTarget(
   summary: SaveSlotSummary,
-  bundle: ScenarioBundle | null,
+  target: SaveCompatibilityTarget | null,
 ): SaveCompatibilityResult {
   if (summary.saveFormatVersion !== SAVE_FORMAT_VERSION) {
     return {
@@ -39,31 +57,46 @@ export function checkSaveCompatibility(
       reason: `模拟时间步不匹配（${summary.fixedStepMs}ms ≠ ${FIXED_STEP_MS}ms），请重新开赛。`,
     };
   }
-  if (!bundle) {
+  if (!target) {
     return {
       compatible: false,
       reason: `当前版本未包含关卡 "${summary.scenarioId}"，无法恢复该存档。`,
     };
   }
   if (
-    summary.scenarioId !== bundle.scenario.id ||
-    summary.scenarioVersion !== bundle.scenario.version ||
-    summary.rulesetVersion !== bundle.ruleset.version ||
-    summary.circuitVersion !== bundle.circuit.version
+    summary.scenarioId !== target.id ||
+    summary.scenarioVersion !== target.version ||
+    summary.rulesetVersion !== target.rulesetVersion ||
+    summary.circuitVersion !== target.circuitVersion
   ) {
     return {
       compatible: false,
-      reason: `关卡或规则已更新（存档 v${summary.scenarioVersion}，当前 v${bundle.scenario.version}），请重新开始挑战。`,
+      reason: `关卡或规则已更新（存档 v${summary.scenarioVersion}，当前 v${target.version}），请重新开始挑战。`,
     };
   }
-  const currentHash = computeBundleContentHash(bundle);
-  if (summary.contentHash !== currentHash) {
+  if (summary.contentHash !== target.contentHash) {
     return {
       compatible: false,
       reason: '关卡校准内容已变更，旧存档无法保证确定性续跑，请重新开始挑战。',
     };
   }
   return { compatible: true };
+}
+
+export function checkSaveCompatibility(
+  summary: SaveSlotSummary,
+  bundle: ScenarioBundle | null,
+): SaveCompatibilityResult {
+  const target: SaveCompatibilityTarget | null = bundle
+    ? {
+        id: bundle.scenario.id,
+        version: bundle.scenario.version,
+        rulesetVersion: bundle.ruleset.version,
+        circuitVersion: bundle.circuit.version,
+        contentHash: computeBundleContentHash(bundle),
+      }
+    : null;
+  return checkSaveCompatibilityWithTarget(summary, target);
 }
 
 function openSaveDb(): Promise<IDBDatabase | null> {
@@ -103,7 +136,57 @@ function isValidEnvelopeShape(raw: unknown): raw is SaveSlotEnvelope {
   );
 }
 
-export async function writeSaveSlot(envelope: SaveSlotEnvelope): Promise<{ ok: boolean; backend: 'indexeddb' | 'localstorage' | 'none' }> {
+function readLocalStorageSlotsMap(): Record<string, SaveSlotEnvelope> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(LS_FALLBACK_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (isValidEnvelopeShape(parsed)) {
+      return { [parsed.summary.slotId]: parsed };
+    }
+    if (parsed && typeof parsed === 'object') {
+      const container = parsed as Partial<LocalStorageSlotContainer>;
+      if (container.version === 2 && container.slots && typeof container.slots === 'object') {
+        const out: Record<string, SaveSlotEnvelope> = {};
+        for (const value of Object.values(container.slots)) {
+          if (isValidEnvelopeShape(value)) {
+            out[value.summary.slotId] = value;
+          }
+        }
+        return out;
+      }
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalStorageSlotsMap(slots: Record<string, SaveSlotEnvelope>): void {
+  const keys = Object.keys(slots);
+  if (keys.length === 0) {
+    localStorage.removeItem(LS_FALLBACK_KEY);
+    return;
+  }
+  const container: LocalStorageSlotContainer = { version: 2, slots };
+  localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(container));
+}
+
+function sortEnvelopesNewestFirst(envelopes: SaveSlotEnvelope[]): SaveSlotEnvelope[] {
+  return [...envelopes].sort((a, b) => {
+    const tA = Date.parse(a.summary.savedAtIso);
+    const tB = Date.parse(b.summary.savedAtIso);
+    const safeA = Number.isFinite(tA) ? tA : 0;
+    const safeB = Number.isFinite(tB) ? tB : 0;
+    if (safeB !== safeA) return safeB - safeA;
+    return a.summary.slotId.localeCompare(b.summary.slotId);
+  });
+}
+
+export async function writeSaveSlot(
+  envelope: SaveSlotEnvelope,
+): Promise<{ ok: boolean; backend: 'indexeddb' | 'localstorage' | 'none' }> {
   if (!isValidEnvelopeShape(envelope)) {
     return { ok: false, backend: 'none' };
   }
@@ -126,9 +209,15 @@ export async function writeSaveSlot(envelope: SaveSlotEnvelope): Promise<{ ok: b
     if (idbOk) {
       // Mirror lightweight fallback only if small enough; primary truth is IndexedDB
       try {
-        localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(envelope));
+        const lsSlots = readLocalStorageSlotsMap();
+        lsSlots[envelope.summary.slotId] = envelope;
+        writeLocalStorageSlotsMap(lsSlots);
       } catch {
-        // Ignore quota error on secondary mirror
+        try {
+          writeLocalStorageSlotsMap({ [envelope.summary.slotId]: envelope });
+        } catch {
+          // Ignore quota error on secondary mirror
+        }
       }
       return { ok: true, backend: 'indexeddb' };
     }
@@ -136,12 +225,44 @@ export async function writeSaveSlot(envelope: SaveSlotEnvelope): Promise<{ ok: b
 
   // Fallback to localStorage atomic setItem (leaves old value intact on JSON/quota failure)
   try {
-    const serialized = JSON.stringify(envelope);
-    localStorage.setItem(LS_FALLBACK_KEY, serialized);
+    const lsSlots = readLocalStorageSlotsMap();
+    lsSlots[envelope.summary.slotId] = envelope;
+    writeLocalStorageSlotsMap(lsSlots);
     return { ok: true, backend: 'localstorage' };
   } catch {
     return { ok: false, backend: 'none' };
   }
+}
+
+export async function readAllSaveSlots(): Promise<SaveSlotEnvelope[]> {
+  const merged = new Map<string, SaveSlotEnvelope>();
+  const lsSlots = readLocalStorageSlotsMap();
+  for (const envelope of Object.values(lsSlots)) {
+    merged.set(envelope.summary.slotId, envelope);
+  }
+
+  const db = await openSaveDb();
+  if (db) {
+    const fromIdb = await new Promise<SaveSlotEnvelope[]>((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).getAll();
+        req.onsuccess = () => {
+          const items = Array.isArray(req.result) ? req.result : [];
+          resolve(items.filter(isValidEnvelopeShape));
+        };
+        req.onerror = () => resolve([]);
+      } catch {
+        resolve([]);
+      }
+    });
+    db.close();
+    for (const envelope of fromIdb) {
+      merged.set(envelope.summary.slotId, envelope);
+    }
+  }
+
+  return sortEnvelopesNewestFirst([...merged.values()]);
 }
 
 export async function readLatestSaveSlot(
@@ -165,14 +286,8 @@ export async function readLatestSaveSlot(
     if (fromIdb) return fromIdb;
   }
 
-  try {
-    const raw = localStorage.getItem(LS_FALLBACK_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isValidEnvelopeShape(parsed) && parsed.summary.slotId === slotId ? parsed : null;
-  } catch {
-    return null;
-  }
+  const lsSlots = readLocalStorageSlotsMap();
+  return lsSlots[slotId] ?? null;
 }
 
 export async function deleteSaveSlot(slotId: string = PRIMARY_SAVE_SLOT_ID): Promise<void> {
@@ -182,6 +297,34 @@ export async function deleteSaveSlot(slotId: string = PRIMARY_SAVE_SLOT_ID): Pro
       try {
         const tx = db.transaction(IDB_STORE, 'readwrite');
         tx.objectStore(IDB_STORE).delete(slotId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+    db.close();
+  }
+  try {
+    const lsSlots = readLocalStorageSlotsMap();
+    if (slotId in lsSlots) {
+      delete lsSlots[slotId];
+      writeLocalStorageSlotsMap(lsSlots);
+    } else if (slotId === PRIMARY_SAVE_SLOT_ID && Object.keys(lsSlots).length === 0) {
+      localStorage.removeItem(LS_FALLBACK_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearAllSaveSlots(): Promise<void> {
+  const db = await openSaveDb();
+  if (db) {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).clear();
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       } catch {

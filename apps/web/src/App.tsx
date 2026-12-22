@@ -14,10 +14,16 @@ import {
   type GameControllerSnapshot,
   type PlaybackSpeed,
 } from './app/gameController.js';
+import {
+  getBestRecordForScenario,
+  loadBestRecords,
+  recordFinishedRaceBest,
+  type BestRecordsMap,
+} from './app/bestRecords.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
 import { RaceAudio, readRaceAudioFrame, type RaceAudioCursor } from './app/raceAudio.js';
 import { usePredictionWorker } from './app/usePredictionWorker.js';
-import { useRaceSave } from './app/useRaceSave.js';
+import { useRaceSave, type SavedSlotEntry } from './app/useRaceSave.js';
 import { useRaceLoop } from './app/useRaceLoop.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
@@ -151,6 +157,11 @@ export function App() {
     defaultCompoundsForBundle(bundle),
   );
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
+  const [bestRecords, setBestRecords] = useState<BestRecordsMap>(() => loadBestRecords());
+  const bestRecordsRef = useRef<BestRecordsMap>(bestRecords);
+  bestRecordsRef.current = bestRecords;
+  const [newBestGeneration, setNewBestGeneration] = useState<number | null>(null);
+  const recordedBestGenRef = useRef(-1);
   const [launch, setLaunch] = useState<{ generation: number; mode: RaceLaunchMode } | null>(null);
   const [paintedGeneration, setPaintedGeneration] = useState(0);
   const launchGeneration = launch?.generation;
@@ -200,7 +211,16 @@ export function App() {
     perfStatsRef,
     publishPerfStats,
   });
-  const { savedSlotInfo, saveFeedback, lastSavedAt, persistCurrentSave, clearSave, resetRaceSave } = useRaceSave({
+  const {
+    savedSlotInfo,
+    savedSlotEntries,
+    savedSlotByScenarioId,
+    saveFeedback,
+    lastSavedAt,
+    persistCurrentSave,
+    clearSave,
+    resetRaceSave,
+  } = useRaceSave({
     enabled: releaseConfig.enableSaveLoad,
     isPitwall: screen === 'pitwall',
     isLaunching,
@@ -267,6 +287,41 @@ export function App() {
       audio.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      screen !== 'pitwall' ||
+      isLaunching ||
+      raceGeneration !== raceGenerationRef.current ||
+      snapshot.observation.phase !== 'finished'
+    ) {
+      return;
+    }
+    if (recordedBestGenRef.current === raceGeneration) return;
+    recordedBestGenRef.current = raceGeneration;
+    const result = recordFinishedRaceBest(
+      bestRecordsRef.current,
+      snapshot.observation,
+      bundle.scenario.version,
+      snapshot.seed,
+      snapshot.difficulty,
+    );
+    bestRecordsRef.current = result.records;
+    if (result.isNewBest) {
+      setBestRecords(result.records);
+      setNewBestGeneration(raceGeneration);
+    } else {
+      setNewBestGeneration(null);
+    }
+  }, [
+    screen,
+    isLaunching,
+    raceGeneration,
+    snapshot.observation,
+    snapshot.seed,
+    snapshot.difficulty,
+    bundle.scenario.version,
+  ]);
 
   useEffect(() => {
     if (raceGeneration !== raceGenerationRef.current) return;
@@ -373,9 +428,9 @@ export function App() {
     beginRaceHandoff('start');
   };
 
-  const handleResumeSave = () => {
-    if (!savedSlotInfo || !savedSlotInfo.compatibility.compatible) return;
-    const env = savedSlotInfo.envelope;
+  const handleResumeSave = (slotEntry: SavedSlotEntry | null = savedSlotInfo) => {
+    if (!slotEntry || !slotEntry.compatibility.compatible) return;
+    const env = slotEntry.envelope;
     const targetBundle = getScenarioBundleById(env.summary.scenarioId);
     const ctl = new GameController(targetBundle, env.summary.seed, env.summary.difficulty);
     const res = ctl.restoreFromSaveEnvelope(targetBundle, env);
@@ -569,19 +624,38 @@ export function App() {
     [snapshot.observation, bundle.circuit, bundle.season, selectedDriverId, focusedRivalId],
   );
 
-  const savedSlotDisplay = savedSlotInfo
-    ? {
-        summary: savedSlotInfo.envelope.summary,
-        compatibility: savedSlotInfo.compatibility,
-      }
-    : null;
+  const savedSlotsDisplay = useMemo(
+    () =>
+      savedSlotEntries.map((entry) => ({
+        summary: entry.envelope.summary,
+        compatibility: entry.compatibility,
+      })),
+    [savedSlotEntries],
+  );
+  const savedSlotDisplay = savedSlotsDisplay[0] ?? null;
+  const savedSlotsByScenarioDisplay = useMemo(() => {
+    const out: Record<string, { summary: SavedSlotEntry['envelope']['summary']; compatibility: SavedSlotEntry['compatibility'] }> = {};
+    for (const [id, entry] of Object.entries(savedSlotByScenarioId)) {
+      out[id] = {
+        summary: entry.envelope.summary,
+        compatibility: entry.compatibility,
+      };
+    }
+    return out;
+  }, [savedSlotByScenarioId]);
+  const activeScenarioSaveEntry = savedSlotByScenarioId[selectedScenarioId] ?? null;
+  const activeScenarioSaveDisplay = savedSlotsByScenarioDisplay[selectedScenarioId] ?? null;
+  const activeScenarioBestRecord = useMemo(
+    () => getBestRecordForScenario(bestRecords, bundle.scenario.id, bundle.scenario.version),
+    [bestRecords, bundle.scenario.id, bundle.scenario.version],
+  );
 
   const settingsModalEl = (
     <SettingsModal
       open={settingsOpen}
       settings={userSettings}
       releaseConfig={releaseConfig}
-      savedSlot={savedSlotDisplay}
+      savedSlots={savedSlotsDisplay}
       onUpdateSettings={handleUpdateUserSettings}
       onDeleteSave={() => {
         void clearSave();
@@ -598,10 +672,14 @@ export function App() {
         <RaceLobby
           scenarios={scenarios}
           savedSlot={savedSlotDisplay}
+          savedSlotsByScenario={savedSlotsByScenarioDisplay}
+          bestRecords={bestRecords}
           loadWarning={loadWarning}
-          onContinueGame={handleResumeSave}
+          onContinueGame={() => handleResumeSave(savedSlotInfo)}
           onDeleteSave={() => {
-            void clearSave();
+            if (savedSlotInfo) {
+              void clearSave({ slotId: savedSlotInfo.envelope.summary.slotId });
+            }
           }}
           onOpenSettings={handleOpenSettings}
           onOpenSupport={handleOpenSupport}
@@ -620,15 +698,18 @@ export function App() {
           loadWarning={loadWarning}
           bundle={bundle}
           difficulty={difficulty}
-          savedSlot={savedSlotDisplay?.summary.scenarioId === selectedScenarioId ? savedSlotDisplay : null}
+          savedSlot={activeScenarioSaveDisplay}
+          bestRecord={activeScenarioBestRecord}
           onSelectDifficulty={setDifficulty}
           onStartRace={handleStartRace}
           onBackToLobby={handleGoToLobby}
           onOpenSettings={handleOpenSettings}
           onOpenSupport={handleOpenSupport}
-          onResumeSave={handleResumeSave}
+          onResumeSave={() => handleResumeSave(activeScenarioSaveEntry)}
           onDeleteSave={() => {
-            void clearSave();
+            if (activeScenarioSaveEntry) {
+              void clearSave({ slotId: activeScenarioSaveEntry.envelope.summary.slotId });
+            }
           }}
         />
         {settingsModalEl}
@@ -645,6 +726,7 @@ export function App() {
           seed={snapshot.seed}
           difficulty={snapshot.difficulty}
           enableShareCard={releaseConfig.enableShareCard}
+          isNewBest={newBestGeneration === raceGeneration}
           onRestartSameSeed={handleRestartSameSeed}
           onRestartNewSeed={handleRestartNewSeed}
           onBackToBriefing={handleBackToBriefing}

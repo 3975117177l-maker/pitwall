@@ -7,11 +7,26 @@ import {
 } from '@pitwall/scenarios';
 import { advanceUntil, buildPlayerObservation, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import { buildRaceTraceData } from '@pitwall/strategy-analysis';
+import {
+  buildBestRecordFromObservation,
+  getBestRecordForScenario,
+  mergeBestRecord,
+  sanitizeBestRecords,
+} from './bestRecords.js';
 import { GameController } from './gameController.js';
 import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from './raceEntry.js';
 import { buildShareReport } from './resultShare.js';
 import { RaceAudio, readRaceAudioFrame } from './raceAudio.js';
-import { checkSaveCompatibility, PRIMARY_SAVE_SLOT_ID } from './saveManager.js';
+import {
+  checkSaveCompatibility,
+  clearAllSaveSlots,
+  deleteSaveSlot,
+  getScenarioSaveSlotId,
+  LS_FALLBACK_KEY,
+  PRIMARY_SAVE_SLOT_ID,
+  readAllSaveSlots,
+  writeSaveSlot,
+} from './saveManager.js';
 import { DEFAULT_USER_SETTINGS, sanitizeUserSettings } from './userSettings.js';
 
 describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing', () => {
@@ -359,5 +374,102 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
     expect(monaco.initialAvgWetnessPct).toBeGreaterThan(0);
     expect(hungary.takeoverLap).toBe(38);
     expect(hungary.mandatoryDryCompounds).toBe(2);
+  });
+
+  it('isolates per-scenario save slots, preserves legacy fallback envelopes, and deletes slots selectively', async () => {
+    const store = new Map<string, string>();
+    const fakeLocalStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+      clear: () => { store.clear(); },
+    };
+    try {
+      vi.stubGlobal('indexedDB', undefined);
+      vi.stubGlobal('localStorage', fakeLocalStorage);
+
+      const monacoCtl = new GameController(monacoBundle, 202604, 'casual');
+      const hungaryCtl = new GameController(hungaryBundle, 202606, 'pro');
+      const monacoEnv = monacoCtl.exportSaveEnvelope(getScenarioSaveSlotId(monacoBundle.scenario.id), {});
+      monacoEnv.summary.savedAtIso = '2026-04-01T10:00:00.000Z';
+      const hungaryEnv = hungaryCtl.exportSaveEnvelope(getScenarioSaveSlotId(hungaryBundle.scenario.id), {});
+      hungaryEnv.summary.savedAtIso = '2026-04-01T11:00:00.000Z';
+
+      expect((await writeSaveSlot(monacoEnv)).ok).toBe(true);
+      expect((await writeSaveSlot(hungaryEnv)).ok).toBe(true);
+
+      const all = await readAllSaveSlots();
+      expect(all.map((s) => s.summary.slotId)).toEqual([
+        getScenarioSaveSlotId(hungaryBundle.scenario.id),
+        getScenarioSaveSlotId(monacoBundle.scenario.id),
+      ]);
+
+      await deleteSaveSlot(getScenarioSaveSlotId(hungaryBundle.scenario.id));
+      const remaining = await readAllSaveSlots();
+      expect(remaining.map((s) => s.summary.slotId)).toEqual([
+        getScenarioSaveSlotId(monacoBundle.scenario.id),
+      ]);
+
+      // Legacy single bare envelope in pitwall_save_envelope_v1 remains readable and deletable
+      const legacyEnv = hungaryCtl.exportSaveEnvelope(PRIMARY_SAVE_SLOT_ID, {});
+      fakeLocalStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(legacyEnv));
+      const legacyRead = await readAllSaveSlots();
+      expect(legacyRead.map((s) => s.summary.slotId)).toEqual([PRIMARY_SAVE_SLOT_ID]);
+      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
+      expect(await readAllSaveSlots()).toEqual([]);
+
+      // Clear all wipes multiple slots at once
+      await writeSaveSlot(monacoEnv);
+      await writeSaveSlot(hungaryEnv);
+      await clearAllSaveSlots();
+      expect(await readAllSaveSlots()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tracks personal best records per scenario version and difficulty with idempotent updates and DNF formatting', () => {
+    const state = initialize(hungaryBundle, 202606);
+    const playerCars = state.cars.filter((c) => c.isPlayer);
+    for (const car of state.cars) {
+      if (car.status === 'running') car.status = 'finished';
+    }
+    playerCars[1]!.status = 'retired';
+    state.phase = 'finished';
+    const obs = buildPlayerObservation(state);
+
+    const candidate = buildBestRecordFromObservation(
+      obs,
+      hungaryBundle.scenario.version,
+      202606,
+      'pro',
+      '2026-04-01T12:00:00.000Z',
+    )!;
+    expect(candidate).not.toBeNull();
+    expect(candidate.playerFinishSummary).toContain('DNF');
+
+    const first = mergeBestRecord({}, candidate);
+    expect(first.isNewBest).toBe(true);
+    // Recording the exact same result again is idempotent
+    const repeat = mergeBestRecord(first.records, candidate);
+    expect(repeat.isNewBest).toBe(false);
+
+    // Higher points beats previous best; separate difficulty has its own key
+    const higherCasual = { ...candidate, difficulty: 'casual' as const, playerPoints: candidate.playerPoints + 10 };
+    const second = mergeBestRecord(first.records, higherCasual);
+    expect(second.isNewBest).toBe(true);
+    expect(
+      getBestRecordForScenario(second.records, hungaryBundle.scenario.id, hungaryBundle.scenario.version, 'pro')?.playerPoints,
+    ).toBe(candidate.playerPoints);
+    expect(
+      getBestRecordForScenario(second.records, hungaryBundle.scenario.id, hungaryBundle.scenario.version)?.playerPoints,
+    ).toBe(higherCasual.playerPoints);
+
+    // Sanitizing malformed localStorage payloads keeps only valid entries
+    const sanitized = sanitizeBestRecords({
+      bad: { scenarioId: 123 },
+      good: higherCasual,
+    });
+    expect(Object.keys(sanitized)).toHaveLength(1);
   });
 });
