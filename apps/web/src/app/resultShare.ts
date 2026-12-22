@@ -1,4 +1,4 @@
-import type { GameDifficulty, PlayerObservation } from '@pitwall/contracts';
+import type { CarStandingView, GameDifficulty, PlayerObservation } from '@pitwall/contracts';
 import { COMPOUND_META, formatRaceClock } from '../components/format.js';
 
 export interface ShareReportBundle {
@@ -14,6 +14,10 @@ function escapeXml(raw: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+export function formatSharePosition(position: number, status?: CarStandingView['status']): string {
+  return `P${position}${status === 'retired' ? ' · DNF' : ''}`;
 }
 
 export function buildShareReport(
@@ -45,8 +49,8 @@ export function buildShareReport(
   const carLines = playerCars.map((c, idx) => {
     const slot = idx === 0 ? 'A' : 'B';
     const refPos = ref?.driverFinishPositions?.[c.driverId];
-    const refPart = refPos !== undefined ? `（参考 P${refPos}）` : '';
-    return `- [${slot}] ${c.driverCode}：P${c.position}${refPart} · ${c.pitStops}停 · 胎段 ${stintsByDriver(c.driverId)}`;
+    const refPart = refPos !== undefined ? `（参考 P${refPos}）` : ref && c.status === 'retired' ? '（参考 —）' : '';
+    return `- [${slot}] ${c.driverCode}：${formatSharePosition(c.position, c.status)}${refPart} · ${c.pitStops}停 · 胎段 ${stintsByDriver(c.driverId)}`;
   });
 
   const deltaText =
@@ -83,12 +87,12 @@ export function buildShareReport(
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0B0E14"/>
-      <stop offset="100%" stop-color="#141925"/>
+      <stop offset="0%" stop-color="#090a0c"/>
+      <stop offset="100%" stop-color="#16191e"/>
     </linearGradient>
   </defs>
   <rect width="760" height="400" rx="14" fill="url(#bg)" stroke="#2A3346" stroke-width="2"/>
-  <rect x="0" y="0" width="760" height="5" fill="#E11D2E"/>
+  <rect x="0" y="0" width="760" height="5" fill="#e10600"/>
   <text x="28" y="40" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">PITWALL 策略墙 · 赛后策略复盘战报</text>
   <text x="732" y="40" text-anchor="end" fill="#64748B" font-family="ui-monospace, monospace" font-size="12">${escapeXml(modeLabel)} · SEED #${seed}</text>
 
@@ -96,24 +100,24 @@ export function buildShareReport(
   <text x="28" y="100" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="13">冠军：${escapeXml(summary?.winnerName ?? '—')} · 第 ${summary?.completedLeaderLaps ?? observation.leaderLap}/${observation.scheduledLaps} 圈 · 净赛时 ${escapeXml(formatRaceClock(observation.raceClock.elapsedMs))}</text>
 
   <!-- Team Points Comparison Hero -->
-  <rect x="28" y="118" width="704" height="72" rx="8" fill="#0F141E" stroke="#263042"/>
+  <rect x="28" y="118" width="704" height="72" rx="8" fill="#16191e" stroke="#263042"/>
   <text x="48" y="142" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="12">我方双车总积分</text>
   <text x="48" y="176" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="30" font-weight="800">${playerPoints} 分</text>
   <text x="270" y="142" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="12">历史 / 参考基准对比</text>
   <text x="270" y="174" fill="${deltaColor}" font-family="ui-monospace, monospace" font-size="22" font-weight="800">${pointsDelta !== null ? `${pointsDelta >= 0 ? '+' : ''}${pointsDelta} 分（基准 ${refPoints} 分）` : '合成赛事独立计分'}</text>
 
   <!-- Car A & Car B Cards -->
-  <rect x="28" y="206" width="342" height="114" rx="8" fill="#101520" stroke="#263042"/>
+  <rect x="28" y="206" width="342" height="114" rx="8" fill="#16191e" stroke="#263042"/>
   <rect x="28" y="206" width="4" height="114" rx="2" fill="${badgeColorA}"/>
-  <text x="46" y="232" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800">A · ${escapeXml(carA?.driverCode ?? '—')}  P${carA?.position ?? '-'}</text>
-  <text x="352" y="232" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="12">${refPosA !== undefined ? `参考 P${refPosA}` : `${carA?.pitStops ?? 0} 停`}</text>
+  <text x="46" y="232" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800">A · ${escapeXml(carA?.driverCode ?? '—')}  ${carA ? formatSharePosition(carA.position, carA.status) : '—'}</text>
+  <text x="352" y="232" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="12">${refPosA !== undefined ? `参考 P${refPosA}` : ref && carA?.status === 'retired' ? '参考 —' : `${carA?.pitStops ?? 0} 停`}</text>
   <text x="46" y="258" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="12">停站：${carA?.pitStops ?? 0} 次 · 最终胎 ${escapeXml(carA?.tyreCompound ?? '-')}</text>
   <text x="46" y="286" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">胎段：${escapeXml(carA ? stintsByDriver(carA.driverId).slice(0, 38) : '—')}</text>
 
-  <rect x="390" y="206" width="342" height="114" rx="8" fill="#101520" stroke="#263042"/>
+  <rect x="390" y="206" width="342" height="114" rx="8" fill="#16191e" stroke="#263042"/>
   <rect x="390" y="206" width="4" height="114" rx="2" fill="${badgeColorB}"/>
-  <text x="408" y="232" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800">B · ${escapeXml(carB?.driverCode ?? '—')}  P${carB?.position ?? '-'}</text>
-  <text x="714" y="232" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="12">${refPosB !== undefined ? `参考 P${refPosB}` : `${carB?.pitStops ?? 0} 停`}</text>
+  <text x="408" y="232" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800">B · ${escapeXml(carB?.driverCode ?? '—')}  ${carB ? formatSharePosition(carB.position, carB.status) : '—'}</text>
+  <text x="714" y="232" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="12">${refPosB !== undefined ? `参考 P${refPosB}` : ref && carB?.status === 'retired' ? '参考 —' : `${carB?.pitStops ?? 0} 停`}</text>
   <text x="408" y="258" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="12">停站：${carB?.pitStops ?? 0} 次 · 最终胎 ${escapeXml(carB?.tyreCompound ?? '-')}</text>
   <text x="408" y="286" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">胎段：${escapeXml(carB ? stintsByDriver(carB.driverId).slice(0, 38) : '—')}</text>
 
@@ -128,4 +132,31 @@ export function buildShareReport(
     svgCard,
     fileName: `pitwall-${safeId}-seed${seed}.svg`,
   };
+}
+
+/** Rasterize the self-contained card at twice its native dimensions. */
+export async function rasterizeShareCard(svg: string): Promise<Blob> {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Unable to load share card'));
+      image.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth * 2;
+    canvas.height = image.naturalHeight * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !canvas.width || !canvas.height) throw new Error('Canvas unavailable');
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('PNG encoding failed'));
+      }, 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

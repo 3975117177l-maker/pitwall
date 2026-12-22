@@ -15,6 +15,7 @@ import {
   type PlaybackSpeed,
 } from './app/gameController.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
+import { RaceAudio, readRaceAudioFrame, type RaceAudioCursor } from './app/raceAudio.js';
 import { usePredictionWorker } from './app/usePredictionWorker.js';
 import { useRaceSave } from './app/useRaceSave.js';
 import { useRaceLoop } from './app/useRaceLoop.js';
@@ -137,7 +138,7 @@ export function App() {
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
-  const supportResumeController = useRef<GameController | null>(null);
+  const supportResumeController = useRef<{ controller: GameController; generation: number } | null>(null);
   const [savingBusy, setSavingBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<GameControllerSnapshot>(() =>
     controllerRef.current!.getSnapshot(),
@@ -155,7 +156,12 @@ export function App() {
   const launchGeneration = launch?.generation;
   const workspacePainted = paintedGeneration === launchGeneration;
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const raceGenerationRef = useRef(1);
+  const raceGeneration = raceGenerationRef.current;
+  const audioRef = useRef<RaceAudio | null>(null);
+  if (!audioRef.current) audioRef.current = new RaceAudio();
+  const audioCursorRef = useRef<RaceAudioCursor | null>(null);
   const perfStatsRef = useRef({
     maxQueueDepth: 0,
     inFlight: false,
@@ -220,23 +226,59 @@ export function App() {
     if (screen === 'lobby' || screen === 'briefing') window.scrollTo(0, 0);
   }, [screen]);
 
-  // Open the race menu with Escape. Native dialogs handle their own cancel event.
+  // Keep native keyboard activation inside interactive controls and dialogs.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
-        event.key !== 'Escape' || event.defaultPrevented || event.repeat ||
+        event.defaultPrevented || event.repeat ||
         document.querySelector('dialog[open]') ||
-        settingsOpen || pauseMenuOpen || isLaunching || screen !== 'pitwall' ||
+        settingsOpen || pauseMenuOpen || supportOpen || isLaunching || screen !== 'pitwall' ||
         snapshot.observation.phase === 'finished'
       ) return;
 
-      event.preventDefault();
-      setSnapshot(controllerRef.current!.setPaused(true));
-      setPauseMenuOpen(true);
+      if (event.code === 'Space') {
+        if (event.ctrlKey || event.metaKey || event.altKey ||
+            (event.target instanceof Element && event.target.closest(
+              'input, textarea, select, [contenteditable], button, a, [role="button"], [role="tab"], [role="menuitem"], [role="option"]',
+            ))) return;
+        event.preventDefault();
+        setSnapshot(controllerRef.current!.togglePause());
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        setSnapshot(controllerRef.current!.setPaused(true));
+        setPauseMenuOpen(true);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, pauseMenuOpen, isLaunching, screen, snapshot.observation.phase]);
+  }, [settingsOpen, pauseMenuOpen, supportOpen, isLaunching, screen, snapshot.observation.phase]);
+
+  // Unlock only in response to user interaction, including keyboard-only navigation.
+  useEffect(() => {
+    const audio = audioRef.current!;
+    const unlock = () => audio.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('click', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('click', unlock);
+      audio.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (raceGeneration !== raceGenerationRef.current) return;
+    const { cursor, sound } = readRaceAudioFrame(
+      audioCursorRef.current,
+      raceGeneration,
+      snapshot,
+      screen === 'pitwall' && !isLaunching && userSettings.soundEnabled,
+    );
+    audioCursorRef.current = cursor;
+    if (sound) audioRef.current?.play(sound);
+  }, [raceGeneration, snapshot, screen, isLaunching, userSettings.soundEnabled]);
 
   // The controller is initialized/restored before launch is set. Wait for the mounted
   // workspace to reach a paint opportunity, including when prediction is disabled.
@@ -253,10 +295,10 @@ export function App() {
   }, [screen, launchGeneration]);
 
   useEffect(() => {
-    if (launchGeneration !== undefined && !isLaunching) {
-      menuButtonRef.current?.focus({ preventScroll: true });
+    if (launchGeneration !== undefined && !isLaunching && screen === 'pitwall') {
+      workspaceRef.current?.focus({ preventScroll: true });
     }
-  }, [launchGeneration, isLaunching]);
+  }, [launchGeneration, isLaunching, screen]);
 
   const bumpRaceGeneration = () => {
     raceGenerationRef.current += 1;
@@ -272,6 +314,10 @@ export function App() {
   const handleUpdateUserSettings = (next: UserSettings) => {
     const saved = saveUserSettings(next, releaseConfig.enable20xSpeed);
     setUserSettings(saved);
+    if (saved.soundEnabled !== userSettings.soundEnabled &&
+        saved.defaultDifficulty === userSettings.defaultDifficulty &&
+        saved.autoPauseOnCritical === userSettings.autoPauseOnCritical &&
+        saved.defaultSpeed === userSettings.defaultSpeed) return;
     setDifficulty(saved.defaultDifficulty);
     if (controllerRef.current) {
       controllerRef.current.setAutoPauseOnCritical(saved.autoPauseOnCritical);
@@ -386,10 +432,11 @@ export function App() {
   const handleOpenSupport = () => {
     const controller = controllerRef.current;
     if (supportOpen) return;
+    supportResumeController.current = null;
     if (screen === 'pitwall' && controller) {
       const current = controller.getSnapshot();
       if (current.observation.phase !== 'finished' && !current.paused) {
-        supportResumeController.current = controller;
+        supportResumeController.current = { controller, generation: raceGenerationRef.current };
         setSnapshot(controller.setPaused(true));
       }
     }
@@ -397,12 +444,13 @@ export function App() {
   };
 
   const handleCloseSupport = () => {
-    const controller = supportResumeController.current;
+    const token = supportResumeController.current;
     supportResumeController.current = null;
     setSupportOpen(false);
-    if (controller && controller === controllerRef.current && screen === 'pitwall' &&
-        controller.getSnapshot().observation.phase !== 'finished') {
-      setSnapshot(controller.setPaused(false));
+    if (token && token.controller === controllerRef.current &&
+        token.generation === raceGenerationRef.current && screen === 'pitwall' &&
+        token.controller.getSnapshot().observation.phase !== 'finished') {
+      setSnapshot(token.controller.setPaused(false));
     }
   };
 
@@ -629,6 +677,8 @@ export function App() {
     <>
       <div
         className="pitwall-shell"
+        ref={workspaceRef}
+        tabIndex={-1}
         inert={isLaunching}
         aria-busy={isLaunching}
         data-launch-mode={launch?.mode}

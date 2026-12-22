@@ -102,6 +102,22 @@ export function SettingsModal({
           </div>
         </div>
 
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <strong>赛场音效</strong>
+            <span className="settings-description">无线电、关键告警、进站确认与冲线提示。</span>
+          </div>
+          <button
+            type="button"
+            className="race-dialog-action"
+            data-testid="settings-sound-toggle"
+            aria-pressed={settings.soundEnabled}
+            onClick={() => onUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
+          >
+            {settings.soundEnabled ? '已开启' : '已关闭'}
+          </button>
+        </div>
+
         {releaseConfig.enableSaveLoad && (
           <div className="settings-row">
             <div className="settings-row-info">

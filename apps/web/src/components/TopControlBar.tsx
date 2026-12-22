@@ -46,11 +46,14 @@ export function TopControlBar({
     tone: 'info',
   };
   const { elapsedMs, totalRemainingMs } = observation.raceClock;
+  const progress = observation.phase === 'finished'
+    ? 1
+    : Math.max(0, Math.min(1, (observation.leaderLap - 1) / Math.max(1, observation.scheduledLaps)));
 
   return (
     <header className="top-bar">
       <span className="race-distance" aria-hidden="true">
-        <span style={{ transform: `scaleX(${(observation.leaderLap - 1) / observation.scheduledLaps})` }} />
+        <span style={{ transform: `scaleX(${progress})` }} />
       </span>
       <div className="top-bar-main">
         <div className="top-title-group">
