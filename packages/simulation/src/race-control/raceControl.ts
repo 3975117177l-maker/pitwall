@@ -205,6 +205,7 @@ export function applyScheduledRaceControl(
         car.pendingPitCompound = null;
         car.pendingPitSetId = null;
         car.activePitCommandId = null;
+        if (state.ruleset.requiredCapabilities.includes('pit_crew_readiness')) car.pitCallIssuedAtMs = null;
         const box = state.pitResources.boxes[car.teamId];
         if (box) {
           if (box.occupiedByDriverId === car.driverId) box.occupiedByDriverId = null;

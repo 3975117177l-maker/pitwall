@@ -409,7 +409,9 @@ export class GameController {
   ): PitRejoinPrediction {
     // Recompute every 8 revisions (2.0s sim) or immediately on driver/compound/command change
     const bucket = Math.floor(observation.revision / 8);
-    const key = `${bucket}:${driverId}:${targetCompound}:${observation.playerCommands[0]?.commandId ?? ''}`;
+    const readinessSig = observation.cars.filter((car) => car.isPlayer && car.pitCallReadiness !== undefined)
+      .map((car) => `:${car.driverId}:${car.pitCallReadiness}`).join('');
+    const key = `${bucket}:${driverId}:${targetCompound}:${observation.playerCommands[0]?.commandId ?? ''}${readinessSig}`;
     const cached = this.pitPredCache.get(key);
     if (cached) return cached;
 
@@ -431,7 +433,9 @@ export class GameController {
     carB: { driverId: string; targetCompound: TyreCompound },
   ): DualCarStrategyPrediction {
     const bucket = Math.floor(observation.revision / 10);
-    const key = `${bucket}:${carA.driverId}:${carA.targetCompound}:${carB.driverId}:${carB.targetCompound}:${observation.playerCommands[0]?.commandId ?? ''}:${observation.phase}`;
+    const readinessSig = observation.cars.filter((car) => car.isPlayer && car.pitCallReadiness !== undefined)
+      .map((car) => `:${car.driverId}:${car.pitCallReadiness}`).join('');
+    const key = `${bucket}:${carA.driverId}:${carA.targetCompound}:${carB.driverId}:${carB.targetCompound}:${observation.playerCommands[0]?.commandId ?? ''}:${observation.phase}${readinessSig}`;
     const cached = this.dualPredCache.get(key);
     if (cached) return cached;
 

@@ -41,6 +41,7 @@ interface PitBranchOutcome {
   behindCode: string | null;
   doubleStackWarning: boolean;
   queueWaitMs: number;
+  serviceMs?: number;
   reason?: string;
 }
 
@@ -130,6 +131,7 @@ function runBranchForPitOption(
     }
     delete branchState.commandRecords[targetCar.activePitCommandId];
     targetCar.activePitCommandId = null;
+    if (branchState.ruleset.requiredCapabilities.includes('pit_crew_readiness')) targetCar.pitCallIssuedAtMs = null;
     targetCar.pendingPitCompound = null;
     targetCar.pendingPitSetId = null;
   }
@@ -137,6 +139,8 @@ function runBranchForPitOption(
   const startBranchTimeMs = branchState.simulationTimeMs;
   const startCompletedLaps = targetCar.completedLaps;
   const startPitStops = targetCar.pitStops;
+  const readinessEnabled = meta.ruleset.requiredCapabilities.includes('pit_crew_readiness');
+  const startedInPitExit = readinessEnabled && targetCar.path === 'pit_exit';
   const initialPitLoss = targetCar.totalPitLossMs;
   const desiredBoxLap = startCompletedLaps + pitInLaps;
 
@@ -164,9 +168,11 @@ function runBranchForPitOption(
   let pitExitStandings = computeStandings(branchState);
   let totalDistanceAtExitM = targetCar.totalDistanceM;
   let pitLossAtExitMs = 0;
+  let actualServiceMs: number | undefined;
+  let actualQueueWaitMs: number | undefined;
 
   const targetHorizonDistM = options.targetHorizonDistM;
-  const maxBudgetMs = targetHorizonDistM ? 560_000 : 120_000;
+  const maxBudgetMs = targetHorizonDistM ? 560_000 : readinessEnabled ? 260_000 : 120_000;
   let cur = branchState;
 
   if (!boxQueuedAtInit && targetCar.path === 'track' && !targetCar.activePitCommandId) {
@@ -216,12 +222,17 @@ function runBranchForPitOption(
       if (!pitExited && car.path === 'pit_lane') {
         queueSteps += 1;
       }
-      if (!pitExited && car.pitStops > startPitStops && car.path === 'track') {
+      if (!pitExited && (car.pitStops > startPitStops || startedInPitExit) && car.path === 'track') {
         pitExited = true;
         pitExitTimeMs = s.simulationTimeMs;
         pitExitStandings = computeStandings(s);
         totalDistanceAtExitM = car.totalDistanceM;
         pitLossAtExitMs = Math.max(0, car.totalPitLossMs - initialPitLoss);
+        if (readinessEnabled) {
+          const record = [...s.pitStopRecords].reverse().find((r) => r.driverId === car.driverId);
+          actualServiceMs = record?.serviceMs;
+          actualQueueWaitMs = record?.queueWaitMs;
+        }
         if (!targetHorizonDistM) {
           return true;
         }
@@ -277,7 +288,9 @@ function runBranchForPitOption(
     aheadCode: aheadStanding ? cur.drivers[aheadStanding.car.driverId]?.code ?? null : null,
     behindCode: behindStanding ? cur.drivers[behindStanding.car.driverId]?.code ?? null : null,
     doubleStackWarning: queuedDetected || queueSteps > 0,
-    queueWaitMs: queueSteps * FIXED_STEP_MS,
+    queueWaitMs: meta.ruleset.requiredCapabilities.includes('pit_crew_readiness')
+      ? actualQueueWaitMs ?? queueSteps * FIXED_STEP_MS : queueSteps * FIXED_STEP_MS,
+    serviceMs: actualServiceMs,
     reason: !pitCompleted
       ? (cmdRecord?.reason ?? '当前比赛窗口内无法完成所选进站')
       : undefined,
@@ -313,6 +326,7 @@ function runStayOutBaseline(
   if (targetCar.activePitCommandId) {
     delete branchState.commandRecords[targetCar.activePitCommandId];
     targetCar.activePitCommandId = null;
+    if (branchState.ruleset.requiredCapabilities.includes('pit_crew_readiness')) targetCar.pitCallIssuedAtMs = null;
     targetCar.pendingPitCompound = null;
     targetCar.pendingPitSetId = null;
   }
@@ -653,7 +667,9 @@ export function predictPitRejoin(
     Math.round(((stayOut.distAtPitExitM - nominal.totalDistanceAtExitM) / greenRefSpeedMps) * 1000),
   );
   const netPitLossMs =
-    stayOut.distAtPitExitM > nominal.totalDistanceAtExitM ? relativeLossMs : nominal.pitLossMs;
+    meta.ruleset.requiredCapabilities.includes('pit_crew_readiness')
+      ? nominal.pitLossMs
+      : stayOut.distAtPitExitM > nominal.totalDistanceAtExitM ? relativeLossMs : nominal.pitLossMs;
 
   const optimistic = runBranchForPitOption(observation, meta, request, baseSeed, {
     extraServiceDelayMs: -700,
@@ -673,20 +689,27 @@ export function predictPitRejoin(
   const maxPos = Math.max(...validPositions);
 
   const validLosses = [netPitLossMs];
-  if (optimistic.pitCompleted) validLosses.push(Math.max(0, netPitLossMs - 700));
-  if (conservative.pitCompleted) validLosses.push(netPitLossMs + 1800);
+  if (optimistic.pitCompleted) validLosses.push(meta.ruleset.requiredCapabilities.includes('pit_crew_readiness') ? optimistic.pitLossMs : Math.max(0, netPitLossMs - 700));
+  if (conservative.pitCompleted) validLosses.push(meta.ruleset.requiredCapabilities.includes('pit_crew_readiness') ? conservative.pitLossMs : netPitLossMs + 1800);
   const minLoss = Math.min(...validLosses);
   const maxLoss = Math.max(...validLosses);
 
   // Compare pit timing options: 0 (this lap), +1 lap, +2 laps vs stayOut baseline
   const pitOptionsMeta: Array<{ pitInLaps: 0 | 1 | 2; label: string; branch?: PitBranchOutcome }> = [
-    { pitInLaps: 0, label: '本圈停', branch: nominal },
+    { pitInLaps: 0, label: carView.pitCallReadiness === 'next_lap' ? '下圈停' : '本圈停', branch: nominal },
     { pitInLaps: 1, label: '+1圈停' },
     { pitInLaps: 2, label: '+2圈停' },
   ];
 
   let anyDistApprox = false;
   const windowOptions: PitWindowOption[] = pitOptionsMeta.map((opt) => {
+    if (opt.pitInLaps === 1 && carView.pitCallReadiness === 'next_lap') {
+      return {
+        pitInLaps: 1, label: opt.label, valid: false, rejoinPosition: null,
+        netGainVsStayOutMs: null, horizonLaps: 0, isRecommended: false,
+        reason: '立即 BOX 已预约下圈进站',
+      };
+    }
     if (opt.pitInLaps > 0 && (carView.path !== 'track' || remainingRaceLaps <= opt.pitInLaps + 1)) {
       return {
         pitInLaps: opt.pitInLaps,
@@ -788,7 +811,9 @@ export function predictPitRejoin(
       ? `距前车 ${nominal.aheadCode} +${(nominal.gapAheadMs / 1000).toFixed(1)}s`
       : '领跑洁净空气';
 
-  const serviceMs = meta.circuit.pitLane.baseServiceMs;
+  const serviceMs = meta.ruleset.requiredCapabilities.includes('pit_crew_readiness')
+    ? nominal.serviceMs ?? meta.circuit.pitLane.baseServiceMs
+    : meta.circuit.pitLane.baseServiceMs;
   const transitLossMs = Math.max(0, netPitLossMs - serviceMs - nominal.queueWaitMs);
 
   return {

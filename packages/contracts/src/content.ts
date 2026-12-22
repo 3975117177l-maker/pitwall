@@ -21,6 +21,8 @@ export type RuleCapability =
   | 'pit_rejoin_prediction'
   | 'team_orders'
   | 'dynamic_incidents'
+  | 'pit_crew_readiness'
+  | 'wet_slick_aquaplaning'
   | 'refueling_2008';
 
 export interface EntityRef {
@@ -52,6 +54,8 @@ export interface PitLaneDef {
   laneLengthM: number;
   baseTransitMs: number;
   baseServiceMs: number;
+  crewPrepLeadMs?: number;
+  unpreparedStopMaxPenaltyMs?: number;
   /** Estimate rival opportunity cost from the authored entry/exit geometry and phase pace. */
   rivalPitLossModel?: 'track_bypass';
   doubleStackResetMs?: number;
@@ -177,6 +181,11 @@ export interface RulesetSchema {
   version: string;
   year: number;
   requiredCapabilities: RuleCapability[];
+  aquaplaningConfig?: {
+    wetnessThreshold?: number;
+    maxSlowdownMs?: number;
+    maxCumulativeDamageMs?: number;
+  };
   maxRaceTimeMs: number;
   maxTotalElapsedMs?: number;
   mandatoryDryCompounds: number;
@@ -291,7 +300,7 @@ export interface RaceControlScheduleEvent {
   atMs: number;
   /** Optional race-progress guard, using the leader's current lap. */
   atLeaderLap?: number;
-  /** A car to retire when this historical safety-car event is triggered. */
+  /** A car to retire when this scheduled SC or VSC event is triggered. */
   retireDriverId?: string;
   kind:
     | 'LOCAL_YELLOW_ON'

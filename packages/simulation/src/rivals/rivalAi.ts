@@ -10,6 +10,8 @@ import type {
 import { buildRivalObservation } from '../core/observation.js';
 import { computeStandings } from '../core/ranking.js';
 import { emitDiagnostic } from '../core/scheduler.js';
+import { estimateCrewReadiness } from '../pit/crewReadiness.js';
+import { aquaplaningProbability } from '../pace/aquaplaning.js';
 import { calculatePitLossMs } from '../pit/pitModel.js';
 import { canPitNow } from '../race-control/rulesEngine.js';
 import { advanceTyreState, evaluateCompoundLapTimeMs } from '../tyres/tyreModel.js';
@@ -26,6 +28,17 @@ function simulateStintTotalMs(args: {
   let wear = args.startWear;
   let temp = args.startTemp;
   let total = 0;
+  if (args.state.ruleset.requiredCapabilities.includes('wet_slick_aquaplaning') &&
+      args.state.season.compounds[args.compound].category === 'dry') {
+    const threshold = args.state.ruleset.aquaplaningConfig?.wetnessThreshold ?? 0.38;
+    const wetSkill = args.state.drivers[args.obs.driverId]?.wetSkill ?? 0.85;
+    const duration = (args.state.ruleset.aquaplaningConfig?.maxSlowdownMs ?? 9500) * (7000 / 9500);
+    const expectedLossPerLap = args.state.track.sectorWetness.reduce(
+      (loss, wetness) => loss + aquaplaningProbability(wetness, threshold, 'normal', wetSkill) * duration * 0.58,
+      0,
+    );
+    total += expectedLossPerLap * args.laps;
+  }
   // A neutralization is temporary. Use a short estimate and model the rest of
   // the stint at green-flag temperature without reading future race control.
   const neutralLaps = args.obs.phase === 'safety_car' ? 2 : args.obs.phase === 'vsc' ? 1 : 0;
@@ -529,6 +542,8 @@ export function evaluateRivalCommands(
     ? calculatePitLossMs(state, baseLaneDurationMs)
     : (baseLaneDurationMs - 9_000) * (neutralized ? 0.58 : 1);
   const commands: RaceCommand[] = [];
+  const readinessEnabled = state.ruleset.requiredCapabilities.includes('pit_crew_readiness');
+  const aquaplaningEnabled = state.ruleset.requiredCapabilities.includes('wet_slick_aquaplaning');
   const decisionCooldownMs = 12_000;
   let cachedStandings: ReturnType<typeof computeStandings> | null = null;
 
@@ -547,7 +562,15 @@ export function evaluateRivalCommands(
       continue;
     }
 
-    if (!canRedFlagFreeSwap && nextTimeMs - car.lastRivalDecisionMs < 4_000) {
+    // Reconsider just before the preparation deadline, even between normal planning intervals.
+    const timeToBox = readinessEnabled
+      ? (state.circuit.pitLane.entryM - car.lapDistanceM) / Math.max(1, car.lastSpeedMps) * 1000 + Math.round(baseTransitMs / 2)
+      : Infinity;
+    const prepLead = state.circuit.pitLane.crewPrepLeadMs ?? 14_000;
+    const prepWindow = readinessEnabled && !car.activePitCommandId &&
+      timeToBox >= prepLead && timeToBox <= prepLead + decisionCooldownMs &&
+      nextTimeMs - car.lastRivalDecisionMs >= 1000;
+    if (!canRedFlagFreeSwap && !prepWindow && nextTimeMs - car.lastRivalDecisionMs < 4_000) {
       continue;
     }
 
@@ -609,7 +632,7 @@ export function evaluateRivalCommands(
     const contextSig = buildPublicContextSignature({ state, obs, effectivePitCostMs });
     const contextChanged = Boolean(car.lastRivalContextSig && car.lastRivalContextSig !== contextSig);
     const staggerMs = (idx % 5) * 750;
-    if (!contextChanged && nextTimeMs - car.lastRivalDecisionMs < decisionCooldownMs + staggerMs) {
+    if (!contextChanged && !prepWindow && nextTimeMs - car.lastRivalDecisionMs < decisionCooldownMs + staggerMs) {
       if (!car.lastRivalContextSig) {
         car.lastRivalContextSig = contextSig;
       }
@@ -628,7 +651,9 @@ export function evaluateRivalCommands(
     car.lastRivalDecisionMs = nextTimeMs;
     car.lastRivalContextSig = contextSig;
     const teamRisk = teamMap.get(car.teamId)?.strategyRisk ?? 'balanced';
-    const decision = evaluateStayVsMultiStop({ state, car, obs, risk: teamRisk, effectivePitCostMs });
+    const prepCost = readinessEnabled && !car.activePitCommandId
+      ? estimateCrewReadiness(state, car).pitCrewEstimatedPenaltyMs : 0;
+    const decision = evaluateStayVsMultiStop({ state, car, obs, risk: teamRisk, effectivePitCostMs: effectivePitCostMs + prepCost });
 
     const desiredPace = decideRivalPaceMode(car, obs, decision.action);
     if (desiredPace !== car.paceMode) {
@@ -643,6 +668,16 @@ export function evaluateRivalCommands(
     }
 
     if (car.activePitCommandId) {
+      if (aquaplaningEnabled && car.pendingPitCompound) {
+        const threshold = state.ruleset.aquaplaningConfig?.wetnessThreshold ?? 0.38;
+        const target = decision.action === 'stay' ? car.tyre.compound : decision.targetCompound;
+        const changesCategory = state.season.compounds[target].category !== state.season.compounds[car.pendingPitCompound].category;
+        // Keep the current plan through small changes around the wet/dry crossover.
+        const peakWetness = Math.max(...state.track.sectorWetness);
+        if (changesCategory && Math.abs(peakWetness - threshold) < 0.05 && decision.gainMs < 5000) continue;
+      }
+      if (readinessEnabled && timeToBox < prepLead && decision.action === 'box_now' &&
+          decision.gainMs < estimateCrewReadiness(state, { ...car, pitCallIssuedAtMs: null }).pitCrewEstimatedPenaltyMs) continue;
       if (decision.action === 'stay') {
         const cancelId = `rival-cancel-${car.driverId}-${nextTimeMs}`;
         commands.push({

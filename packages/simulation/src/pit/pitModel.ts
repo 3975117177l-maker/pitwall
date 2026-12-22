@@ -1,3 +1,4 @@
+import { unpreparedPenaltyMs } from './crewReadiness.js';
 import { finishSegmentTiming, resetSegmentTiming } from '../core/segmentTiming.js';
 import type {
   CarState,
@@ -94,6 +95,7 @@ export function advanceCarInPit(
   const { pitLane, lengthM } = state.circuit;
   const halfTransitMs = Math.round(pitLane.baseTransitMs / 2);
   const serviceMs = pitLane.baseServiceMs;
+  const readinessEnabled = state.ruleset.requiredCapabilities.includes('pit_crew_readiness');
   const teamBox = state.pitResources.boxes[car.teamId] ?? {
     occupiedByDriverId: null,
     queueDriverIds: [],
@@ -118,11 +120,33 @@ export function advanceCarInPit(
         teamBox.occupiedByDriverId = car.driverId;
         teamBox.queueDriverIds = teamBox.queueDriverIds.filter((id) => id !== car.driverId);
         const sampledService = drawStochasticPitServiceMs(state, car);
+        let crewUnprepared = false;
+        if (readinessEnabled) {
+          const elapsedPrepMs = car.pitCallIssuedAtMs == null
+            ? (pitLane.crewPrepLeadMs ?? 14_000)
+            : Math.max(0, state.raceClock.elapsedMs - car.pitCallIssuedAtMs);
+          const penaltyMs = unpreparedPenaltyMs(state, elapsedPrepMs);
+          if (penaltyMs > 0) {
+            crewUnprepared = true;
+            sampledService.serviceMs += penaltyMs;
+            const message = `${state.drivers[car.driverId]?.code ?? car.driverId} 备胎仓促，额外等待 ${(penaltyMs / 1000).toFixed(1)} 秒，预计工位停留 ${(sampledService.serviceMs / 1000).toFixed(1)} 秒`;
+            emitEvent(state, events, {
+              simulationTimeMs: nextTimeMs, priority: EVENT_PRIORITY.PIT,
+              type: 'PIT_STOP_ISSUE', driverId: car.driverId,
+              commandId: car.activePitCommandId ?? undefined, message,
+              payload: { issueType: 'unprepared', serviceMs: sampledService.serviceMs, unpreparedPenaltyMs: penaltyMs, elapsedPrepMs },
+            });
+            emitDiagnostic(state, diagnostics, {
+              simulationTimeMs: nextTimeMs, category: 'pit', driverId: car.driverId,
+              reason: 'PIT_CREW_UNPREPARED', summary: message,
+            });
+          }
+        }
         car.path = 'pit_box';
         car.pitProgressMs = 0;
         car.pitTargetMs = sampledService.serviceMs;
         car.pitBoxServiceMs = sampledService.serviceMs;
-        car.pitBoxIsSlow = sampledService.isSlowStop;
+        car.pitBoxIsSlow = sampledService.isSlowStop || crewUnprepared;
         car.pitProgressNorm = 0.48;
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
@@ -222,7 +246,7 @@ export function advanceCarInPit(
       const recordedIsSlowStop = Boolean(car.pitBoxIsSlow);
       const queueWaitMs =
         car.pitWaitStartedMs !== null
-          ? Math.max(0, state.raceClock.elapsedMs - recordedServiceMs - car.pitWaitStartedMs)
+          ? Math.max(0, state.raceClock.elapsedMs - (readinessEnabled ? car.pitProgressMs : recordedServiceMs) - car.pitWaitStartedMs)
           : 0;
       car.pitWaitStartedMs = queueWaitMs > 0 ? queueWaitMs : null;
       car.pitBoxServiceMs = recordedServiceMs;
@@ -263,6 +287,7 @@ export function advanceCarInPit(
       car.pitTargetMs = pitLane.baseTransitMs - halfTransitMs;
       car.pitProgressNorm = 0.55;
       car.activePitCommandId = null;
+      if (readinessEnabled) car.pitCallIssuedAtMs = null;
       car.pendingPitCompound = null;
       car.pendingPitSetId = null;
     }
@@ -270,7 +295,10 @@ export function advanceCarInPit(
     car.pitProgressMs += dtMs;
     car.pitProgressNorm = 0.55 + Math.min(0.45, (car.pitProgressMs / Math.max(1, car.pitTargetMs)) * 0.45);
     if (car.pitProgressMs >= car.pitTargetMs) {
-      const entryTime = car.pitEntrySimTimeMs ?? state.raceClock.elapsedMs - totalEstimatedPitMs;
+      const estimatedDuration = readinessEnabled
+        ? pitLane.baseTransitMs + (car.pitBoxServiceMs ?? serviceMs)
+        : totalEstimatedPitMs;
+      const entryTime = car.pitEntrySimTimeMs ?? state.raceClock.elapsedMs - estimatedDuration;
       const actualPitDurationMs = Math.max(0, state.raceClock.elapsedMs - entryTime);
       const pitLossMs = calculatePitLossMs(state, actualPitDurationMs);
 
@@ -367,8 +395,13 @@ export function advanceCarInPit(
     }
   }
 
-  const fracStep = (dtMs / Math.max(1, totalEstimatedPitMs)) * bypassSpanM;
-  car.totalDistanceM += fracStep;
+  if (readinessEnabled) {
+    // Phase progress uses actual service target; queuing cannot advance past the box.
+    const entryTotal = car.completedLaps * lengthM + pitLane.entryM;
+    car.totalDistanceM = Math.max(car.totalDistanceM, entryTotal + car.pitProgressNorm * bypassSpanM);
+  } else {
+    car.totalDistanceM += (dtMs / Math.max(1, totalEstimatedPitMs)) * bypassSpanM;
+  }
   car.currentLapTimeMs += dtMs;
   car.currentSectorElapsedMs += dtMs;
   const wrapped = ((car.totalDistanceM % lengthM) + lengthM) % lengthM;

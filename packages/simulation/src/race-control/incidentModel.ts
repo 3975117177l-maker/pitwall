@@ -269,6 +269,7 @@ export function evaluateAndAdvanceIncidents(
   victim.trafficState = 'clean_air';
   victim.blockedByDriverId = null;
   victim.activePitCommandId = null;
+  if (state.ruleset.requiredCapabilities.includes('pit_crew_readiness')) victim.pitCallIssuedAtMs = null;
   victim.pendingPitCompound = null;
   victim.pendingPitSetId = null;
 

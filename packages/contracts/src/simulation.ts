@@ -72,6 +72,8 @@ export interface ActiveTyreState {
 export interface CarState {
   driverId: string;
   damagePaceLossMs?: number;
+  aquaplaningRemainingMs?: number;
+  aquaplaningCheckedKey?: string;
   teamId: string;
   isPlayer: boolean;
   startPosition: number;
@@ -134,6 +136,7 @@ export interface CarState {
   pitStops: number;
   totalPitLossMs: number;
   isOutLap: boolean;
+  pitCallIssuedAtMs?: number | null;
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   pendingPitSetId: string | null;
@@ -309,6 +312,7 @@ export type RaceEventType =
   | 'SC_RESTART'
   | 'RIVAL_PIT_DECISION'
   | 'TYRE_CLIFF_WARNING'
+  | 'AQUAPLANING'
   | 'CHECKERED_FLAG'
   | 'CAR_FINISHED'
   | 'RACE_FINISHED';
@@ -494,6 +498,8 @@ export interface CarStandingView {
   tyreTemperatureNorm: number;
   tyreCliffRisk: TyreCliffRisk;
   damagePaceLossMs?: number;
+  aquaplaningRemainingMs?: number;
+  aquaplaningCheckedKey?: string;
   isOutLap: boolean;
   usedDryCompounds: TyreCompound[];
   paceMode: PaceMode;
@@ -511,6 +517,17 @@ export interface CarStandingView {
   pitStops: number;
   totalPitLossMs: number;
   pitProgressNorm: number;
+  pitCallReadiness?: 'ready' | 'hurried' | 'next_lap';
+  pitCrewEstimatedPenaltyMs?: number;
+  pitBoxServiceMs?: number | null;
+  pitBoxIsSlow?: boolean;
+  pitFromCompound?: TyreCompound | null;
+  pitEntryPosition?: number | null;
+  pitProgressMs?: number;
+  pitTargetMs?: number;
+  pitEntrySimTimeMs?: number | null;
+  pitWaitStartedMs?: number | null;
+  pitCallIssuedAtMs?: number | null;
   activePitCommandId: string | null;
   pendingPitCompound: TyreCompound | null;
   canCancelPit: boolean;

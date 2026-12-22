@@ -40,6 +40,8 @@ export function buildIsolatedBranchStateFromObservation(
     observation.cars.find((c) => c.isPlayer)?.teamId ?? season.teams[0]?.id ?? '';
 
   const includePending = options?.includePlayerPendingCommands ?? true;
+  const readinessEnabled = ruleset.requiredCapabilities.includes('pit_crew_readiness');
+  const aquaplaningEnabled = ruleset.requiredCapabilities.includes('wet_slick_aquaplaning');
   const commandRecords: RaceState['commandRecords'] = {};
   const processedCommandIds: string[] = [];
 
@@ -47,12 +49,13 @@ export function buildIsolatedBranchStateFromObservation(
     const lapDist = Math.max(0, Math.min(circuit.lengthM - 1, view.lapProgressNorm * circuit.lengthM));
     const totalDist =
       view.completedLaps * circuit.lengthM +
-      (view.path === 'track' ? lapDist : circuit.pitLane.entryM);
+      (view.path === 'track' ? lapDist : circuit.pitLane.entryM +
+        (readinessEnabled ? view.pitProgressNorm * (circuit.lengthM - circuit.pitLane.entryM + circuit.pitLane.exitM) : 0));
 
     const activePitCmdId =
-      includePending && view.isPlayer ? view.activePitCommandId : null;
+      (includePending || (readinessEnabled && view.path !== 'track')) && view.isPlayer ? view.activePitCommandId : null;
     const pendingComp =
-      includePending && view.isPlayer ? view.pendingPitCompound : null;
+      (includePending || (readinessEnabled && view.path !== 'track')) && view.isPlayer ? view.pendingPitCompound : null;
 
     if (activePitCmdId && pendingComp) {
       processedCommandIds.push(activePitCmdId);
@@ -61,7 +64,7 @@ export function buildIsolatedBranchStateFromObservation(
         commandId: activePitCmdId,
         driverId: view.driverId,
         type: 'BOX',
-        status: rec?.status === 'committed' ? 'committed' : 'accepted',
+        status: readinessEnabled && rec?.status === 'executing' ? 'executing' : rec?.status === 'committed' ? 'committed' : 'accepted',
         issuedAtMs: rec?.issuedAtMs ?? observation.simulationTimeMs,
         updatedAtMs: observation.simulationTimeMs,
         compound: pendingComp,
@@ -84,6 +87,11 @@ export function buildIsolatedBranchStateFromObservation(
     } else if (view.path === 'pit_exit') {
       pitProgressMs = Math.round(((view.pitProgressNorm - 0.55) / 0.45) * (circuit.pitLane.baseTransitMs - pitHalf));
       pitTargetMs = circuit.pitLane.baseTransitMs - pitHalf;
+    }
+
+    if (readinessEnabled) {
+      pitProgressMs = view.pitProgressMs ?? pitProgressMs;
+      pitTargetMs = view.pitTargetMs ?? pitTargetMs;
     }
 
     const estimatedRivalInventory: TyreSetState[] =
@@ -110,8 +118,14 @@ export function buildIsolatedBranchStateFromObservation(
       pitProgressMs: Math.max(0, pitProgressMs),
       pitTargetMs,
       pitProgressNorm: view.pitProgressNorm,
-      pitEntrySimTimeMs: view.path !== 'track' ? observation.simulationTimeMs - pitProgressMs : null,
-      pitWaitStartedMs: null,
+      ...(readinessEnabled && view.path !== 'track' && {
+        pitBoxServiceMs: view.pitBoxServiceMs,
+        pitBoxIsSlow: view.pitBoxIsSlow,
+        pitFromCompound: view.pitFromCompound,
+        pitEntryPosition: view.pitEntryPosition,
+      }),
+      pitEntrySimTimeMs: readinessEnabled && view.pitEntrySimTimeMs !== undefined ? view.pitEntrySimTimeMs : view.path !== 'track' ? observation.simulationTimeMs - pitProgressMs : null,
+      pitWaitStartedMs: readinessEnabled ? view.pitWaitStartedMs ?? null : null,
       currentLapTimeMs: view.currentLapTimeMs,
       lastLapMs: view.lastLapMs,
       bestLapMs: view.bestLapMs,
@@ -158,6 +172,13 @@ export function buildIsolatedBranchStateFromObservation(
       pitStops: view.pitStops,
       totalPitLossMs: view.totalPitLossMs,
       isOutLap: view.isOutLap,
+      ...(readinessEnabled && view.isPlayer && {
+        pitCallIssuedAtMs: activePitCmdId ? view.pitCallIssuedAtMs ?? null : null,
+      }),
+      ...(aquaplaningEnabled && {
+        aquaplaningRemainingMs: view.aquaplaningRemainingMs,
+        aquaplaningCheckedKey: view.aquaplaningCheckedKey,
+      }),
       activePitCommandId: activePitCmdId,
       pendingPitCompound: pendingComp,
       pendingPitSetId:
@@ -178,6 +199,9 @@ export function buildIsolatedBranchStateFromObservation(
   if (teamBoxes[playerTeamId]) {
     teamBoxes[playerTeamId]!.occupiedByDriverId = observation.pitBoxStatus.occupiedByDriverId;
     teamBoxes[playerTeamId]!.queueDriverIds = [...observation.pitBoxStatus.queueDriverIds];
+    if (readinessEnabled && observation.pitBoxStatus.boxReadyAtMs !== undefined) {
+      teamBoxes[playerTeamId]!.boxReadyAtMs = observation.pitBoxStatus.boxReadyAtMs;
+    }
   }
 
   return {

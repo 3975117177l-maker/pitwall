@@ -478,6 +478,15 @@ function CarCommandCard({
         </div>
       </div>
 
+      {car.status === 'running' && car.path === 'track' && !canRedFlagSwap &&
+            (car.pitCallReadiness === 'hurried' || car.pitCallReadiness === 'next_lap') && (
+              <span className={`pit-crew-hint is-${car.pitCallReadiness}`} data-testid={`pit-crew-${car.driverId}`}>
+                {car.pitCallReadiness === 'hurried'
+                  ? `备胎仓促 +${((car.pitCrewEstimatedPenaltyMs ?? 0) / 1000).toFixed(1)}s`
+                  : '已过锁定点 · 下圈进站'}
+              </span>
+            )}
+
       {/* Row 2: Three Equal-Aligned Mode Groups — Tyre Pace (Silver) | ERS (Blue) | Fuel (Orange) */}
       <div className="car-cmd-controls car-cmd-modes-grid" data-testid={`mode-groups-${car.driverId}`}>
         <div className="mode-group-box mode-box-pace" role="group" aria-label={`${car.driverCode} 轮胎节奏`}>

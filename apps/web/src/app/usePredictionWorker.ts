@@ -183,7 +183,9 @@ export function usePredictionWorker({
     const revStride = snapshot.speed >= 10 ? 24 : 12;
     const bucket = Math.floor(obs.revision / revStride);
     const cmdSig = obs.playerCommands.slice(0, 4).map((c) => `${c.commandId}:${c.status}`).join('|');
-    const reqKey = `${generation}:${scenarioId}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}`;
+    const readinessSig = obs.cars.filter((car) => car.isPlayer && car.pitCallReadiness !== undefined)
+      .map((car) => `${car.driverId}:${car.pitCallReadiness}`).join('|');
+    const reqKey = `${generation}:${scenarioId}:${snapshot.seed}:${bucket}:${carAId}:${compA}:${carBId}:${compB}:${cmdSig}:${obs.phase}${readinessSig ? `:${readinessSig}` : ''}`;
     if (lastReqKeyRef.current === reqKey) return;
     lastReqKeyRef.current = reqKey;
     jobIdRef.current += 1;

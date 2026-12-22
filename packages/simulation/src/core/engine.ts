@@ -20,6 +20,7 @@ import { advanceSegmentTiming, finishSegmentTiming, resetSegmentTiming, seedSegm
 import { computeStandings } from './ranking.js';
 import { validateCommand } from './validation.js';
 import { emitDiagnostic, emitEvent, EVENT_PRIORITY, sortStepEvents } from './scheduler.js';
+import { advanceAquaplaning } from '../pace/aquaplaning.js';
 import { computeFreeSpeedMps } from '../pace/paceModel.js';
 import { advanceTyreState, computeTyreCliffRisk } from '../tyres/tyreModel.js';
 import { advanceCarInPit } from '../pit/pitModel.js';
@@ -445,6 +446,7 @@ function applyCommand(
       }
       car.pitStops += 1;
       car.activePitCommandId = null;
+      if (state.ruleset.requiredCapabilities.includes('pit_crew_readiness')) car.pitCallIssuedAtMs = null;
       car.pendingPitCompound = null;
       car.pendingPitSetId = null;
       recordObservedStintTransition(state, car, {
@@ -504,6 +506,9 @@ function applyCommand(
       return;
     }
 
+    if (state.ruleset.requiredCapabilities.includes('pit_crew_readiness')) {
+      car.pitCallIssuedAtMs = state.raceClock.elapsedMs;
+    }
     car.activePitCommandId = command.id;
     car.pendingPitCompound = command.compound;
     car.pendingPitSetId = set.setId;
@@ -528,7 +533,12 @@ function applyCommand(
         driverId: command.driverId,
         commandId: command.id,
         message: `${command.driverId} 收到进站指令：准备换上 ${command.compound} 胎`,
-        payload: { type: 'BOX', compound: command.compound, setId: set.setId },
+        payload: {
+          type: 'BOX', compound: command.compound, setId: set.setId,
+          ...(state.ruleset.requiredCapabilities.includes('pit_crew_readiness') && {
+            nextLap: car.lapDistanceM >= state.circuit.pitLane.commitPointM,
+          }),
+        },
       });
     }
     emitDiagnostic(state, diagnostics, {
@@ -550,6 +560,7 @@ function applyCommand(
       state.commandRecords[prevCmdId]!.reason = '车手尚未过进站锁定点，策略师取消进站';
     }
     car.activePitCommandId = null;
+    if (state.ruleset.requiredCapabilities.includes('pit_crew_readiness')) car.pitCallIssuedAtMs = null;
     car.pendingPitCompound = null;
     car.pendingPitSetId = null;
 
@@ -874,6 +885,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
     updateCarsDrsState(state);
 
     const trackProposals: TrackCarProposal[] = [];
+    const aquaplaningEnabled = state.ruleset.requiredCapabilities.includes('wet_slick_aquaplaning');
 
     for (const car of state.cars) {
       if (car.status !== 'running') continue;
@@ -882,6 +894,9 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       }
 
       if (car.path !== 'track') {
+        if (aquaplaningEnabled && (car.aquaplaningRemainingMs ?? 0) > 0) {
+          car.aquaplaningRemainingMs = Math.max(0, car.aquaplaningRemainingMs! - dtMs);
+        }
         car.trafficState = 'clean_air';
         car.blockedByDriverId = null;
         car.blueFlagActive = false;
@@ -894,13 +909,17 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
 
       const driver = state.drivers[car.driverId]!;
       const team = teamMap.get(car.teamId)!;
+      if (aquaplaningEnabled) car.sectorIndex = findSectorIndex(state, car.lapDistanceM);
       const sectorWetness = state.track.sectorWetness[car.sectorIndex - 1] ?? avgWetness;
+      const aquaplaningMultiplier = aquaplaningEnabled
+        ? advanceAquaplaning(state, car, sectorWetness, dtMs, events, diagnostics)
+        : 1;
 
       const remainingRaceLaps = Math.max(
         0,
         state.scheduledLaps - car.completedLaps - car.lapDistanceM / Math.max(1, state.circuit.lengthM),
       );
-      const { speedMps: freeSpeedMps, nextRngState } = computeFreeSpeedMps({
+      const { speedMps, nextRngState } = computeFreeSpeedMps({
         car,
         driver,
         team,
@@ -914,6 +933,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
       });
       state.rngState = nextRngState;
 
+      const freeSpeedMps = speedMps * aquaplaningMultiplier;
       const ruleMultiplier = getEffectiveSpeedMultiplier(state, car);
       const ruleAdjustedSpeedMps = freeSpeedMps * ruleMultiplier;
       const proposedDeltaDistM = ruleAdjustedSpeedMps * (dtMs / 1000);

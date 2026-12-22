@@ -1,3 +1,4 @@
+import { estimateCrewReadiness } from '../pit/crewReadiness.js';
 import { readSegmentTiming } from './segmentTiming.js';
 import type {
   CarStandingView,
@@ -268,6 +269,26 @@ export function buildPlayerObservation(
       pitStops: car.pitStops,
       totalPitLossMs: car.totalPitLossMs,
       pitProgressNorm: car.pitProgressNorm,
+      ...(state.ruleset.requiredCapabilities.includes('pit_crew_readiness') && {
+        ...(car.isPlayer && {
+          pitCallIssuedAtMs: car.pitCallIssuedAtMs ?? null,
+          ...estimateCrewReadiness(state, car),
+        }),
+        ...(car.path !== 'track' && {
+          pitProgressMs: car.pitProgressMs,
+          pitTargetMs: car.pitTargetMs,
+          pitBoxServiceMs: car.pitBoxServiceMs,
+          pitBoxIsSlow: car.pitBoxIsSlow,
+          pitFromCompound: car.pitFromCompound,
+          pitEntryPosition: car.pitEntryPosition,
+          pitEntrySimTimeMs: car.pitEntrySimTimeMs,
+          pitWaitStartedMs: car.pitWaitStartedMs,
+        }),
+      }),
+      ...(state.ruleset.requiredCapabilities.includes('wet_slick_aquaplaning') && {
+        aquaplaningRemainingMs: car.aquaplaningRemainingMs,
+        aquaplaningCheckedKey: car.aquaplaningCheckedKey,
+      }),
       activePitCommandId: car.isPlayer ? car.activePitCommandId : null,
       pendingPitCompound: car.isPlayer ? car.pendingPitCompound : null,
       canCancelPit,
@@ -343,6 +364,9 @@ export function buildPlayerObservation(
     pitBoxStatus: {
       occupiedByDriverId: pitBoxStatus.occupiedByDriverId,
       queueDriverIds: [...pitBoxStatus.queueDriverIds],
+      ...(state.ruleset.requiredCapabilities.includes('pit_crew_readiness') && {
+        boxReadyAtMs: pitBoxStatus.boxReadyAtMs,
+      }),
     },
     objectives: state.objectives.map((o) => ({ ...o })),
     liveTelemetry: structuredClone(state.liveTelemetry),

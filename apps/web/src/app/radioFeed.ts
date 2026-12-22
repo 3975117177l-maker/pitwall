@@ -234,7 +234,7 @@ export class RadioFeedCurator {
           severity: 'high',
           category: 'player',
           tag: driverCode,
-          message: `确认本圈进站指令，准备换上 ${evt.payload.compound} 胎`,
+          message: `确认${evt.payload.nextLap ? '下圈' : '本圈'}进站指令，准备换上 ${evt.payload.compound} 胎`,
           dedupeKey: `box-acc:${evt.driverId}:${evt.payload.compound}`,
         };
       }
@@ -249,6 +249,17 @@ export class RadioFeedCurator {
           tag: driverCode,
           message: '在进站锁定点前取消进站，维持当前赛道策略',
           dedupeKey: `box-cancel:${evt.driverId}`,
+        };
+
+      case 'AQUAPLANING':
+        return {
+          id: evt.id,
+          simulationTimeMs: evt.simulationTimeMs,
+          severity: isPlayer ? 'critical' : 'strategic',
+          category: isPlayer ? 'player' : 'rival',
+          tag: `${driverCode}·积水打滑`,
+          message: evt.message,
+          dedupeKey: `aquaplaning:${evt.driverId}:${evt.payload.sectorIndex}`,
         };
 
       case 'TYRE_CLIFF_WARNING':
@@ -448,7 +459,7 @@ export class RadioFeedCurator {
           category: isPlayer ? 'player' : 'rival',
           tag: `${driverCode}·进站异常`,
           message: evt.message,
-          dedupeKey: `pit-issue:${evt.driverId}`,
+          dedupeKey: `pit-issue:${evt.driverId}${evt.payload.issueType === 'unprepared' ? '-unprepared' : ''}`,
         };
       }
 

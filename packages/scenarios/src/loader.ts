@@ -25,6 +25,8 @@ export const SUPPORTED_CAPABILITIES: ReadonlySet<RuleCapability> = new Set<RuleC
   'pit_rejoin_prediction',
   'team_orders',
   'dynamic_incidents',
+  'pit_crew_readiness',
+  'wet_slick_aquaplaning',
 ]);
 
 export class ScenarioValidationError extends Error {
@@ -136,6 +138,24 @@ export function validateScenarioBundle(
     );
   }
 
+  // Optional mechanics use bounded, finite configuration values; zero disables the corresponding effect.
+  if (ruleset.aquaplaningConfig !== undefined &&
+      (!ruleset.aquaplaningConfig || typeof ruleset.aquaplaningConfig !== 'object' || Array.isArray(ruleset.aquaplaningConfig))) {
+    throw new ScenarioValidationError('INVALID_DATA', 'Invalid aquaplaningConfig');
+  }
+  const optionalRanges: Array<[string, number | undefined, number]> = [
+    ['crewPrepLeadMs', circuit.pitLane.crewPrepLeadMs, 120_000],
+    ['unpreparedStopMaxPenaltyMs', circuit.pitLane.unpreparedStopMaxPenaltyMs, 120_000],
+    ['wetnessThreshold', ruleset.aquaplaningConfig?.wetnessThreshold, 1],
+    ['maxSlowdownMs', ruleset.aquaplaningConfig?.maxSlowdownMs, 60_000],
+    ['maxCumulativeDamageMs', ruleset.aquaplaningConfig?.maxCumulativeDamageMs, 60_000],
+  ];
+  for (const [name, value, max] of optionalRanges) {
+    if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > max)) {
+      throw new ScenarioValidationError('INVALID_DATA', `Invalid ${name}: expected 0..${max}`);
+    }
+  }
+
   // Validate optional raceControlSchedule entries
   for (const rcEvt of scenario.raceControlSchedule ?? []) {
     if (!Number.isFinite(rcEvt.atMs) || rcEvt.atMs < 0) {
@@ -148,7 +168,7 @@ export function validateScenarioBundle(
       throw new ScenarioValidationError('INVALID_DATA', `Invalid leader lap on ${rcEvt.id}`);
     }
     if (rcEvt.retireDriverId !== undefined && (
-      rcEvt.kind !== 'GLOBAL_SC_ON' ||
+      (rcEvt.kind !== 'GLOBAL_SC_ON' && rcEvt.kind !== 'GLOBAL_VSC_ON') ||
       !scenario.initialCars.some((car) => car.driverId === rcEvt.retireDriverId && !car.retirementReason)
     )) {
       throw new ScenarioValidationError('INVALID_DATA', `Invalid scheduled retirement on ${rcEvt.id}`);

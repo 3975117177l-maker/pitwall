@@ -624,3 +624,17 @@
   flex-shrink: 0;
 }
 
+
+
+.pit-crew-hint {
+  font-size: 10px;
+  line-height: 1.2;
+  color: #e6b566;
+  align-self: flex-end;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  text-align: right;
+}
+.pit-crew-hint.is-next_lap {
+  color: #a8b5c4;
+}

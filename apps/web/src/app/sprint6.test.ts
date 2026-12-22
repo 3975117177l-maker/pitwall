@@ -222,3 +222,37 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
     expect(hungary.mandatoryDryCompounds).toBe(2);
   });
 });
+
+describe('Advanced mechanics save envelope', () => {
+  it('restores an active BOX preparation clock and aquaplaning slowdown through the versioned controller API', () => {
+    const bundle = getHist2022Hungary01Bundle();
+    bundle.ruleset.requiredCapabilities.push('pit_crew_readiness', 'wet_slick_aquaplaning');
+    bundle.scenario.initialWeather.sectorWetness = [0.85, 0.85, 0.85];
+    bundle.scenario.initialWeather.rainIntensity = 1;
+    bundle.scenario.raceControlSchedule = [];
+    bundle.scenario.incidentConfig = { enabled: false };
+    const driverId = bundle.scenario.playerDriverIds[0];
+    const initialCar = bundle.scenario.initialCars.find(c => c.driverId === driverId)!;
+    initialCar.lapDistanceM = bundle.circuit.pitLane.commitPointM - 100;
+    const compound = initialCar.tyreInventory.find(s => s.available)!.compound;
+    let controller = new GameController(bundle, 1, 'casual');
+    for (let seed = 1; seed <= 100; seed++) {
+      controller = new GameController(bundle, seed, 'casual');
+      controller.boxDriver(driverId, compound);
+      if ((controller.getAuthoritativeStateForTests().cars.find(c => c.driverId === driverId)!.aquaplaningRemainingMs ?? 0) > 0) break;
+    }
+    const envelope = controller.exportSaveEnvelope(PRIMARY_SAVE_SLOT_ID, { [driverId]: compound });
+    const car = envelope.state.cars.find(c => c.driverId === driverId)!;
+    expect(car.pitCallIssuedAtMs).toBeGreaterThan(0);
+    expect(car.aquaplaningRemainingMs).toBeGreaterThan(0);
+    expect(car.aquaplaningCheckedKey).toContain(driverId);
+    const restored = new GameController(bundle, 999, 'casual');
+    expect(restored.restoreFromSaveEnvelope(bundle, JSON.parse(JSON.stringify(envelope))).ok).toBe(true);
+    restored.setPaused(false);
+    for (let i = 0; i < 20; i++) {
+      controller.tick(8);
+      restored.tick(8);
+    }
+    expect(restored.getAuthoritativeStateForTests()).toEqual(controller.getAuthoritativeStateForTests());
+  });
+});
