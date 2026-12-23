@@ -1,17 +1,19 @@
 import type { ScenarioBundle, ScenarioCatalogEntry } from '@pitwall/contracts';
 
+import { RAW_BUNDLE as HIST_2019_GERMANY_01_RAW } from './bundles/hist-2019-germany-01.js';
 import { RAW_BUNDLE as HIST_2022_HUNGARY_01_RAW } from './bundles/hist-2022-hungary-01.js';
 import { RAW_BUNDLE as HIST_2022_MONACO_01_RAW } from './bundles/hist-2022-monaco-01.js';
 import { RAW_BUNDLE as HIST_2022_SILVERSTONE_01_RAW } from './bundles/hist-2022-silverstone-01.js';
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
 import { PENDING_COVER_URLS, PENDING_RAW_SCENARIOS } from './pendingScenarios.js';
 
-export { HIST_2022_MONACO_01_RAW, HIST_2022_HUNGARY_01_RAW };
+export { HIST_2019_GERMANY_01_RAW, HIST_2022_MONACO_01_RAW, HIST_2022_HUNGARY_01_RAW };
 
 const RAW_SCENARIOS: Record<string, ScenarioBundle> = {
   'hist-2022-monaco-01': HIST_2022_MONACO_01_RAW,
   'hist-2022-hungary-01': HIST_2022_HUNGARY_01_RAW,
   'hist-2022-silverstone-01': HIST_2022_SILVERSTONE_01_RAW,
+  'hist-2019-germany-01': HIST_2019_GERMANY_01_RAW,
   ...PENDING_RAW_SCENARIOS,
 };
 

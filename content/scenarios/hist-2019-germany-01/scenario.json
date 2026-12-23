@@ -7941,8 +7941,8 @@
   ],
   "provenance": {
     "dataClass": "estimated",
-    "licenseStatus": "pending",
-    "sourceNote": "FIA 2019 German GP Race History Chart / Lap Analysis / Lap Chart / Pit Stop Summary；Jolpica 2019/11 results 与 pitstops 交叉核对；Pirelli 2019 German GP Race 胎段；bacinger/f1-circuits de-1932 (MIT, Copyright Tomislav Bacinger)。[ENGINEERING-ESTIMATE] 过线间位置、几何里程、胎耗、库存、性能、天气与赛控时钟为工程估算；仅本地研发。"
+    "licenseStatus": "licensed",
+    "sourceNote": "FIA 2019 German GP Race History Chart / Lap Analysis / Lap Chart / Pit Stop Summary；Jolpica 2019/11 results 与 pitstops 交叉核对；Pirelli 2019 German GP Race 胎段；bacinger/f1-circuits de-1932 (MIT, Copyright Tomislav Bacinger)。[ENGINEERING-ESTIMATE] 过线间位置、几何里程、胎耗、库存、性能、天气与赛控时钟为工程估算。"
   },
   "calibration": {
     "version": "germany-2019-preview-1",

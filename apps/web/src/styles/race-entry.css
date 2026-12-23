@@ -280,11 +280,44 @@
   }
 }
 
+@media (min-width: 1180px) {
+  .race-lobby-grid[data-card-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .race-lobby-grid[data-card-count="4"] .race-card-copy {
+    padding: 0 18px 16px;
+  }
+
+  .race-lobby-grid[data-card-count="4"] .race-card-copy strong {
+    font-size: clamp(19px, 1.85vw, 28px);
+  }
+
+  .race-lobby-grid[data-card-count="4"] .race-card-question {
+    font-size: 13px;
+  }
+
+  .race-lobby-grid[data-card-count="4"] .race-card-action {
+    padding: 0 18px;
+  }
+}
+
 @media (min-width: 761px) and (max-width: 1023px) {
   .race-lobby:has(.race-lobby-grid[data-card-count="3"]) .race-entry-wrap {
     height: auto;
   }
   .race-lobby .race-lobby-grid[data-card-count="3"] {
+    max-height: none;
+    grid-auto-rows: minmax(270px, auto);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1179px) {
+  .race-lobby:has(.race-lobby-grid[data-card-count="4"]) .race-entry-wrap {
+    height: auto;
+  }
+  .race-lobby .race-lobby-grid[data-card-count="4"] {
     max-height: none;
     grid-auto-rows: minmax(270px, auto);
   }

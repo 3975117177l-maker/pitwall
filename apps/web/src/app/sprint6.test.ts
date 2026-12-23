@@ -358,6 +358,7 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
       'hist-2022-monaco-01',
       'hist-2022-hungary-01',
       'hist-2022-silverstone-01',
+      'hist-2019-germany-01',
     ]);
     for (const entry of scenarios) {
       expect(entry.briefing.length).toBeGreaterThan(20);

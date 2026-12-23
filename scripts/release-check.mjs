@@ -67,6 +67,7 @@ try {
   const hasPublicMonaco = allJs.includes('hist-2022-monaco-01');
   const hasPublicHungary = allJs.includes('hist-2022-hungary-01');
   const hasPublicSilverstone = allJs.includes('hist-2022-silverstone-01');
+  const hasPublicGermany = allJs.includes('hist-2019-germany-01');
   const silverstoneReleaseFiles = ['images/silverstone-hero.jpg', 'licenses/f1-circuits-MIT.txt'];
 
   if (leakedPendingIds.length > 0) {
@@ -75,8 +76,8 @@ try {
   if (leakedSyntheticIds.length > 0) {
     failures.push(`Removed synthetic test fixtures leaked into public dist: ${leakedSyntheticIds.join(', ')}`);
   }
-  if (!hasPublicMonaco || !hasPublicHungary || !hasPublicSilverstone) {
-    failures.push('Expected licensed Monaco, Hungary, and Silverstone scenarios in public dist');
+  if (!hasPublicMonaco || !hasPublicHungary || !hasPublicSilverstone || !hasPublicGermany) {
+    failures.push('Expected licensed Monaco, Hungary, Silverstone, and Germany scenarios in public dist');
   }
   for (const file of silverstoneReleaseFiles) {
     if (!fs.existsSync(path.join(rootDir, 'apps/web/dist', file))) {
@@ -112,6 +113,7 @@ try {
           hasPublicMonaco,
           hasPublicHungary,
           hasPublicSilverstone,
+          hasPublicGermany,
         },
         bundleBudgets: sizes,
         steps: checks.map((c) => ({ label: c.label, durationMs: c.durationMs })),

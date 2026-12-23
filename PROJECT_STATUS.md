@@ -2,7 +2,7 @@
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
 - 当前阶段：**Sprint 6 及跨设备适配版已正式上线；全局赞助入口已完成本地评审版，等待用户确认**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
-- 当前新增关卡：**2022 英国大奖赛银石 L38 接管 1.0.0**。项目方于 2026-12-17 确认赛事计时衍生数据和封面均可公开再分发，赛事数据状态为 `licensed`。公开包包含摩纳哥、匈牙利和银石三站。
+- 当前新增关卡：**2019 德国大奖赛 · 霍根海姆 L25 接管 1.0.0**（已由项目方于 2026-12-23 确认公开发布，状态 `licensed`）。当前公开包共 4 站：2022 摩纳哥、2022 匈牙利、2022 英国银石、2019 德国霍根海姆。
 - 研究、规范与审查报告：
   - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
   - [2022 银石研发预览、数据授权与对照实测](docs/reports/SILVERSTONE_2022_PREVIEW.md)
@@ -53,14 +53,6 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-23，本地预览分支 `preview/germany-2019` 已同步合入最新 `main@104f66d`（含 4 项 Bug 修复、空格暂停、原生赛场音效、每站独立存档+最佳战绩、赛事包按需动态懒加载，以及 2019 德国站按需懒加载目录接入）；**2019 德国大奖赛待授权研发预览与两项新引擎机制继续仅保留在本地 `preview/germany-2019`，未推送或公开发布**。
-- **两项通用模拟引擎机制与 VSC 退赛扩展（`f1156bf`，由能力开关控制，旧 3 站逐位零回归）**：
-  1. `pit_crew_readiness`（[crewReadiness.ts](packages/simulation/src/pit/crewReadiness.ts)、[pitModel.ts](packages/simulation/src/pit/pitModel.ts)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)）：保留 `commitPointM` 锁定点与 `CANCEL_PIT` 语义；按 BOX 接受至工位服务开始的有效赛时计算线性封顶备胎准备罚时，修正延长停站进度并同步策略预测分支、Worker 缓存键与底部控制台「备胎仓促 / 下圈进站」提示。
-  2. `wet_slick_aquaplaning`（[aquaplaning.ts](packages/simulation/src/pace/aquaplaning.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)）：限绿旗态、独立命名随机流、按每车每圈每赛段判定干胎高湿打滑风险，在交通求解前缩放自由速度自然产生降速失时与封顶轻损。
-  3. 通用扩展 [loader.ts](packages/scenarios/src/loader.ts) 与 `engine.ts` 支持 `GLOBAL_VSC_ON` 携带 `retireDriverId`。
-- **2019 德国大奖赛 · 霍根海姆研发预览（`licenseStatus: pending` 隔离于 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 与 [pendingScenarios.web.ts](packages/scenarios/src/pendingScenarios.web.ts)）**：
-  - 离线可复现构建脚本 [build_germany_2019_preview.py](tools/data-pipeline/scenarios/build_germany_2019_preview.py)、五文件关卡包 [content/scenarios/hist-2019-germany-01/](content/scenarios/hist-2019-germany-01/)、反事实评估脚本 [evaluate-germany-2019.mjs](scripts/evaluate-germany-2019.mjs) 与研发报告 [docs/reports/GERMANY_2019_PREVIEW.md](docs/reports/GERMANY_2019_PREVIEW.md)。
-- **主线同步与验证**：
-  - 公开主线 `main@104f66d` 已推送至 `origin/main`；
-  - `preview/germany-2019` 已同步接入 4 项 Bug 修复、空格暂停、Web Audio 赛场音效、分站独立存档与最佳战绩，以及 `@pitwall/scenarios/web` 按需动态懒加载（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 通过 `pendingScenarios.web.disabled.ts` 严格零泄漏）。
-- **未运行/阶段门与下一步**：实体手机/Safari 手动试玩未运行；当前处于 `pending` 人工试玩与授权评审阶段门，待用户试玩确认手感、衍生数据公开授权与 2019 德国站封面图后，再决定是否切为 `licensed` 合入 `main` 上线。本地试玩启动命令：`VITE_ENABLE_PENDING_SCENARIOS=true npm run dev`。
+- 日期 2026-12-23，**2019 德国大奖赛（`hist-2019-germany-01`）与两项通用引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）已正式转正 `licensed` 并合入 `main` 推送上线**，公开大厅升级为 4 站单排响应式卡片（桌面 `1280×720`~`1920×1080` 严格零滚动）。
+- **验证结果**：`npm run verify`（14 文件 / 126 测试全通过，4 站 `scenarios:validate` 全通过，`hist-2019-germany-01` 内容哈希 `be5b8a242945021b`）；真实 Chrome `node tests/e2e/sprint6-browser.mjs` 4 站公开大厅全流程 0 报错通过。
+- **下一步**：立即推进 FUI 光学层级改造与三大 L2 精密弹出系统（F1 赛车工程实时监控 / 动态气象雷达 / 精密进站换胎动画与手动换胎交互）。
