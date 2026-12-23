@@ -239,8 +239,8 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       canvas.height = H;
     }
 
-    // 1. Dark cartographic terrain base + subtle topographic elevation contour loops
-    ctx.fillStyle = '#03080f';
+    // 1. Unified flat dark cartographic terrain base (matches Pitwall --panel-well)
+    ctx.fillStyle = '#0c1016';
     ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = 'rgba(123, 232, 228, 0.07)';

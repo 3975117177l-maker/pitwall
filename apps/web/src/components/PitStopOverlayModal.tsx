@@ -467,8 +467,8 @@ export function PitStopOverlayModal({
                 data-testid="pitbox-animation-svg"
               >
                 {/* Garage Bay & Tyre Racks */}
-                <rect x="0" y="0" width="740" height="78" fill="#060e17" />
-                <line x1="0" y1="78" x2="740" y2="78" stroke="rgba(123, 232, 228, 0.34)" strokeWidth="1.4" />
+                <rect x="0" y="0" width="740" height="78" fill="#0c1016" />
+                <line x1="0" y1="78" x2="740" y2="78" stroke="rgba(203, 213, 225, 0.22)" strokeWidth="1.4" />
                 <text x="16" y="22" fill="#6e8598" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight={700}>
                   GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound})
                 </text>
@@ -480,7 +480,7 @@ export function PitStopOverlayModal({
                 ))}
 
                 {/* Pit Working Lane & Fast Lane */}
-                <rect x="0" y="78" width="740" height="196" fill="#0a121b" />
+                <rect x="0" y="78" width="740" height="196" fill="#11161f" />
                 {/* Entry & Exit Guide Spline Dashed Traces */}
                 <path
                   d="M 42 234 C 195 234, 250 146, 370 146 C 492 146, 538 234, 725 234"

@@ -37,7 +37,7 @@
 }
 
 .timing-table tr.is-player {
-  background: linear-gradient(90deg, var(--panel-hover), var(--panel-elev));
+  background: var(--panel-elev);
   cursor: pointer;
 }
 
@@ -202,7 +202,7 @@
 }
 
 .timing-table tr.is-selected {
-  background: linear-gradient(90deg, var(--control-selected), var(--panel-hover));
+  background: var(--control-selected);
   box-shadow: inset 2px 0 var(--brand);
 }
 

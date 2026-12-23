@@ -55,7 +55,7 @@ function AtlasTelemetryStrip({ samples }: { samples: TraceSample[] }) {
       .join(' ');
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 68, display: 'block', background: '#04080e', border: '1px solid rgba(123, 232, 228, 0.16)' }}>
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 68, display: 'block', background: '#0c1016', border: '1px solid var(--border-subtle)' }}>
       {[0.25, 0.5, 0.75].map((g) => (
         <line key={g} x1="0" y1={h * g} x2={w} y2={h * g} stroke="rgba(123, 232, 228, 0.08)" strokeWidth="0.8" />
       ))}

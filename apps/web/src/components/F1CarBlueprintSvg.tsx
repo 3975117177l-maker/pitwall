@@ -1,5 +1,4 @@
 import type { CarStandingView } from '@pitwall/contracts';
-import { useId } from 'react';
 import type { CarEngineeringTelemetrySnapshot, SubsystemHealthTone } from '../app/carEngineeringTelemetry.js';
 import { COMPOUND_META } from './format.js';
 
@@ -269,7 +268,6 @@ export function OrthographicF1Blueprint({
   car: CarStandingView;
   telemetry: CarEngineeringTelemetrySnapshot;
 }) {
-  const uid = useId();
   const compound = COMPOUND_META[car.tyreCompound];
   const [fl, fr, rl, rr] = telemetry.corners;
   const fwStroke = telemetry.aero.frontWing.tone === 'nominal' ? '#e6f4f7' : toneColor(telemetry.aero.frontWing.tone);
@@ -301,14 +299,6 @@ export function OrthographicF1Blueprint({
       aria-label={`${car.driverCode} FIA 真实毫米比例正交双视图工程 CAD 制图`}
       data-testid="car-engineering-cad"
     >
-      <defs>
-        <linearGradient id={`hull-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#122334" />
-          <stop offset="50%" stopColor="#091521" />
-          <stop offset="100%" stopColor="#102030" />
-        </linearGradient>
-      </defs>
-
       {/* ==================== ORTHOGRAPHIC DATUM PROJECTION LINES (TOP <-> SIDE ALIGNED!) ==================== */}
       <g stroke="rgba(123, 232, 228, 0.24)" strokeWidth="0.65" fontFamily="var(--font-mono)">
         {/* Vertical Axle Projection Lines connecting Top Plan & Side Elevation */}
@@ -335,7 +325,7 @@ export function OrthographicF1Blueprint({
       {/* ==================== TOP VIEW: TRUE FIA 1:10MM PLAN CHASSIS ==================== */}
       <g transform={`translate(${OX}, ${CY})`}>
         <F1TopDownChassisGeometry
-          hullFill={`url(#hull-${uid})`}
+          hullFill="#141c28"
           fwStroke={fwStroke}
           floorStroke={floorStroke}
           rwStroke={rwStroke}
@@ -433,7 +423,7 @@ export function OrthographicF1Blueprint({
         {/* Drooping Nose Cone + Survival Cell + Airbox + Shark Fin Engine Cover */}
         <path
           d={`M ${OX + 2} ${Z0 - 16} C ${OX + 46} ${Z0 - 22}, ${OX + 114} ${Z0 - 42}, ${OX + 182} ${Z0 - 57} L ${OX + 244} ${Z0 - 61} L ${OX + 266} ${Z0 - 56} L ${OX + 322} ${Z0 - 58} L ${OX + 328} ${Z0 - 93} C ${OX + 332} ${Z0 - 95}, ${OX + 350} ${Z0 - 95}, ${OX + 366} ${Z0 - 89} L ${OX + 464} ${Z0 - 70} L ${OX + 494} ${Z0 - 48} L ${OX + 538} ${Z0 - 36} L ${OX + 538} ${Z0 - 24} L ${OX + 474} ${Z0 - 14} L ${OX + 188} ${Z0 - 14} L ${OX + 112} ${Z0 - 26} C ${OX + 66} ${Z0 - 18}, ${OX + 28} ${Z0 - 11}, ${OX + 2} ${Z0 - 13} Z`}
-          fill={`url(#hull-${uid})`}
+          fill="#141c28"
           stroke="#e8f5f8"
           strokeWidth="1.35"
         />
