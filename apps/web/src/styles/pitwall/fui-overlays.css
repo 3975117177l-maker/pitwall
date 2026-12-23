@@ -1,9 +1,9 @@
 /* ============================================================================
-   FUI Tactical Layered Architecture (Pacific Rim x Top Gun Darkstar x F1 ATLAS)
-   L1 Optical Pitwall Accents + L2 Smooth Pop-out Engineering/Radar/Pit Overlays
+   FUI Tactical Layered Architecture (Non-Blocking Docked Drawer + Pit Box Stage)
+   Keeps Timing Tower, Track Map, Top Control Bar & Dual-Car Dock visible & live!
    ============================================================================ */
 
-/* L1 Optical Framing Enhancements on Pitwall Panels (zero layout box growth) */
+/* L1 Optical Framing on Pitwall Panels (zero layout box growth) */
 .pitwall-shell .panel {
   position: relative;
   background-image:
@@ -36,14 +36,6 @@
   box-shadow: 0 4px 16px rgba(0, 4, 10, 0.72);
 }
 
-/* L1 Tactical Layer Triggers inside TopControlBar */
-.fui-layer-triggers {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-}
-
 .fui-layer-btn {
   display: inline-flex;
   align-items: center;
@@ -52,7 +44,7 @@
   padding: 0 9px;
   border: 1px solid var(--fui-cyan-line);
   border-radius: 2px;
-  background: rgba(7, 16, 26, 0.85);
+  background: rgba(7, 16, 26, 0.88);
   color: var(--fui-cyan);
   font-size: 11px;
   font-weight: 600;
@@ -62,22 +54,22 @@
 }
 
 .fui-layer-btn:hover:not(:disabled) {
-  background: rgba(123, 232, 228, 0.14);
+  background: rgba(123, 232, 228, 0.16);
   border-color: var(--fui-cyan-strong);
   color: #ffffff;
 }
 
 .fui-layer-btn[aria-expanded='true'],
 .fui-layer-btn.is-active {
-  background: rgba(123, 232, 228, 0.2);
+  background: rgba(123, 232, 228, 0.22);
   border-color: var(--fui-cyan);
   color: #ffffff;
   box-shadow: inset 0 -2px 0 var(--fui-cyan);
 }
 
 .fui-layer-btn.is-alert {
-  border-color: rgba(240, 68, 56, 0.65);
-  background: rgba(225, 6, 0, 0.18);
+  border-color: rgba(240, 68, 56, 0.7);
+  background: rgba(225, 6, 0, 0.2);
   color: #ffd0cc;
 }
 
@@ -100,122 +92,116 @@
 }
 
 /* ============================================================================
-   L2 Tactical Pop-Out Layer Shell (Smooth Hardware Spring Reveal)
+   L2 Non-Blocking Side-Docked Tactical Drawer (Zero Main-Map Obstruction!)
+   Overlays ONLY the right strategy lane by default; TopBar, Timing Tower,
+   Track Map & Dual-Car Dock remain 100% visible and interactive.
    ============================================================================ */
-.fui-overlay-backdrop {
+.fui-dock-host {
   position: fixed;
-  inset: 0;
-  z-index: 90;
+  top: 54px;
+  right: 8px;
+  bottom: 106px;
+  width: min(506px, 36.5vw);
+  z-index: 75;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  background: rgba(2, 6, 12, 0.76);
-  backdrop-filter: blur(8px);
-  animation: fuiBackdropIn 180ms var(--race-ease) both;
+  pointer-events: none;
+  animation: fuiDockSlideIn 210ms var(--race-ease) both;
 }
 
-@keyframes fuiBackdropIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.fui-dock-host.is-expanded {
+  top: 54px;
+  left: 14px;
+  right: 14px;
+  bottom: 106px;
+  width: auto;
+  justify-content: center;
+}
+
+.fui-dock-host.is-pit-stage {
+  top: 54px;
+  right: 8px;
+  bottom: 106px;
+  width: min(548px, 39vw);
+}
+
+.fui-dock-host.is-pit-stage.is-expanded {
+  left: 16px;
+  right: 16px;
+  width: auto;
+}
+
+@keyframes fuiDockSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .fui-overlay-panel {
+  pointer-events: auto;
   position: relative;
-  width: min(1240px, 100%);
-  max-height: min(88vh, 840px);
+  width: 100%;
+  height: 100%;
+  max-width: 1220px;
   display: flex;
   flex-direction: column;
-  background: #060b11;
+  background: rgba(5, 10, 16, 0.96);
   border: 1px solid var(--fui-cyan-strong);
   box-shadow:
-    0 28px 80px rgba(0, 3, 8, 0.92),
-    inset 0 0 0 1px rgba(123, 232, 228, 0.12),
-    0 0 0 1px rgba(4, 7, 11, 0.9);
+    -18px 0 48px rgba(0, 3, 8, 0.82),
+    0 18px 50px rgba(0, 3, 8, 0.85),
+    inset 0 0 0 1px rgba(123, 232, 228, 0.12);
+  backdrop-filter: blur(10px);
   overflow: hidden;
-  animation: fuiPanelReveal 220ms var(--race-ease) both;
-}
-
-.fui-overlay-panel.is-compact-modal {
-  width: min(1040px, 100%);
-}
-
-.fui-overlay-panel.is-pit-modal {
-  width: min(980px, 100%);
-}
-
-/* Non-blocking floating HUD mode for auto-popped live pit stops (keeps TopBar & DualCarCommands clickable) */
-.fui-floating-pit-host {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: 108px;
-  z-index: 80;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.fui-floating-pit-host .fui-overlay-panel {
-  pointer-events: auto;
-  width: min(820px, 100%);
-  max-height: min(64vh, 520px);
 }
 
 /* Precision Pacific Rim / Darkstar Corner Brackets */
-.fui-overlay-panel::before,
-.fui-overlay-panel::after {
+.fui-overlay-panel::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 5;
-}
-
-.fui-overlay-panel::before {
+  z-index: 6;
   background:
-    linear-gradient(90deg, var(--fui-cyan) 0 16px, transparent 16px) top left / 16px 2px no-repeat,
-    linear-gradient(180deg, var(--fui-cyan) 0 16px, transparent 16px) top left / 2px 16px no-repeat,
-    linear-gradient(270deg, var(--fui-cyan) 0 16px, transparent 16px) top right / 16px 2px no-repeat,
-    linear-gradient(180deg, var(--fui-cyan) 0 16px, transparent 16px) top right / 2px 16px no-repeat,
-    linear-gradient(90deg, var(--fui-cyan) 0 16px, transparent 16px) bottom left / 16px 2px no-repeat,
-    linear-gradient(0deg, var(--fui-cyan) 0 16px, transparent 16px) bottom left / 2px 16px no-repeat,
-    linear-gradient(270deg, var(--fui-cyan) 0 16px, transparent 16px) bottom right / 16px 2px no-repeat,
-    linear-gradient(0deg, var(--fui-cyan) 0 16px, transparent 16px) bottom right / 2px 16px no-repeat;
-}
-
-@keyframes fuiPanelReveal {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.982);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+    linear-gradient(90deg, var(--fui-cyan) 0 14px, transparent 14px) top left / 14px 2px no-repeat,
+    linear-gradient(180deg, var(--fui-cyan) 0 14px, transparent 14px) top left / 2px 14px no-repeat,
+    linear-gradient(270deg, var(--fui-cyan) 0 14px, transparent 14px) top right / 14px 2px no-repeat,
+    linear-gradient(180deg, var(--fui-cyan) 0 14px, transparent 14px) top right / 2px 14px no-repeat,
+    linear-gradient(90deg, var(--fui-cyan) 0 14px, transparent 14px) bottom left / 14px 2px no-repeat,
+    linear-gradient(0deg, var(--fui-cyan) 0 14px, transparent 14px) bottom left / 2px 14px no-repeat,
+    linear-gradient(270deg, var(--fui-cyan) 0 14px, transparent 14px) bottom right / 14px 2px no-repeat,
+    linear-gradient(0deg, var(--fui-cyan) 0 14px, transparent 14px) bottom right / 2px 14px no-repeat;
 }
 
 .fui-overlay-rail {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 16px;
-  background: #0a141f;
+  gap: 8px;
+  padding: 5px 12px;
+  background: #0a1520;
   border-bottom: 1px solid var(--fui-cyan-line);
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--fui-cyan);
   text-transform: uppercase;
+  flex-shrink: 0;
 }
 
 .fui-rail-left,
 .fui-rail-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fui-rail-tag {
@@ -227,7 +213,7 @@
 }
 
 .fui-rail-tag.is-critical {
-  background: rgba(225, 6, 0, 0.24);
+  background: rgba(225, 6, 0, 0.25);
   border-left-color: #ff3b30;
   color: #ffd5d2;
 }
@@ -242,37 +228,39 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 10px 16px;
-  background: #081018;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #071019;
   border-bottom: 1px solid rgba(123, 232, 228, 0.14);
+  flex-shrink: 0;
 }
 
 .fui-overlay-title-wrap {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  flex-wrap: wrap;
 }
 
 .fui-overlay-title-wrap h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   color: #f4f9fb;
-  letter-spacing: 0.01em;
 }
 
 .fui-overlay-subtitle {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fui-overlay-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -283,13 +271,13 @@
 }
 
 .fui-seg-switch button {
-  height: 28px;
-  padding: 0 11px;
+  height: 26px;
+  padding: 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -300,13 +288,14 @@
 }
 
 .fui-close-btn {
-  height: 28px;
-  padding: 0 11px;
+  height: 26px;
+  padding: 0 9px;
   border: 1px solid var(--fui-cyan-line);
   background: rgba(123, 232, 228, 0.08);
   color: #e6f4f7;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .fui-close-btn:hover {
@@ -318,44 +307,33 @@
 .fui-overlay-body {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 16px 16px;
-  background:
-    radial-gradient(circle at 50% 0%, rgba(58, 150, 155, 0.08), transparent 56%),
-    linear-gradient(180deg, #060b11, #04070b);
+  padding: 10px 12px 12px;
+  background: linear-gradient(180deg, #060c13, #04070b);
 }
 
-/* ============================================================================
-   MODULE 1: Real F1 Car Engineering Telemetry Monitor (ATLAS x APXGP CAD)
-   ============================================================================ */
-.eng-grid {
-  display: grid;
-  grid-template-columns: 270px minmax(0, 1fr) 290px;
-  gap: 12px;
-  align-items: stretch;
-}
-
+/* Shared Telemetry Cards */
 .eng-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .eng-block {
-  background: #081018;
+  background: #08111a;
   border: 1px solid rgba(123, 232, 228, 0.16);
-  padding: 10px 12px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .eng-block-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 6px;
+  gap: 6px;
+  padding-bottom: 5px;
   border-bottom: 1px solid rgba(123, 232, 228, 0.12);
 }
 
@@ -363,7 +341,7 @@
   margin: 0;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--fui-cyan);
   text-transform: uppercase;
 }
@@ -374,7 +352,6 @@
   color: var(--muted);
 }
 
-/* Status Tones */
 .eng-tone-nominal { color: #34d399; }
 .eng-tone-caution { color: #eab308; }
 .eng-tone-critical { color: #ff4d45; }
@@ -394,48 +371,68 @@
 .eng-badge.is-caution { color: #facc15; background: rgba(234, 179, 8, 0.14); }
 .eng-badge.is-critical { color: #ff6b63; background: rgba(225, 6, 0, 0.22); }
 
-/* Center CAD Blueprint Well */
-.eng-cad-stage {
-  background:
-    linear-gradient(rgba(123, 232, 228, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(123, 232, 228, 0.045) 1px, transparent 1px),
-    #04080d;
-  background-size: 24px 24px;
-  border: 1px solid var(--fui-cyan-line);
-  padding: 10px;
+.eng-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.eng-kv-row span { color: var(--muted); }
+.eng-kv-row strong { font-family: var(--font-mono); font-weight: 700; color: #f3f7f9; }
+
+.eng-bar-track {
+  height: 5px;
+  background: #0c1722;
+  border: 1px solid rgba(123, 232, 228, 0.12);
+  overflow: hidden;
+}
+
+.eng-bar-fill {
+  height: 100%;
+  background: var(--fui-cyan);
+  transition: width 160ms linear;
+}
+.eng-bar-fill.is-nominal { background: #34d399; }
+.eng-bar-fill.is-caution { background: #eab308; }
+.eng-bar-fill.is-critical { background: #ef4444; }
+
+.eng-sub-note {
+  font-size: 10px;
+  color: var(--subtle);
+  line-height: 1.45;
+}
+
+/* ============================================================================
+   MODULE 1: Real F1 Orthographic CAD & McLaren ATLAS Telemetry
+   ============================================================================ */
+.eng-stack {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  flex: 1;
 }
 
-.eng-live-kpis {
+.is-expanded .eng-stack {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  gap: 12px;
+  align-items: start;
 }
 
-.eng-kpi {
-  background: rgba(9, 17, 26, 0.9);
-  border: 1px solid rgba(123, 232, 228, 0.15);
-  border-left: 2px solid var(--fui-cyan);
-  padding: 6px 8px;
+.eng-cad-sheet {
+  background:
+    linear-gradient(rgba(123, 232, 228, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(123, 232, 228, 0.055) 1px, transparent 1px),
+    linear-gradient(rgba(123, 232, 228, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(123, 232, 228, 0.025) 1px, transparent 1px),
+    #040911;
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
+  border: 1px solid var(--fui-cyan-line);
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-
-.eng-kpi span {
-  font-size: 10px;
-  color: var(--subtle);
-  letter-spacing: 0.04em;
-}
-
-.eng-kpi strong {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 700;
-  color: #f4f9fb;
+  gap: 6px;
 }
 
 .eng-cad-svg {
@@ -444,17 +441,35 @@
   display: block;
 }
 
-/* 4-Corner Tyre & Brake Matrix */
+.eng-live-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.eng-kpi {
+  background: #071019;
+  border: 1px solid rgba(123, 232, 228, 0.14);
+  border-left: 2px solid var(--fui-cyan);
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.eng-kpi span { font-size: 9.5px; color: var(--subtle); }
+.eng-kpi strong { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: #f4f9fb; }
+
 .eng-corner-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .eng-corner-cell {
-  background: #050a10;
+  background: #050b12;
   border: 1px solid rgba(123, 232, 228, 0.14);
-  padding: 7px 8px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -466,65 +481,47 @@
 .eng-corner-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
   color: var(--fui-cyan);
 }
 
-.eng-kv-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 11px;
+.eng-ir-zones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
 }
 
-.eng-kv-row span {
-  color: var(--muted);
-}
-
-.eng-kv-row strong {
+.eng-ir-pill {
+  padding: 2px 3px;
+  text-align: center;
   font-family: var(--font-mono);
+  font-size: 9.5px;
   font-weight: 700;
-  color: #f3f7f9;
+  background: rgba(123, 232, 228, 0.1);
+  border: 1px solid rgba(123, 232, 228, 0.2);
+  color: #e6f6f9;
 }
 
-/* Telemetry Bar Meters */
-.eng-bar-track {
-  height: 5px;
-  background: #0c1722;
-  border: 1px solid rgba(123, 232, 228, 0.12);
-  overflow: hidden;
-}
+.eng-ir-pill.is-hot { background: rgba(240, 78, 20, 0.24); border-color: rgba(240, 78, 20, 0.65); color: #ffd4c2; }
+.eng-ir-pill.is-cold { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+.eng-ir-pill.is-opt { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
 
-.eng-bar-fill {
-  height: 100%;
-  background: var(--fui-cyan);
-  transition: width 180ms linear;
-}
-
-.eng-bar-fill.is-nominal { background: #34d399; }
-.eng-bar-fill.is-caution { background: #eab308; }
-.eng-bar-fill.is-critical { background: #ef4444; }
-
-.eng-aero-list,
-.eng-pu-list {
-  display: flex;
-  flex-direction: column;
+.eng-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
 .eng-sub-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 3px;
+  padding: 5px 7px;
   background: #050a10;
   border: 1px solid rgba(123, 232, 228, 0.11);
 }
-
 .eng-sub-row.is-caution { border-left: 2px solid #eab308; }
 .eng-sub-row.is-critical { border-left: 2px solid #ef4444; background: rgba(66, 8, 8, 0.28); }
 .eng-sub-row.is-nominal { border-left: 2px solid #34d399; }
@@ -537,23 +534,23 @@
   font-size: 11px;
 }
 
-.eng-sub-note {
-  font-size: 10px;
-  color: var(--subtle);
+/* ============================================================================
+   MODULE 2: Official NEXRAD / Météo-France Doppler Weather Radar
+   ============================================================================ */
+.radar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-/* ============================================================================
-   MODULE 2: Dynamic Weather Radar (Apple Weather x FIA Meteo)
-   ============================================================================ */
-.radar-layout {
+.is-expanded .radar-stack {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) 310px;
-  gap: 14px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.5fr) 320px;
+  gap: 12px;
+  align-items: start;
 }
 
 .radar-canvas-shell {
-  position: relative;
   background: #040910;
   border: 1px solid var(--fui-cyan-line);
   display: flex;
@@ -567,47 +564,54 @@
 
 .radar-canvas {
   width: 100%;
-  height: 410px;
+  height: 310px;
   display: block;
 }
 
-.radar-legend-bar {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: rgba(4, 9, 16, 0.88);
-  border: 1px solid rgba(123, 232, 228, 0.28);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--muted);
+.is-expanded .radar-canvas {
+  height: 440px;
 }
 
-.radar-legend-gradient {
-  width: 116px;
-  height: 7px;
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.45), #0ea5e9 28%, #22c55e 52%, #eab308 75%, #ef4444 90%, #d946ef);
+.radar-dbz-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  background: #060e17;
+  border-top: 1px solid rgba(123, 232, 228, 0.14);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.radar-dbz-swatches {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  height: 8px;
+}
+
+.radar-dbz-labels {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  color: var(--subtle);
+  text-align: center;
 }
 
 .radar-scrubber-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  background: #08111b;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #08121d;
   border-top: 1px solid var(--fui-cyan-line);
 }
 
 .radar-play-btn {
-  height: 30px;
-  padding: 0 12px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--fui-cyan-strong);
   background: rgba(123, 232, 228, 0.14);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -616,7 +620,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .radar-slider {
@@ -629,24 +633,24 @@
   display: flex;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--subtle);
 }
 
 .radar-prob-chart {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  gap: 5px;
   align-items: end;
-  height: 108px;
-  padding-top: 8px;
+  height: 84px;
+  padding-top: 4px;
 }
 
 .radar-prob-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   height: 100%;
   justify-content: flex-end;
 }
@@ -662,98 +666,163 @@
 
 .radar-prob-bar {
   width: 100%;
-  background: linear-gradient(180deg, #7be8e4, #0284c7);
-  transition: height 180ms var(--race-ease);
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
 }
-
-.radar-prob-bar.is-heavy {
-  background: linear-gradient(180deg, #facc15, #f97316);
-}
+.radar-prob-bar.is-mod { background: linear-gradient(180deg, #4ade80, #16a34a); }
+.radar-prob-bar.is-heavy { background: linear-gradient(180deg, #facc15, #f97316); }
+.radar-prob-bar.is-storm { background: linear-gradient(180deg, #f43f5e, #c026d3); }
 
 .radar-prob-col span {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--muted);
 }
 
 /* ============================================================================
-   MODULE 3: Precision Pit Stop Animation & Manual Pit Crew Control
+   MODULE 3: Continuous 60fps Pit Box Spline Animation & Interactive Manual Pit
    ============================================================================ */
-.pitbox-layout {
+.pitbox-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.is-expanded .pitbox-stack {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) 280px;
-  gap: 14px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.55fr) 310px;
+  gap: 12px;
+  align-items: start;
 }
 
 .pitbox-stage {
   background: #04080e;
   border: 1px solid var(--fui-cyan-line);
-  padding: 10px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pitbox-svg {
   width: 100%;
   height: auto;
+  max-height: 215px;
   display: block;
+}
+
+.fui-dock-host.is-expanded .pitbox-svg {
+  max-height: none;
 }
 
 .pitbox-telemetry-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
-.pitbox-manual-panel {
+.pitbox-step-banner {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  padding: 8px 10px;
+  background: rgba(123, 232, 228, 0.08);
+  border: 1px solid var(--fui-cyan-line);
+  border-left: 3px solid var(--fui-cyan);
+  font-size: 12px;
+  color: #eaf7fa;
+}
+
+.pitbox-step-banner.is-action {
+  background: rgba(234, 179, 8, 0.14);
+  border-color: rgba(234, 179, 8, 0.45);
+  border-left-color: #eab308;
+  color: #fef08a;
+}
+
+.pitbox-step-banner.is-go {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.55);
+  border-left-color: #22c55e;
+  color: #bbf7d0;
+}
+
+.pitbox-step-banner.is-danger {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.65);
+  border-left-color: #ef4444;
+  color: #fecaca;
 }
 
 .pitbox-wheel-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pitbox-wheel-btn {
-  padding: 10px 8px;
+  padding: 6px 6px;
   border: 1px solid var(--fui-cyan-line);
   background: #071019;
   color: #e6f4f7;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   font-family: var(--font-mono);
   font-size: 11px;
+  transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.pitbox-wheel-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pitbox-wheel-btn.is-ready-unlock {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.pitbox-wheel-btn.is-ready-fit {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
 }
 
 .pitbox-wheel-btn.is-locked {
   border-color: #34d399;
-  background: rgba(52, 211, 153, 0.16);
+  background: rgba(52, 211, 153, 0.18);
   color: #86efac;
 }
 
-.pitbox-wheel-btn.is-active {
-  border-color: #eab308;
-  background: rgba(234, 179, 8, 0.16);
-  color: #fef08a;
+.pitbox-action-btn {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid #f59e0b;
+  background: linear-gradient(180deg, #d97706, #b45309);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .pitbox-release-btn {
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
   border: 1px solid #34d399;
   background: linear-gradient(180deg, #16a34a, #15803d);
   color: #ffffff;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.3);
+}
+
+.pitbox-release-btn.is-traffic-warn {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #dc2626, #991b1b);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
 }
 
 .pitbox-release-btn:disabled {
@@ -763,29 +832,24 @@
   box-shadow: none;
 }
 
-/* Responsive adjustments for L2 tactical overlays */
-@media (max-width: 1120px) {
-  .eng-grid {
+/* Responsive mobile fallback */
+@media (max-width: 960px) {
+  .fui-dock-host,
+  .fui-dock-host.is-pit-stage {
+    top: 54px;
+    left: 6px;
+    right: 6px;
+    bottom: 8px;
+    width: auto;
+  }
+  .is-expanded .eng-stack,
+  .is-expanded .radar-stack,
+  .is-expanded .pitbox-stack,
+  .eng-two-col {
     grid-template-columns: 1fr;
-  }
-  .radar-layout,
-  .pitbox-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 760px) {
-  .fui-overlay-backdrop {
-    padding: 8px;
-  }
-  .fui-overlay-panel {
-    max-height: 94dvh;
   }
   .eng-live-kpis,
   .pitbox-telemetry-strip {
     grid-template-columns: 1fr 1fr;
-  }
-  .radar-canvas {
-    height: 280px;
   }
 }

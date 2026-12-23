@@ -486,7 +486,18 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
       expect(baseTel.corners).toHaveLength(4);
       expect(baseTel.powerUnit.subsystems.map((s) => s.code)).toEqual(['ICE', 'TC', 'MGU-K', 'MGU-H']);
       expect(baseTel.aero.frontWing.integrityPct).toBe(100);
+      expect(baseTel.aero.rideHeightFrontMm).toBeGreaterThan(10);
+      expect(baseTel.aero.rideHeightRearMm).toBeGreaterThan(baseTel.aero.rideHeightFrontMm);
+      expect(baseTel.powerUnit.fuelFlowKgh).toBeGreaterThan(20);
+      expect(baseTel.powerUnit.fuelFlowKgh).toBeLessThanOrEqual(100);
       expect(baseTel.ers.batterySocPct).toBe(baseCar.ersEnergyPct);
+      for (const corner of baseTel.corners) {
+        expect(corner.outerTempC).toBeGreaterThan(0);
+        expect(corner.middleTempC).toBeGreaterThan(0);
+        expect(corner.innerTempC).toBeGreaterThan(0);
+        expect(corner.caliperTempC).toBeGreaterThan(50);
+        expect(corner.brakePressureBar).toBeGreaterThanOrEqual(0);
+      }
 
       // Push + fuel push + dirty air + damage must monotonically increase temps and reduce aero integrity
       const stressedCar = {

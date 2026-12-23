@@ -53,14 +53,15 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-23，已完成两项大交付并推送至 `origin/main`：
+- 日期 2026-12-23，已完成三项大交付并同步至 `origin/main`：
   1. **2019 德国大奖赛（`hist-2019-germany-01`）正式公开发布（`84a705d`）**：连同两项通用模拟引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）转正 `licensed` 上线，公开大厅升级为 4 站单排卡片（摩纳哥 / 匈牙利 / 银石 / 2019 德国霍根海姆），桌面 `1280×720`~`1920×1080` 严格零滚动。
-  2. **光学 FUI 层级架构 + 三大 L2 精密战术弹出系统**：
-     - **光学深蓝黑 FUI 视觉骨架**（[design-tokens.css](apps/web/src/styles/design-tokens.css)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)）：告别沉闷灰黑渐变圆角卡片，换装冷光学深空底面、硬切角、四角定位折角与冰青/信号红/琥珀色彩秩序，在赛道图底部内置不占纵高的 L1 战术触发条（`车体监控` / `气象雷达` / `工位监控`）。
-     - **F1 赛车工程实时监控系统**（[carEngineeringTelemetry.ts](apps/web/src/app/carEngineeringTelemetry.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)）：高精度地效 F1 白线透视 CAD 蓝图 + 正交工程引线 + 16 路确定性实时遥测（前翼/底板/尾翼损伤与下压力平衡、四轮胎面/核心温/胎压 PSI/磨损与碳陶刹车盘温、动力单元 `ICE/TC/MGU-K/MGU-H`、ERS 电量与充放流、变速箱与冷却系统散热余量），支持双车一键切换。
-     - **专业动态气象雷达**（[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：Apple 天气风格 60fps Canvas 动态降水云图叠加真实赛道轮廓、三赛段积水标记、风向风速罗盘与未来 30 分钟可拖拽/可播放降雨概率时间轴（严格不泄漏隐藏天气脚本）。
-     - **精密进站换胎动画与手动放行控制**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)、[App.tsx](apps/web/src/App.tsx)）：俯视工位动画完整呈现 80 km/h 切入工位、双千斤顶举升、四轮换胎与目标配方换色、红/绿放行灯与双车排队状态；正常观赛倍速（`≤5x`）自动以不阻挡顶栏与双车台的悬浮窗丝滑弹出，并支持一键切换「手动锁紧四轮 + 绿灯放行」接管模式与离线演练。
+  2. **光学 FUI 层级架构 + 非遮挡侧栏停靠重构（v2 专业工程重建，基线检查点 `1e84b95` 后升级）**：
+     - **非遮挡右侧停靠抽屉架构**（[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：彻底废弃遮挡主赛道图的全屏弹窗，默认将车体遥测、气象雷达、换胎控制台停靠于右侧策略决策栏（`506px` / `548px`），保持顶栏、左侧 20 车计时塔、中间主赛道图与底部双车指令 **100% 可见且可实时点击操作**，并提供一键「展开全览 / 侧栏停靠」切换。
+     - **F1 正交双视图 CAD 制图 + McLaren ATLAS 实时遥测**（[carEngineeringTelemetry.ts](apps/web/src/app/carEngineeringTelemetry.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)）：按 FIA 2022–2025 地效赛车真实比例（`5630mm × 2000mm`、`WB 3600mm`）重绘正交俯视 + 侧视工程图（基准线、前后离地间隙 `FRH/RRH`、可动 DRS 尾翼、CAD 图框）+ 滚动 ATLAS 多通道遥测波形（车速/油门/刹车/ERS）+ 四轮外/中/内红外三区胎温（`O/M/I`）、核心温、胎压、刹车盘/卡钳温、空力完整性、动力单元 `ICE/TC/MGU-K/MGU-H`、变速箱与冷却余量。
+     - **官方 12 级 NEXRAD / FIA 专业多普勒气象雷达**（[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：采用美国国家气象局 NEXRAD WSR-88D 12 级反射率色阶与 Marshall-Palmer（$Z = 200 R^{1.6}$）降水率 `dBZ / mm/h` 双产品切换，绘制多普勒旋转扫描光束、极坐标距离环（`5/15/30 km`）与 `30°` 方位刻度、带风暴编号（`CELL-A/B`）与移向锥体的结构化对流雨团、赛温/气温/湿度/露点/气压/风向风速大气遥测及未来 30 分钟可拖拽播放预报轴（严格基于 `PlayerObservation`，零泄漏隐藏脚本）。
+     - **60fps 贝塞尔零瞬移换胎动画 + 真·亲手互动换胎系统**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：彻底消除按 tick 跳变瞬移，改用 `requestAnimationFrame` 60fps 三次贝塞尔曲线连续轨迹（80 km/h 弯弧切入工位减速压线、前后千斤顶摇臂举升、四轮逐个拆旧胎与装新配方彩圈胎、快车道来车安全监测与贝塞尔加速驶离）；完整实现三步亲手换胎操作（`举升前后千斤顶 [Space]` → 四轮逐个点两次或按 `1/2/3/4` 完成拆旧装新 → `绿灯放行 [Space]` 与毫秒计时评级），在 `1440×900` 侧栏模式零滚动同屏可完整操作，并支持随时「重新演练」与实赛一键开启「手动接管」。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127 测试**全通过、`vite build` 通过、CSS `96.4 KB` 在 100 KB 预算内、4 站 `scenarios:validate` 全通过）。
-  - 真实 Chrome 端到端回归（`0 console/page error`）：`node tests/e2e/sprint6-browser.mjs` 通过（4 站大厅 8 视口零滚动、策略切换 `0px` 漂移、桌面/手机指挥台通过）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口全通过；三大 FUI 弹出系统专项 E2E 与 4 张 `1440×900` 实拍截图均已核查通过。
-- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步可根据你试玩反馈继续细化手动作业节奏、增加更多历史名局或打磨 2019 德国站封面主视觉。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127 测试**全通过、`vite build` 通过、CSS `98.42 KB` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
+  - `npm run release:check`：通过（4 站公开隔离零泄漏、Python 校验与产物预算全通过）。
+  - 真实 Chrome 端到端回归（`0 console/page error`）：`sprint6-browser.mjs`、`responsive-devices.mjs`、`global-support.mjs` 及 v2 三大 FUI 侧栏/展开/亲手换胎专项脚本全部通过，全部 9 张 `1440×900` 真实 Chrome 截图已逐张人工目检确认零遮挡、零重叠、零报错。
+- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步可根据你试玩反馈继续打磨手动换胎节奏音效或扩展更多历史经典赛事。

@@ -1,5 +1,5 @@
 import type { CarStandingView, PlayerObservation } from '@pitwall/contracts';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   computeCarEngineeringTelemetry,
   type CarEngineeringTelemetrySnapshot,
@@ -16,6 +16,13 @@ interface CarEngineeringModalProps {
   onClose: () => void;
 }
 
+interface TraceSample {
+  speedKph: number;
+  throttlePct: number;
+  brakePct: number;
+  ersPct: number;
+}
+
 function toneColor(tone: SubsystemHealthTone): string {
   if (tone === 'critical') return '#ff4d45';
   if (tone === 'caution') return '#eab308';
@@ -28,366 +35,320 @@ function toneLabel(tone: SubsystemHealthTone): string {
   return '正常';
 }
 
-function CarBlueprintCad({
+function irZoneClass(tempC: number, compound: string): 'is-hot' | 'is-cold' | 'is-opt' {
+  const isWet = compound === 'I' || compound === 'W';
+  const high = isWet ? 90 : 114;
+  const low = isWet ? 44 : 84;
+  if (tempC >= high) return 'is-hot';
+  if (tempC <= low) return 'is-cold';
+  return 'is-opt';
+}
+
+function irZoneColor(tempC: number, compound: string): string {
+  const cls = irZoneClass(tempC, compound);
+  if (cls === 'is-hot') return '#f04e14';
+  if (cls === 'is-cold') return '#38bdf8';
+  return '#34d399';
+}
+
+/**
+ * Multi-View Orthographic Technical CAD Drawing (FIA 2022–2025 Ground-Effect Proportions):
+ * - Top Plan Orthographic Blueprint (5630mm x 2000mm, 3600mm WB, datum lines, A-A/B-B cuts, 3-zone IR tyres)
+ * - Side Elevation Technical Profile (rake, front/rear ride height mm, Halo, airbox, shark fin, Venturi diffuser, live DRS flap)
+ * - Authentic CAD Title Block & Engineering Dimension Callouts
+ */
+function OrthographicF1Blueprint({
   car,
   telemetry,
-  focusPart,
-  onSelectPart,
 }: {
   car: CarStandingView;
   telemetry: CarEngineeringTelemetrySnapshot;
-  focusPart: string | null;
-  onSelectPart: (part: string) => void;
 }) {
   const uid = useId();
   const compound = COMPOUND_META[car.tyreCompound];
   const [fl, fr, rl, rr] = telemetry.corners;
-  const fwStroke = telemetry.aero.frontWing.tone === 'nominal' ? '#edf5f7' : toneColor(telemetry.aero.frontWing.tone);
-  const floorStroke = telemetry.aero.floor.tone === 'nominal' ? 'rgba(218, 236, 240, 0.56)' : toneColor(telemetry.aero.floor.tone);
-  const rwStroke = telemetry.aero.rearWing.tone === 'nominal' ? '#edf5f7' : toneColor(telemetry.aero.rearWing.tone);
-  const drsStroke = car.drsActive ? '#34d399' : car.drsEligible ? '#eab308' : 'rgba(220, 236, 240, 0.45)';
-  const coolingStroke = toneColor(telemetry.cooling.tone);
-  const ersFillW = (58 * Math.max(0, Math.min(100, telemetry.ers.batterySocPct))) / 100;
-  const fuelPct = Math.max(6, Math.min(100, (telemetry.fuel.remainingKg / 110) * 100));
-  const fuelFillW = (58 * fuelPct) / 100;
+  const fwStroke = telemetry.aero.frontWing.tone === 'nominal' ? '#e6f3f6' : toneColor(telemetry.aero.frontWing.tone);
+  const floorStroke = telemetry.aero.floor.tone === 'nominal' ? 'rgba(202, 228, 236, 0.58)' : toneColor(telemetry.aero.floor.tone);
+  const rwStroke = telemetry.aero.rearWing.tone === 'nominal' ? '#e6f3f6' : toneColor(telemetry.aero.rearWing.tone);
+  const drsColor = car.drsActive ? '#34d399' : car.drsEligible ? '#eab308' : '#7be8e4';
+  const coolingColor = toneColor(telemetry.cooling.tone);
+  const ersW = (52 * Math.max(0, Math.min(100, telemetry.ers.batterySocPct))) / 100;
+  const fuelW = (52 * Math.max(5, Math.min(100, (telemetry.fuel.remainingKg / 110) * 100))) / 100;
 
-  const wheels = [
-    { data: fl, x: 158, y: 34, w: 56, h: 25, r: 5, isTop: true },
-    { data: fr, x: 158, y: 185, w: 56, h: 25, r: 5, isTop: false },
-    { data: rl, x: 416, y: 30, w: 62, h: 30, r: 6, isTop: true },
-    { data: rr, x: 416, y: 184, w: 62, h: 30, r: 6, isTop: false },
+  const planWheels = [
+    { c: fl, x: 146, y: 28, w: 50, h: 22, isTop: true },
+    { c: fr, x: 146, y: 150, w: 50, h: 22, isTop: false },
+    { c: rl, x: 374, y: 24, w: 56, h: 27, isTop: true },
+    { c: rr, x: 374, y: 149, w: 56, h: 27, isTop: false },
   ];
 
   return (
     <svg
-      viewBox="0 0 640 244"
+      viewBox="0 0 540 318"
       className="eng-cad-svg"
       role="img"
-      aria-label={`${car.driverCode} F1 赛车工程透视遥测蓝图`}
+      aria-label={`${car.driverCode} F1 正交双视图工程 CAD 制图`}
       data-testid="car-engineering-cad"
     >
       <defs>
-        <linearGradient id={`chassis-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#122130" />
-          <stop offset="50%" stopColor="#0a131d" />
-          <stop offset="100%" stopColor="#0f1d2b" />
+        <linearGradient id={`hull-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#0f1e2c" />
+          <stop offset="50%" stopColor="#08121c" />
+          <stop offset="100%" stopColor="#0d1b28" />
         </linearGradient>
-        <radialGradient id={`brake-hot-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#ff5b2e" stopOpacity="0.95" />
-          <stop offset="65%" stopColor="#f59e0b" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`brake-ok-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#7be8e4" stopOpacity="0.7" />
-          <stop offset="100%" stopColor="#7be8e4" stopOpacity="0" />
-        </radialGradient>
       </defs>
 
-      {/* Precision Axis & Reference Datum Lines */}
-      <g stroke="rgba(123, 232, 228, 0.2)" strokeWidth="0.65" strokeDasharray="3 4">
-        <line x1="20" y1="122" x2="620" y2="122" />
-        <line x1="186" y1="12" x2="186" y2="232" />
-        <line x1="447" y1="12" x2="447" y2="232" />
-      </g>
-      {/* Datum Crosshairs */}
-      <g stroke="rgba(123, 232, 228, 0.45)" strokeWidth="0.8">
-        <line x1="181" y1="14" x2="191" y2="14" />
-        <line x1="181" y1="230" x2="191" y2="230" />
-        <line x1="442" y1="14" x2="452" y2="14" />
-        <line x1="442" y1="230" x2="452" y2="230" />
-      </g>
-
-      {/* 1. VENTURI FLOOR & REAR DIFFUSER */}
-      <g
-        onClick={() => onSelectPart('floor')}
-        style={{ cursor: 'pointer' }}
-        opacity={focusPart && focusPart !== 'floor' ? 0.72 : 1}
-      >
-        <path
-          d="M 236 92 L 264 68 L 402 68 L 418 75 L 474 78 L 490 95 L 490 149 L 474 166 L 418 169 L 402 176 L 264 176 L 236 152 Z"
-          fill="rgba(123, 232, 228, 0.035)"
-          stroke={floorStroke}
-          strokeWidth="1.05"
-        />
-        <path
-          d="M 272 64 L 392 64 L 408 70 M 272 180 L 392 180 L 408 174"
-          stroke={floorStroke}
-          strokeWidth="0.9"
-        />
-        {/* Diffuser Strakes */}
-        <g stroke="rgba(218, 236, 240, 0.25)" strokeWidth="0.7">
-          <line x1="458" y1="90" x2="494" y2="93" />
-          <line x1="458" y1="104" x2="494" y2="105" />
-          <line x1="458" y1="140" x2="494" y2="139" />
-          <line x1="458" y1="154" x2="494" y2="151" />
-        </g>
+      {/* ==================== TOP VIEW: PLAN ORTHOGRAPHIC (Y: 0..202) ==================== */}
+      {/* Engineering Dimension Datum Lines (L: 5630mm / WB: 3600mm / W: 2000mm) */}
+      <g stroke="rgba(123, 232, 228, 0.28)" strokeWidth="0.6" fontFamily="var(--font-mono)">
+        {/* Centerline Datum Y=0 */}
+        <line x1="16" y1="100" x2="526" y2="100" strokeDasharray="10 3 2 3" />
+        {/* Front & Rear Axle Datums */}
+        <line x1="171" y1="8" x2="171" y2="192" strokeDasharray="6 3 2 3" />
+        <line x1="402" y1="8" x2="402" y2="192" strokeDasharray="6 3 2 3" />
+        {/* Wheelbase Dimension Line */}
+        <line x1="171" y1="12" x2="402" y2="12" stroke="rgba(123, 232, 228, 0.45)" />
+        <line x1="171" y1="9" x2="171" y2="15" stroke="#7be8e4" />
+        <line x1="402" y1="9" x2="402" y2="15" stroke="#7be8e4" />
+        <text x="286" y="10" fill="#7be8e4" fontSize="7.5" textAnchor="middle">WB 3600 mm · SECTION A-A</text>
+        {/* Width Dimension Line */}
+        <line x1="34" y1="24" x2="34" y2="176" stroke="rgba(123, 232, 228, 0.45)" />
+        <line x1="31" y1="24" x2="37" y2="24" stroke="#7be8e4" />
+        <line x1="31" y1="176" x2="37" y2="176" stroke="#7be8e4" />
+        <text x="27" y="102" fill="#7be8e4" fontSize="7.5" textAnchor="middle" transform="rotate(-90 27 102)">
+          MAX W 2000 mm
+        </text>
       </g>
 
-      {/* 2. SWEPT MULTI-ELEMENT FRONT WING + ENDPLATES */}
-      <g
-        onClick={() => onSelectPart('front_wing')}
-        style={{ cursor: 'pointer' }}
-        opacity={focusPart && focusPart !== 'front_wing' ? 0.72 : 1}
-      >
-        <path
-          d="M 74 122 C 80 94, 90 62, 104 42 L 128 42 L 135 55 C 128 79, 122 100, 120 122 C 122 144, 128 165, 135 189 L 128 202 L 104 202 C 90 182, 80 150, 74 122 Z"
-          fill="rgba(123, 232, 228, 0.04)"
-          stroke={fwStroke}
-          strokeWidth="1.4"
-        />
-        <path d="M 85 122 C 90 96, 98 67, 110 46 M 85 122 C 90 148, 98 177, 110 198" stroke="rgba(235, 245, 248, 0.36)" strokeWidth="0.75" fill="none" />
-        <path d="M 97 122 C 101 98, 108 70, 118 48 M 97 122 C 101 146, 108 174, 118 196" stroke="rgba(235, 245, 248, 0.42)" strokeWidth="0.75" fill="none" />
-        <path d="M 109 122 C 112 100, 117 73, 125 50 M 109 122 C 112 144, 117 171, 125 194" stroke="rgba(235, 245, 248, 0.48)" strokeWidth="0.8" fill="none" />
-        <path d="M 101 40 L 131 41 M 101 204 L 131 203" stroke={fwStroke} strokeWidth="1.8" />
-      </g>
-
-      {/* 3. DOUBLE-WISHBONE & PUSHROD SUSPENSION */}
-      <g stroke="rgba(218, 236, 240, 0.65)" strokeWidth="1.05" strokeLinecap="round">
-        <line x1="173" y1="59" x2="192" y2="103" />
-        <line x1="194" y1="59" x2="220" y2="100" />
-        <line x1="184" y1="59" x2="170" y2="106" strokeOpacity="0.45" strokeWidth="0.8" />
-        <line x1="173" y1="185" x2="192" y2="141" />
-        <line x1="194" y1="185" x2="220" y2="144" />
-        <line x1="184" y1="185" x2="170" y2="138" strokeOpacity="0.45" strokeWidth="0.8" />
-        <line x1="438" y1="60" x2="454" y2="106" />
-        <line x1="458" y1="60" x2="478" y2="112" />
-        <line x1="448" y1="60" x2="428" y2="103" strokeOpacity="0.45" strokeWidth="0.8" />
-        <line x1="438" y1="184" x2="454" y2="138" />
-        <line x1="458" y1="184" x2="478" y2="132" />
-        <line x1="448" y1="184" x2="428" y2="141" strokeOpacity="0.45" strokeWidth="0.8" />
-      </g>
-
-      {/* 4. SIDEPODS + RADIATOR COOLING LOUVERS */}
-      <g
-        onClick={() => onSelectPart('cooling')}
-        style={{ cursor: 'pointer' }}
-        opacity={focusPart && focusPart !== 'cooling' ? 0.72 : 1}
-      >
-        <path
-          d="M 264 95 C 274 80, 298 75, 336 77 C 370 79, 398 92, 428 103 L 466 111 L 466 133 L 428 141 C 398 152, 370 165, 336 167 C 298 169, 274 164, 264 149 Z"
-          fill={`url(#chassis-${uid})`}
-          stroke="#e4f2f5"
-          strokeWidth="1.25"
-        />
-        {/* Internal Radiator Core Heat Indicators */}
-        <path d="M 284 85 L 336 85 L 352 94 L 284 94 Z" fill={coolingStroke} fillOpacity="0.16" stroke={coolingStroke} strokeWidth="0.85" />
-        <path d="M 284 159 L 336 159 L 352 150 L 284 150 Z" fill={coolingStroke} fillOpacity="0.16" stroke={coolingStroke} strokeWidth="0.85" />
-        <g stroke={coolingStroke} strokeOpacity="0.6" strokeWidth="0.8">
-          <line x1="302" y1="81" x2="310" y2="86" />
-          <line x1="312" y1="81" x2="320" y2="86" />
-          <line x1="322" y1="81" x2="330" y2="86" />
-          <line x1="302" y1="163" x2="310" y2="158" />
-          <line x1="312" y1="163" x2="320" y2="158" />
-          <line x1="322" y1="163" x2="330" y2="158" />
-        </g>
-      </g>
-
-      {/* 5. MONOCOQUE, NOSECONE, COCKPIT, HALO & ENGINE COVER */}
+      {/* 1. Underfloor Venturi Plate, Plank & Diffuser */}
       <path
-        d="M 70 122 C 70 118, 79 115.5, 95 114 L 160 108 L 220 100 L 268 95 L 332 98 L 398 106 L 490 115 L 502 119 V 125 L 490 129 L 398 138 L 332 146 L 268 149 L 220 144 L 160 136 L 95 130 C 79 128.5, 70 126, 70 122 Z"
-        fill={`url(#chassis-${uid})`}
-        stroke="#f3f8fa"
-        strokeWidth="1.45"
+        d="M 218 75 L 244 54 L 364 54 L 378 60 L 426 62 L 440 77 L 440 123 L 426 138 L 378 140 L 364 146 L 244 146 L 218 125 Z"
+        fill="rgba(123, 232, 228, 0.035)"
+        stroke={floorStroke}
+        strokeWidth="0.95"
       />
-      {/* Team livery center stripe */}
-      <line x1="76" y1="122" x2="246" y2="122" stroke={car.teamColor} strokeWidth="2.4" strokeOpacity="0.88" />
-      {/* Cockpit + Helmet + Halo */}
+      {/* Floor Edge Wings & Jabroc Skid Plank Centerline */}
+      <path d="M 248 51 L 356 51 L 368 56 M 248 149 L 356 149 L 368 144" stroke={floorStroke} strokeWidth="0.85" fill="none" />
+      <rect x="226" y="96.5" width="194" height="7" fill="none" stroke="rgba(123, 232, 228, 0.22)" strokeWidth="0.6" strokeDasharray="3 2" />
+      {/* Diffuser Expansion Strakes */}
+      <g stroke="rgba(202, 228, 236, 0.34)" strokeWidth="0.65">
+        <line x1="412" y1="70" x2="444" y2="73" />
+        <line x1="412" y1="81" x2="444" y2="82" />
+        <line x1="412" y1="119" x2="444" y2="118" />
+        <line x1="412" y1="130" x2="444" y2="127" />
+      </g>
+
+      {/* 2. 4-Element Crescent Front Wing + Endplate Diveplanes */}
       <path
-        d="M 248 122 C 256 108, 288 105, 316 110 L 325 122 L 316 134 C 288 139, 256 136, 248 122 Z"
-        fill="#04070b"
+        d="M 64 100 C 69 75, 78 49, 91 32 L 114 32 L 120 44 C 114 64, 108 82, 106 100 C 108 118, 114 136, 120 156 L 114 168 L 91 168 C 78 151, 69 125, 64 100 Z"
+        fill="rgba(123, 232, 228, 0.045)"
+        stroke={fwStroke}
+        strokeWidth="1.25"
+      />
+      {[0.25, 0.5, 0.75].map((f, i) => (
+        <path
+          key={i}
+          d={`M ${64 + f * 36} 100 C ${69 + f * 33} ${76 + f * 2}, ${79 + f * 28} ${51 + f * 3}, ${92 + f * 21} ${34 + f * 2} M ${64 + f * 36} 100 C ${69 + f * 33} ${124 - f * 2}, ${79 + f * 28} ${149 - f * 3}, ${92 + f * 21} ${166 - f * 2}`}
+          fill="none"
+          stroke="rgba(225, 240, 244, 0.36)"
+          strokeWidth="0.65"
+        />
+      ))}
+      <path d="M 88 30.5 L 117 31.2 M 88 169.5 L 117 168.8" stroke={fwStroke} strokeWidth="1.7" />
+
+      {/* 3. Front & Rear Double-Wishbone + Pushrod/Pullrod Links */}
+      <g stroke="rgba(218, 238, 242, 0.68)" strokeWidth="0.95" strokeLinecap="round">
+        <line x1="160" y1="50" x2="177" y2="85" />
+        <line x1="181" y1="50" x2="204" y2="82" />
+        <line x1="170" y1="50" x2="156" y2="87" strokeOpacity="0.48" strokeWidth="0.7" />
+        <line x1="160" y1="150" x2="177" y2="115" />
+        <line x1="181" y1="150" x2="204" y2="118" />
+        <line x1="170" y1="150" x2="156" y2="113" strokeOpacity="0.48" strokeWidth="0.7" />
+        <line x1="393" y1="51" x2="408" y2="87" />
+        <line x1="412" y1="51" x2="430" y2="91" />
+        <line x1="402" y1="51" x2="383" y2="84" strokeOpacity="0.48" strokeWidth="0.7" />
+        <line x1="393" y1="149" x2="408" y2="113" />
+        <line x1="412" y1="149" x2="430" y2="109" />
+        <line x1="402" y1="149" x2="383" y2="116" strokeOpacity="0.48" strokeWidth="0.7" />
+      </g>
+
+      {/* 4. Sculpted Sidepods + Coke-Bottle Taper + Internal Radiators */}
+      <path
+        d="M 244 76 C 253 63, 275 59, 308 61 C 338 63, 362 74, 388 84 L 420 90 L 420 110 L 388 116 C 362 126, 338 137, 308 139 C 275 141, 253 137, 244 124 Z"
+        fill={`url(#hull-${uid})`}
         stroke="#e4f2f5"
         strokeWidth="1.1"
       />
-      <ellipse cx="298" cy="122" rx="10.5" ry="7.8" fill="#0d1a26" stroke="#c8e1e8" strokeWidth="0.9" />
-      <path d="M 289 118 Q 292 122 289 126" stroke="#7be8e4" strokeWidth="1.3" fill="none" />
+      {/* Radiator Heat Exchanger Cores inside Sidepods */}
+      <path d="M 262 67 L 310 67 L 323 75 L 262 75 Z" fill={coolingColor} fillOpacity="0.16" stroke={coolingColor} strokeWidth="0.8" />
+      <path d="M 262 133 L 310 133 L 323 125 L 262 125 Z" fill={coolingColor} fillOpacity="0.16" stroke={coolingColor} strokeWidth="0.8" />
+
+      {/* 5. Monocoque Chassis, Nose, Cockpit, Halo & Internal Drivetrain Cutaway */}
       <path
-        d="M 250 122 L 278 122 M 278 122 C 289 111, 306 108.5, 319 112 M 278 122 C 289 133, 306 135.5, 319 132"
-        stroke="#7be8e4"
-        strokeWidth="1.45"
-        fill="none"
+        d="M 60 100 C 60 96.5, 68 94.5, 83 93 L 144 88 L 200 81 L 246 77 L 304 80 L 362 87 L 440 94 L 452 97.5 V 102.5 L 440 106 L 362 113 L 304 120 L 246 123 L 200 119 L 144 112 L 83 107 C 68 105.5, 60 103.5, 60 100 Z"
+        fill={`url(#hull-${uid})`}
+        stroke="#f3f8fa"
+        strokeWidth="1.3"
       />
+      <line x1="66" y1="100" x2="224" y2="100" stroke={car.teamColor} strokeWidth="2.1" strokeOpacity="0.85" />
+      {/* Cockpit + Halo */}
+      <path d="M 228 100 C 235 88, 264 85, 289 90 L 296 100 L 289 110 C 264 115, 235 112, 228 100 Z" fill="#04080e" stroke="#e4f2f5" strokeWidth="0.95" />
+      <ellipse cx="272" cy="100" rx="8.5" ry="6.2" fill="#0d1b28" stroke="#c8e1e8" strokeWidth="0.8" />
+      <path d="M 230 100 L 254 100 M 254 100 C 264 91, 279 88.5, 291 91.5 M 254 100 C 264 109, 279 111.5, 291 108.5" stroke="#7be8e4" strokeWidth="1.25" fill="none" />
 
-      {/* 6. X-RAY POWER UNIT, ERS BATTERY, FUEL CELL & GEARBOX */}
-      <g
-        onClick={() => onSelectPart('pu')}
-        style={{ cursor: 'pointer' }}
-        opacity={focusPart && focusPart !== 'pu' ? 0.72 : 1}
-      >
-        {/* ERS Energy Store (Top bay) */}
-        <rect x="336" y="108" width="62" height="9.5" fill="#061922" stroke="#3a969b" strokeWidth="0.95" />
-        <rect x="338" y="110" width={ersFillW} height="5.5" fill="#7be8e4" />
-        {/* Fuel Cell (Bottom bay) */}
-        <rect
-          x="336"
-          y="126.5"
-          width="62"
-          height="9.5"
-          fill="#1b1307"
-          stroke={telemetry.fuel.tone === 'nominal' ? '#b47c1a' : toneColor(telemetry.fuel.tone)}
-          strokeWidth="0.95"
-        />
-        <rect
-          x="338"
-          y="128.5"
-          width={fuelFillW}
-          height="5.5"
-          fill={telemetry.fuel.tone === 'nominal' ? '#eab308' : toneColor(telemetry.fuel.tone)}
-        />
-        {/* ICE + Turbo + Gearbox Casing */}
-        <rect
-          x="404"
-          y="112"
-          width="42"
-          height="20"
-          fill="#0a1622"
-          stroke={toneColor(telemetry.powerUnit.subsystems[0].tone)}
-          strokeWidth="1.05"
-        />
-        <text x="425" y="125" fill="#d9f2f2" fontSize="8.5" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
-          V6 PU
-        </text>
-        <rect
-          x="450"
-          y="114.5"
-          width="36"
-          height="15"
-          fill="#0a1622"
-          stroke={toneColor(telemetry.gearbox.tone)}
-          strokeWidth="1.05"
-        />
-        <text x="468" y="124.5" fill="#d9f2f2" fontSize="7.8" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
-          GBX
-        </text>
-        {/* Live ERS Energy Flow Bus */}
-        {telemetry.ers.flowDirection !== 'idle' && (
-          <line
-            x1="398"
-            y1="112.5"
-            x2="404"
-            y2="112.5"
-            stroke={telemetry.ers.flowDirection === 'deploy' ? '#38bdf8' : '#34d399'}
-            strokeWidth="2.4"
-          />
-        )}
-      </g>
+      {/* X-Ray Internal Powertrain (ES / Fuel / V6 ICE / GBX) */}
+      <rect x="304" y="88" width="54" height="8" fill="#051720" stroke="#3a969b" strokeWidth="0.8" />
+      <rect x="305" y="89.3" width={ersW} height="5.4" fill="#7be8e4" />
+      <rect x="304" y="104" width="54" height="8" fill="#181207" stroke={telemetry.fuel.tone === 'nominal' ? '#b47c1a' : toneColor(telemetry.fuel.tone)} strokeWidth="0.8" />
+      <rect x="305" y="105.3" width={fuelW} height="5.4" fill={telemetry.fuel.tone === 'nominal' ? '#eab308' : toneColor(telemetry.fuel.tone)} />
+      <rect x="363" y="91" width="38" height="18" fill="#0a1622" stroke={toneColor(telemetry.powerUnit.subsystems[0].tone)} strokeWidth="0.95" />
+      <text x="382" y="102.5" fill="#d9f2f2" fontSize="7.2" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">V6 PU</text>
+      <rect x="405" y="93.5" width="32" height="13" fill="#0a1622" stroke={toneColor(telemetry.gearbox.tone)} strokeWidth="0.95" />
+      <text x="421" y="102.5" fill="#d9f2f2" fontSize="6.8" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">GBX</text>
 
-      {/* 7. REAR WING + LIVE DRS FLAP */}
-      <g
-        onClick={() => onSelectPart('rear_wing')}
-        style={{ cursor: 'pointer' }}
-        opacity={focusPart && focusPart !== 'rear_wing' ? 0.72 : 1}
-      >
-        <line x1="488" y1="122" x2="516" y2="122" stroke="#edf5f7" strokeWidth="1.6" />
-        <path
-          d="M 505 64 L 538 66 C 541 96, 541 148, 538 178 L 505 180 C 503 148, 503 96, 505 64 Z"
-          fill="rgba(123, 232, 228, 0.045)"
-          stroke={rwStroke}
-          strokeWidth="1.35"
-        />
-        <line x1="502" y1="64" x2="540" y2="65.5" stroke={rwStroke} strokeWidth="1.8" />
-        <line x1="502" y1="180" x2="540" y2="178.5" stroke={rwStroke} strokeWidth="1.8" />
-        <line x1="518" y1="65.5" x2="518" y2="178.5" stroke="rgba(230, 240, 244, 0.42)" strokeWidth="0.9" />
-        <line x1="529" y1="67" x2="529" y2="177" stroke={drsStroke} strokeWidth={car.drsActive ? 3.2 : 1.4} />
-        {car.drsActive && (
-          <g stroke="#34d399" strokeOpacity="0.8" strokeWidth="1.1" strokeDasharray="4 3">
-            <line x1="542" y1="86" x2="566" y2="86" />
-            <line x1="542" y1="122" x2="574" y2="122" />
-            <line x1="542" y1="158" x2="566" y2="158" />
-          </g>
-        )}
-      </g>
+      {/* 6. Rear Wing + Live DRS Upper Flap */}
+      <line x1="438" y1="100" x2="462" y2="100" stroke="#edf5f7" strokeWidth="1.4" />
+      <path d="M 452 50 L 482 52 C 485 78, 485 122, 482 148 L 452 150 C 450 122, 450 78, 452 50 Z" fill="rgba(123, 232, 228, 0.04)" stroke={rwStroke} strokeWidth="1.2" />
+      <line x1="449" y1="50" x2="484" y2="51.5" stroke={rwStroke} strokeWidth="1.6" />
+      <line x1="449" y1="150" x2="484" y2="148.5" stroke={rwStroke} strokeWidth="1.6" />
+      <line x1="474" y1="53" x2="474" y2="147" stroke={drsColor} strokeWidth={car.drsActive ? 3 : 1.3} />
 
-      {/* 8. FOUR PRECISION TYRES + CARBON BRAKE DISC CORES */}
-      {wheels.map(({ data, x, y, w, h, r, isTop }) => {
+      {/* 7. 4-Corner Tyres with Authentic 3-Zone IR Tread Strips (Outer / Middle / Inner) + Brake Ducts */}
+      {planWheels.map(({ c, x, y, w, h, isTop }) => {
         const cx = x + w / 2;
-        const cy = y + h / 2;
-        const ductY = isTop ? y + h - 2 : y - 5;
-        const stripeY = isTop ? y + 4.5 : y + h - 4.5;
-        const lifePct = Math.max(0, 100 - data.wearPct);
-        const brakeHot = data.brakeTempC >= 700;
-        const tColor = toneColor(data.tyreTone);
-
+        // For top wheels (FL/RL): Outer is top edge, Middle is center, Inner is bottom edge (closest to chassis)
+        // For bottom wheels (FR/RR): Inner is top edge, Middle is center, Outer is bottom edge
+        const bands = isTop
+          ? [c.outerTempC, c.middleTempC, c.innerTempC]
+          : [c.innerTempC, c.middleTempC, c.outerTempC];
+        const bandH = (h - 6) / 3;
         return (
-          <g key={data.id} onClick={() => onSelectPart(data.id)} style={{ cursor: 'pointer' }}>
-            {/* Carbon Brake Disc Core & Glow */}
-            <ellipse
-              cx={cx}
-              cy={isTop ? y + h + 2 : y - 2}
-              rx="15"
-              ry="7"
-              fill={`url(#${brakeHot ? 'brake-hot' : 'brake-ok'}-${uid})`}
-            />
+          <g key={c.id}>
+            {/* Brake Duct & Caliper */}
             <rect
-              x={cx - 10}
-              y={ductY}
-              width="20"
-              height="6.5"
-              rx="1.5"
-              fill={brakeHot ? '#7c2d12' : '#0f1c28'}
-              stroke={toneColor(data.brakeTone)}
-              strokeWidth="0.9"
+              x={cx - 9}
+              y={isTop ? y + h - 1 : y - 4.5}
+              width="18"
+              height="5.5"
+              fill={c.brakeTempC >= 720 ? '#9a3412' : '#0f1c28'}
+              stroke={toneColor(c.brakeTone)}
+              strokeWidth="0.85"
             />
-            {/* Tyre Carcass */}
-            <rect x={x} y={y} width={w} height={h} rx={r} fill="#060a0f" stroke="#eef5f8" strokeWidth="1.35" />
-            {/* Thermal Carcass Ring */}
-            <rect
-              x={x + 3.5}
-              y={y + 3}
-              width={w - 7}
-              height={h - 6}
-              rx={Math.max(1, r - 2)}
-              fill="none"
-              stroke={tColor}
-              strokeOpacity="0.7"
-              strokeWidth="0.95"
+            {/* Tyre Outer Shell */}
+            <rect x={x} y={y} width={w} height={h} rx="4" fill="#05090e" stroke="#eef5f8" strokeWidth="1.15" />
+            {/* 3-Zone IR Lateral Thermal Heatmap Bands (O / M / I) */}
+            {bands.map((temp, bIdx) => (
+              <rect
+                key={bIdx}
+                x={x + 4}
+                y={y + 3 + bIdx * bandH}
+                width={w - 8}
+                height={Math.max(2, bandH - 1)}
+                fill={irZoneColor(temp, car.tyreCompound)}
+                fillOpacity="0.48"
+              />
+            ))}
+            {/* Compound Stripe */}
+            <line
+              x1={x + 5}
+              y1={isTop ? y + 1.8 : y + h - 1.8}
+              x2={x + w - 5}
+              y2={isTop ? y + 1.8 : y + h - 1.8}
+              stroke={compound.color}
+              strokeWidth="2.2"
             />
-            {/* Compound Sidewall Stripe */}
-            <line x1={x + 7} y1={stripeY} x2={x + w - 7} y2={stripeY} stroke={compound.color} strokeWidth="2.8" />
-            {/* Life Gauge */}
-            <rect x={x + 7} y={cy - 1.5} width={w - 14} height="3" fill="rgba(255,255,255,0.1)" />
-            <rect x={x + 7} y={cy - 1.5} width={((w - 14) * lifePct) / 100} height="3" fill={compound.color} />
           </g>
         );
       })}
 
-      {/* 9. ORTHOGONAL F1 PITWALL CALLOUT LEADERS */}
-      <g fontFamily="var(--font-mono)">
-        {/* Front Wing Callout */}
-        <polyline points="96,46 96,24 58,24" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="96" cy="46" r="2.2" fill={fwStroke} />
-        <text x="10" y="21" fill="#7be8e4" fontSize="9.5" fontWeight={700}>FW 前翼</text>
-        <text x="10" y="34" fill="#f4f9fb" fontSize="11.5" fontWeight={700}>{telemetry.aero.frontWing.integrityPct}%</text>
-
-        {/* FL Callout */}
-        <polyline points="186,34 186,18 242,18" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="186" cy="34" r="2.2" fill={compound.color} />
-        <text x="246" y="16" fill="#7be8e4" fontSize="9" fontWeight={700}>FL {fl.surfaceTempC}°C / {fl.pressurePsi}PSI</text>
-        <text x="246" y="28" fill={toneColor(fl.brakeTone)} fontSize="8.8" fontWeight={600}>BRK {fl.brakeTempC}°C</text>
-
-        {/* FR Callout */}
-        <polyline points="186,210 186,227 242,227" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="186" cy="210" r="2.2" fill={compound.color} />
-        <text x="246" y="224" fill="#7be8e4" fontSize="9" fontWeight={700}>FR {fr.surfaceTempC}°C / {fr.pressurePsi}PSI</text>
-        <text x="246" y="236" fill={toneColor(fr.brakeTone)} fontSize="8.8" fontWeight={600}>BRK {fr.brakeTempC}°C</text>
-
-        {/* RL Callout */}
-        <polyline points="447,30 447,16 502,16" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="447" cy="30" r="2.2" fill={compound.color} />
-        <text x="506" y="15" fill="#7be8e4" fontSize="9" fontWeight={700}>RL {rl.surfaceTempC}°C / {rl.pressurePsi}PSI</text>
-        <text x="506" y="27" fill={toneColor(rl.brakeTone)} fontSize="8.8" fontWeight={600}>BRK {rl.brakeTempC}°C</text>
-
-        {/* RR Callout */}
-        <polyline points="447,214 447,228 502,228" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="447" cy="214" r="2.2" fill={compound.color} />
-        <text x="506" y="225" fill="#7be8e4" fontSize="9" fontWeight={700}>RR {rr.surfaceTempC}°C / {rr.pressurePsi}PSI</text>
-        <text x="506" y="237" fill={toneColor(rr.brakeTone)} fontSize="8.8" fontWeight={600}>BRK {rr.brakeTempC}°C</text>
-
-        {/* Rear Wing / DRS Callout */}
-        <polyline points="538,122 572,122" fill="none" stroke="rgba(123, 232, 228, 0.5)" strokeWidth="0.85" />
-        <circle cx="538" cy="122" r="2.2" fill={drsStroke} />
-        <text x="576" y="118" fill="#7be8e4" fontSize="9" fontWeight={700}>RW {telemetry.aero.rearWing.integrityPct}%</text>
-        <text x="576" y="131" fill={drsStroke} fontSize="9" fontWeight={700}>DRS {telemetry.drsState}</text>
+      {/* Plan View Callout Annotations */}
+      <g fontFamily="var(--font-mono)" fontSize="8">
+        <text x="58" y="25" fill="#7be8e4" fontWeight={700}>FW {telemetry.aero.frontWing.integrityPct}%</text>
+        <text x="171" y="22" fill="#e6f3f6" textAnchor="middle">FL {fl.outerTempC}/{fl.middleTempC}/{fl.innerTempC}°</text>
+        <text x="171" y="184" fill="#e6f3f6" textAnchor="middle">FR {fr.innerTempC}/{fr.middleTempC}/{fr.outerTempC}°</text>
+        <text x="402" y="20" fill="#e6f3f6" textAnchor="middle">RL {rl.outerTempC}/{rl.middleTempC}/{rl.innerTempC}°</text>
+        <text x="402" y="187" fill="#e6f3f6" textAnchor="middle">RR {rr.innerTempC}/{rr.middleTempC}/{rr.outerTempC}°</text>
+        <text x="490" y="96" fill="#7be8e4" fontWeight={700}>RW {telemetry.aero.rearWing.integrityPct}%</text>
+        <text x="490" y="108" fill={drsColor} fontWeight={700}>DRS {telemetry.drsState}</text>
       </g>
+
+      {/* ==================== DIVIDER & SIDE ELEVATION ORTHOGRAPHIC PROFILE (Y: 204..318) ==================== */}
+      <line x1="12" y1="202" x2="528" y2="202" stroke="rgba(123, 232, 228, 0.25)" strokeWidth="0.8" />
+      <text x="16" y="214" fill="#7be8e4" fontSize="7.5" fontFamily="var(--font-mono)" fontWeight={700}>
+        SIDE ELEVATION // DATUM Z=0 · FRH {telemetry.aero.rideHeightFrontMm}mm · RRH {telemetry.aero.rideHeightRearMm}mm
+      </text>
+
+      {/* Reference Ground Plane Z=0 */}
+      <line x1="40" y1="294" x2="508" y2="294" stroke="rgba(123, 232, 228, 0.45)" strokeWidth="0.9" />
+      {/* Side Profile Chassis + Nose + Halo + Roll-Hoop Airbox + Shark Fin + Floor + Diffuser */}
+      <path
+        d="M 62 287 L 106 282 L 152 271 L 214 261 L 254 259 L 274 236 L 306 234 L 352 246 L 418 256 L 444 266 L 444 282 L 424 274 L 366 287 L 194 288 L 132 288 L 62 290 Z"
+        fill={`url(#hull-${uid})`}
+        stroke="#e6f3f6"
+        strokeWidth="1.15"
+      />
+      {/* Halo Side Hoop + Driver Helmet */}
+      <path d="M 226 260 Q 248 242 272 248" fill="none" stroke="#7be8e4" strokeWidth="1.5" />
+      <circle cx="261" cy="254" r="6.5" fill="#0d1b28" stroke="#c8e1e8" strokeWidth="0.85" />
+      {/* Sidepod Undercut & Floor Fence */}
+      <path d="M 232 286 L 244 268 L 368 273 L 412 282" fill="none" stroke={coolingColor} strokeWidth="0.9" strokeOpacity="0.8" />
+      <line x1="202" y1="288" x2="416" y2="285" stroke={floorStroke} strokeWidth="1.4" />
+      {/* Front Wing Side Profile */}
+      <path d="M 62 290 L 104 285 L 114 290 L 62 291 Z" fill="rgba(123, 232, 228, 0.1)" stroke={fwStroke} strokeWidth="1.1" />
+      {/* Rear Wing Endplate + Live Pivoting DRS Flap */}
+      <path d="M 452 232 L 484 232 L 480 278 L 456 278 Z" fill="rgba(123, 232, 228, 0.05)" stroke={rwStroke} strokeWidth="1.1" />
+      {/* Lower Beam Wing & Mainplane */}
+      <line x1="454" y1="254" x2="480" y2="249" stroke="#e6f3f6" strokeWidth="1.4" />
+      {/* Upper DRS Flap — visibly rotates flat when DRS OPEN! */}
+      <line
+        x1="458"
+        y1={car.drsActive ? 236 : 244}
+        x2="481"
+        y2={car.drsActive ? 236 : 233}
+        stroke={drsColor}
+        strokeWidth="2.2"
+      />
+      {/* Front & Rear 18-inch Wheels (720mm OD) */}
+      {[171, 402].map((wx, idx) => (
+        <g key={wx}>
+          <circle cx={wx} cy="274" r="20" fill="#05090e" stroke="#f3f8fa" strokeWidth="1.3" />
+          <circle cx={wx} cy="274" r="15.5" fill="none" stroke={compound.color} strokeWidth="2.2" />
+          <circle cx={wx} cy="274" r="11" fill="#0b1520" stroke={toneColor(idx === 0 ? fl.brakeTone : rl.brakeTone)} strokeWidth="1.2" />
+          <circle cx={wx} cy="274" r="3.2" fill="#7be8e4" />
+        </g>
+      ))}
+      {/* CAD Engineering Title Block (Bottom Right) */}
+      <g fontFamily="var(--font-mono)" fontSize="6.8">
+        <rect x="336" y="299" width="192" height="16" fill="#071019" stroke="rgba(123, 232, 228, 0.3)" strokeWidth="0.7" />
+        <text x="342" y="309.5" fill="#7be8e4">DWG: F1-ORTHO-{car.driverCode} · 5630×2000mm · SCALE 1:25</text>
+      </g>
+    </svg>
+  );
+}
+
+/** McLaren ATLAS Live Multi-Channel Rolling Strip Chart (Speed / Throttle / Brake / ERS) */
+function AtlasTelemetryStrip({ samples }: { samples: TraceSample[] }) {
+  const w = 520;
+  const h = 68;
+  const maxN = Math.max(2, samples.length - 1);
+  const toPath = (fn: (s: TraceSample) => number) =>
+    samples
+      .map((s, i) => `${((i / maxN) * w).toFixed(1)},${(h - 6 - fn(s) * (h - 12)).toFixed(1)}`)
+      .join(' ');
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 68, display: 'block', background: '#04080e', border: '1px solid rgba(123, 232, 228, 0.16)' }}>
+      {[0.25, 0.5, 0.75].map((g) => (
+        <line key={g} x1="0" y1={h * g} x2={w} y2={h * g} stroke="rgba(123, 232, 228, 0.08)" strokeWidth="0.8" />
+      ))}
+      {samples.length >= 2 && (
+        <>
+          <polyline fill="none" stroke="#7be8e4" strokeWidth="1.5" points={toPath((s) => s.speedKph / 345)} />
+          <polyline fill="none" stroke="#34d399" strokeWidth="1.2" strokeOpacity="0.85" points={toPath((s) => s.throttlePct / 100)} />
+          <polyline fill="none" stroke="#ef4444" strokeWidth="1.3" points={toPath((s) => s.brakePct / 100)} />
+          <polyline fill="none" stroke="#38bdf8" strokeWidth="1.1" strokeDasharray="3 2" points={toPath((s) => s.ersPct / 100)} />
+        </>
+      )}
     </svg>
   );
 }
@@ -400,7 +361,9 @@ export function CarEngineeringModal({
   onSelectDriver,
   onClose,
 }: CarEngineeringModalProps) {
-  const [focusPart, setFocusPart] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const traceRef = useRef<TraceSample[]>([]);
+  const lastRevRef = useRef(-1);
 
   useEffect(() => {
     if (!open) return;
@@ -423,6 +386,21 @@ export function CarEngineeringModal({
     [car, observation],
   );
 
+  // Append live rolling trace sample on simulation revision change
+  if (telemetry && observation.revision !== lastRevRef.current) {
+    lastRevRef.current = observation.revision;
+    const next = [
+      ...traceRef.current.slice(-47),
+      {
+        speedKph: telemetry.speedKph,
+        throttlePct: telemetry.throttlePct,
+        brakePct: telemetry.brakePct,
+        ersPct: telemetry.ers.batterySocPct,
+      },
+    ];
+    traceRef.current = next;
+  }
+
   if (!open || !car || !telemetry) return null;
 
   const compound = COMPOUND_META[car.tyreCompound];
@@ -430,38 +408,203 @@ export function CarEngineeringModal({
     .map((id) => observation.cars.find((c) => c.driverId === id))
     .filter((c): c is CarStandingView => Boolean(c));
 
+  const aeroAndTyresEl = (
+    <div className="eng-col">
+      <section className="eng-block" data-testid="eng-aero-panel">
+        <div className="eng-block-head">
+          <h3>空力结构与损伤</h3>
+          <span className="eng-block-meta">前轴平衡 {telemetry.aero.aeroBalanceFrontPct}%</span>
+        </div>
+        {[telemetry.aero.frontWing, telemetry.aero.floor, telemetry.aero.rearWing].map((part) => (
+          <div key={part.id} className={`eng-sub-row is-${part.tone}`}>
+            <div className="eng-sub-top">
+              <strong>{part.code} · {part.label}</strong>
+              <span className={`eng-badge is-${part.tone}`}>{part.integrityPct}%</span>
+            </div>
+            <div className="eng-bar-track">
+              <div className={`eng-bar-fill is-${part.tone}`} style={{ width: `${part.integrityPct}%` }} />
+            </div>
+            <div className="eng-sub-note">
+              {part.note}（下压力 {part.downforceDeltaPct >= 0 ? `+${part.downforceDeltaPct}` : part.downforceDeltaPct}%）
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="eng-block" data-testid="eng-tyre-brake-panel">
+        <div className="eng-block-head">
+          <h3>四轮红外三区胎温 (O/M/I) · 胎压 · 刹车</h3>
+          <span className="eng-block-meta" style={{ color: compound.color }}>
+            {compound.shortLabel} ({car.tyreCompound})
+          </span>
+        </div>
+        <div className="eng-corner-grid">
+          {telemetry.corners.map((corner) => (
+            <div
+              key={corner.id}
+              className={`eng-corner-cell is-${
+                corner.tyreTone === 'critical' || corner.brakeTone === 'critical'
+                  ? 'critical'
+                  : corner.tyreTone === 'caution' || corner.brakeTone === 'caution'
+                    ? 'caution'
+                    : 'nominal'
+              }`}
+            >
+              <div className="eng-corner-top">
+                <span>{corner.id}</span>
+                <span className={`eng-tone-${corner.tyreTone}`}>磨 {corner.wearPct}%</span>
+              </div>
+              <div className="eng-ir-zones" title="外侧 / 中央 / 内侧 红外胎面温度">
+                <span className={`eng-ir-pill ${irZoneClass(corner.outerTempC, car.tyreCompound)}`}>O {corner.outerTempC}°</span>
+                <span className={`eng-ir-pill ${irZoneClass(corner.middleTempC, car.tyreCompound)}`}>M {corner.middleTempC}°</span>
+                <span className={`eng-ir-pill ${irZoneClass(corner.innerTempC, car.tyreCompound)}`}>I {corner.innerTempC}°</span>
+              </div>
+              <div className="eng-kv-row">
+                <span>核/压</span>
+                <strong>{corner.coreTempC}° · {corner.pressurePsi.toFixed(1)}PSI</strong>
+              </div>
+              <div className="eng-kv-row">
+                <span>盘/钳</span>
+                <strong className={`eng-tone-${corner.brakeTone}`}>{corner.brakeTempC}° / {corner.caliperTempC}°</strong>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+
+  const cadAndTraceEl = (
+    <div className="eng-col">
+      <div className="eng-cad-sheet">
+        <div className="eng-live-kpis">
+          <div className="eng-kpi">
+            <span>车速 / 挡位</span>
+            <strong>{telemetry.speedKph} <small style={{ fontSize: 10 }}>G{telemetry.gear || 'N'}</small></strong>
+          </div>
+          <div className="eng-kpi">
+            <span>油门 / 刹车</span>
+            <strong>{telemetry.throttlePct}% / {telemetry.brakePct}%</strong>
+          </div>
+          <div className="eng-kpi">
+            <span>DRS 尾翼</span>
+            <strong className={telemetry.drsState === 'OPEN' ? 'eng-tone-nominal' : ''}>
+              {telemetry.drsState === 'OPEN' ? '开启' : telemetry.drsState === 'READY' ? '就绪' : '关闭'}
+            </strong>
+          </div>
+          <div className="eng-kpi">
+            <span>离地间隙 F/R</span>
+            <strong>{telemetry.aero.rideHeightFrontMm}/{telemetry.aero.rideHeightRearMm}</strong>
+          </div>
+        </div>
+        <OrthographicF1Blueprint car={car} telemetry={telemetry} />
+      </div>
+
+      <section className="eng-block" data-testid="eng-ers-panel">
+        <div className="eng-block-head">
+          <h3>ATLAS 实时遥测波形 · ERS 混动能量流</h3>
+          <span className={`eng-badge is-${telemetry.ers.tone}`}>
+            {telemetry.ers.flowDirection === 'deploy'
+              ? `放电 +${telemetry.ers.flowKw} kW`
+              : telemetry.ers.flowDirection === 'harvest'
+                ? `回收 ${telemetry.ers.flowKw} kW`
+                : '平衡 0 kW'}
+          </span>
+        </div>
+        <AtlasTelemetryStrip samples={traceRef.current} />
+        <div className="eng-kv-row" style={{ fontSize: 10 }}>
+          <span style={{ color: '#7be8e4' }}>■ 车速</span>
+          <span style={{ color: '#34d399' }}>■ 油门</span>
+          <span style={{ color: '#ef4444' }}>■ 刹车</span>
+          <span style={{ color: '#38bdf8' }}>┄ ERS {telemetry.ers.batterySocPct}%（电芯 {telemetry.ers.batteryTempC}°C）</span>
+        </div>
+      </section>
+    </div>
+  );
+
+  const puAndCoolingEl = (
+    <div className="eng-col">
+      <section className="eng-block" data-testid="eng-pu-panel">
+        <div className="eng-block-head">
+          <h3>动力单元 PU</h3>
+          <span className="eng-block-meta">
+            油压 {telemetry.powerUnit.oilPressureBar} bar · 供油 {telemetry.powerUnit.fuelFlowKgh} kg/h
+          </span>
+        </div>
+        <div className="eng-two-col">
+          {telemetry.powerUnit.subsystems.map((sub) => (
+            <div key={sub.code} className={`eng-sub-row is-${sub.tone}`}>
+              <div className="eng-sub-top">
+                <strong>{sub.code}</strong>
+                <strong className="mono">{sub.primaryMetric}</strong>
+              </div>
+              <div className="eng-kv-row">
+                <span>寿 {sub.healthPct}%</span>
+                <strong className={`eng-tone-${sub.tone}`}>{sub.tempC}°C</strong>
+              </div>
+              <div className="eng-bar-track">
+                <div className={`eng-bar-fill is-${sub.tone}`} style={{ width: `${sub.healthPct}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="eng-block" data-testid="eng-gearbox-cooling-panel">
+        <div className="eng-block-head">
+          <h3>变速箱与冷却系统</h3>
+          <span className={`eng-badge is-${telemetry.cooling.tone}`}>
+            余量 {telemetry.cooling.coolingMarginC >= 0 ? `+${telemetry.cooling.coolingMarginC}` : telemetry.cooling.coolingMarginC}°C
+          </span>
+        </div>
+        <div className="eng-kv-row">
+          <span>变速箱油温 / 寿命</span>
+          <strong className={`eng-tone-${telemetry.gearbox.tone}`}>
+            {telemetry.gearbox.oilTempC}°C · {telemetry.gearbox.integrityPct}%（{telemetry.gearbox.shiftLoadLabel}）
+          </strong>
+        </div>
+        <div className="eng-kv-row">
+          <span>冷却液 / 机油 / 排温</span>
+          <strong className={`eng-tone-${telemetry.cooling.tone}`}>
+            {telemetry.cooling.coolantTempC}° / {telemetry.cooling.oilTempC}° / {telemetry.powerUnit.exhaustTempC}°C
+          </strong>
+        </div>
+        <div className="eng-kv-row">
+          <span>散热器负荷 / 剩油</span>
+          <strong className={`eng-tone-${telemetry.fuel.tone}`}>
+            {telemetry.cooling.radiatorLoadPct}% · {telemetry.fuel.remainingKg.toFixed(1)}kg ({telemetry.fuel.deltaLaps >= 0 ? `+${telemetry.fuel.deltaLaps.toFixed(1)}` : telemetry.fuel.deltaLaps.toFixed(1)}L)
+          </strong>
+        </div>
+      </section>
+    </div>
+  );
+
   return (
     <div
-      className="fui-overlay-backdrop"
+      className={`fui-dock-host ${expanded ? 'is-expanded' : ''}`}
       data-testid="car-engineering-modal"
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-label="F1 赛车工程实时监控系统"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="fui-overlay-panel">
         <div className="fui-overlay-rail">
           <div className="fui-rail-left">
             <span className={`fui-rail-tag is-${telemetry.masterTone}`}>
-              TELEMETRY CH-01 // {toneLabel(telemetry.masterTone)}
+              ATLAS CH-01 // {toneLabel(telemetry.masterTone)}
             </span>
-            <span>CAR #{car.driverNumber} {car.driverCode} · P{car.position}</span>
-            <span>LAP {observation.leaderLap}/{observation.scheduledLaps} · S{car.sectorIndex}</span>
+            <span>#{car.driverNumber} {car.driverCode} P{car.position}</span>
+            <span>L{observation.leaderLap}/{observation.scheduledLaps} S{car.sectorIndex}</span>
           </div>
           <div className="fui-rail-right">
             <span>{formatRaceClock(observation.raceClock.elapsedMs)}</span>
-            <span>{telemetry.masterSummary}</span>
           </div>
         </div>
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>F1 赛车工程实时监控</h2>
-            <span className="fui-overlay-subtitle">
-              {car.teamName} · {car.driverName}（当前 {compound.shortLabel} 胎 · 胎龄 {Math.floor(car.tyreAgeLaps)} 圈）
-            </span>
+            <h2>F1 赛车工程遥测 · 正交 CAD</h2>
+            <span className="fui-overlay-subtitle">{telemetry.masterSummary}（不遮挡左侧计时与主赛道图）</span>
           </div>
           <div className="fui-overlay-actions">
             <div className="fui-seg-switch" role="group" aria-label="切换监控赛车">
@@ -473,215 +616,39 @@ export function CarEngineeringModal({
                   aria-pressed={pc.driverId === car.driverId}
                   onClick={() => onSelectDriver(pc.driverId)}
                 >
-                  #{pc.driverNumber} {pc.driverCode} (P{pc.position})
+                  {pc.driverCode}
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              className="fui-close-btn"
+              data-testid="eng-expand-toggle"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? '侧栏停靠' : '展开全览'}
+            </button>
             <button type="button" className="fui-close-btn" data-testid="eng-close-btn" onClick={onClose}>
-              关闭 <kbd>Esc</kbd>
+              收起 <kbd>Esc</kbd>
             </button>
           </div>
         </header>
 
         <div className="fui-overlay-body">
-          <div className="eng-grid">
-            {/* LEFT COLUMN: Aero Integrity + 4-Corner Tyres & Brakes */}
-            <div className="eng-col">
-              <section className="eng-block" data-testid="eng-aero-panel">
-                <div className="eng-block-head">
-                  <h3>空力结构与损伤</h3>
-                  <span className="eng-block-meta">
-                    前轴平衡 {telemetry.aero.aeroBalanceFrontPct}%
-                  </span>
-                </div>
-                <div className="eng-aero-list">
-                  {[telemetry.aero.frontWing, telemetry.aero.floor, telemetry.aero.rearWing].map((part) => (
-                    <div key={part.id} className={`eng-sub-row is-${part.tone}`}>
-                      <div className="eng-sub-top">
-                        <strong>{part.code} · {part.label}</strong>
-                        <span className={`eng-badge is-${part.tone}`}>{part.integrityPct}%</span>
-                      </div>
-                      <div className="eng-bar-track">
-                        <div className={`eng-bar-fill is-${part.tone}`} style={{ width: `${part.integrityPct}%` }} />
-                      </div>
-                      <div className="eng-sub-note">
-                        {part.note}（下压力 {part.downforceDeltaPct >= 0 ? `+${part.downforceDeltaPct}` : part.downforceDeltaPct}%）
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="eng-block" data-testid="eng-tyre-brake-panel">
-                <div className="eng-block-head">
-                  <h3>四轮胎温 · 胎压 · 刹车</h3>
-                  <span className="eng-block-meta" style={{ color: compound.color }}>
-                    {compound.shortLabel} ({car.tyreCompound})
-                  </span>
-                </div>
-                <div className="eng-corner-grid">
-                  {telemetry.corners.map((corner) => (
-                    <div
-                      key={corner.id}
-                      className={`eng-corner-cell is-${
-                        corner.tyreTone === 'critical' || corner.brakeTone === 'critical'
-                          ? 'critical'
-                          : corner.tyreTone === 'caution' || corner.brakeTone === 'caution'
-                            ? 'caution'
-                            : 'nominal'
-                      }`}
-                    >
-                      <div className="eng-corner-top">
-                        <span>{corner.id}</span>
-                        <span className={`eng-tone-${corner.tyreTone}`}>磨损 {corner.wearPct}%</span>
-                      </div>
-                      <div className="eng-kv-row">
-                        <span>表/核</span>
-                        <strong>{corner.surfaceTempC}°/{corner.coreTempC}°C</strong>
-                      </div>
-                      <div className="eng-kv-row">
-                        <span>胎压</span>
-                        <strong>{corner.pressurePsi.toFixed(1)} PSI</strong>
-                      </div>
-                      <div className="eng-kv-row">
-                        <span>刹车盘</span>
-                        <strong className={`eng-tone-${corner.brakeTone}`}>{corner.brakeTempC}°C</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            {/* CENTER COLUMN: Live Telemetry KPIs + Full Ground-Effect F1 CAD + ERS Bus */}
-            <div className="eng-col">
-              <div className="eng-cad-stage">
-                <div className="eng-live-kpis">
-                  <div className="eng-kpi">
-                    <span>实时车速</span>
-                    <strong>{telemetry.speedKph} <small style={{ fontSize: 10 }}>KM/H</small></strong>
-                  </div>
-                  <div className="eng-kpi">
-                    <span>挡位 / 转速</span>
-                    <strong>{telemetry.gear === 0 ? 'N' : `G${telemetry.gear}`} · {(telemetry.rpm / 1000).toFixed(1)}k</strong>
-                  </div>
-                  <div className="eng-kpi">
-                    <span>DRS 尾翼</span>
-                    <strong className={telemetry.drsState === 'OPEN' ? 'eng-tone-nominal' : telemetry.drsState === 'READY' ? 'eng-tone-caution' : ''}>
-                      {telemetry.drsState === 'OPEN' ? '开启' : telemetry.drsState === 'READY' ? '就绪' : '关闭'}
-                    </strong>
-                  </div>
-                  <div className="eng-kpi">
-                    <span>车损圈速损失</span>
-                    <strong className={telemetry.aero.totalPaceLossMs > 0 ? 'eng-tone-caution' : 'eng-tone-nominal'}>
-                      +{(telemetry.aero.totalPaceLossMs / 1000).toFixed(2)}s
-                    </strong>
-                  </div>
-                </div>
-
-                <CarBlueprintCad
-                  car={car}
-                  telemetry={telemetry}
-                  focusPart={focusPart}
-                  onSelectPart={(p) => setFocusPart((cur) => (cur === p ? null : p))}
-                />
-
-                {/* ERS Energy Store & Real-Time Flow Strip */}
-                <section className="eng-block" data-testid="eng-ers-panel" style={{ marginTop: 'auto' }}>
-                  <div className="eng-block-head">
-                    <h3>ERS 混动能量存储与部署流</h3>
-                    <span className={`eng-badge is-${telemetry.ers.tone}`}>
-                      {telemetry.ers.flowDirection === 'deploy'
-                        ? `放电 +${telemetry.ers.flowKw} kW`
-                        : telemetry.ers.flowDirection === 'harvest'
-                          ? `回收 ${telemetry.ers.flowKw} kW`
-                          : '平衡待机 0 kW'}
-                    </span>
-                  </div>
-                  <div className="eng-kv-row">
-                    <span>电池 SOC 电量（电芯 {telemetry.ers.batteryTempC}°C）</span>
-                    <strong style={{ color: '#7be8e4' }}>{telemetry.ers.batterySocPct}%</strong>
-                  </div>
-                  <div className="eng-bar-track">
-                    <div className="eng-bar-fill" style={{ width: `${telemetry.ers.batterySocPct}%` }} />
-                  </div>
-                  <div className="eng-kv-row">
-                    <span>本圈部署配额已用（FIA 4 MJ/圈上限）</span>
-                    <strong>{telemetry.ers.lapDeployPct}%</strong>
-                  </div>
-                  <div className="eng-bar-track">
-                    <div className="eng-bar-fill is-caution" style={{ width: `${telemetry.ers.lapDeployPct}%` }} />
-                  </div>
-                </section>
-              </div>
-            </div>
-
-            {/* RIGHT COLUMN: Power Unit + Gearbox + Cooling System + Fuel */}
-            <div className="eng-col">
-              <section className="eng-block" data-testid="eng-pu-panel">
-                <div className="eng-block-head">
-                  <h3>动力单元 PU</h3>
-                  <span className="eng-block-meta">
-                    油压 {telemetry.powerUnit.oilPressureBar} bar · 排温 {telemetry.powerUnit.exhaustTempC}°C
-                  </span>
-                </div>
-                <div className="eng-pu-list">
-                  {telemetry.powerUnit.subsystems.map((sub) => (
-                    <div key={sub.code} className={`eng-sub-row is-${sub.tone}`}>
-                      <div className="eng-sub-top">
-                        <strong>{sub.code} · {sub.label}</strong>
-                        <strong className="mono">{sub.primaryMetric}</strong>
-                      </div>
-                      <div className="eng-kv-row">
-                        <span>寿命 {sub.healthPct}%</span>
-                        <strong className={`eng-tone-${sub.tone}`}>{sub.tempC}°C</strong>
-                      </div>
-                      <div className="eng-bar-track">
-                        <div className={`eng-bar-fill is-${sub.tone}`} style={{ width: `${sub.healthPct}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="eng-block" data-testid="eng-gearbox-cooling-panel">
-                <div className="eng-block-head">
-                  <h3>变速箱与冷却系统</h3>
-                  <span className={`eng-badge is-${telemetry.cooling.tone}`}>
-                    散热余量 {telemetry.cooling.coolingMarginC >= 0 ? `+${telemetry.cooling.coolingMarginC}` : telemetry.cooling.coolingMarginC}°C
-                  </span>
-                </div>
-                <div className="eng-kv-row">
-                  <span>变速箱油温 / 寿命</span>
-                  <strong className={`eng-tone-${telemetry.gearbox.tone}`}>
-                    {telemetry.gearbox.oilTempC}°C · {telemetry.gearbox.integrityPct}%
-                  </strong>
-                </div>
-                <div className="eng-kv-row">
-                  <span>换挡负荷状态</span>
-                  <strong>{telemetry.gearbox.shiftLoadLabel}</strong>
-                </div>
-                <div className="eng-kv-row">
-                  <span>冷却液 / 机油温度</span>
-                  <strong className={`eng-tone-${telemetry.cooling.tone}`}>
-                    {telemetry.cooling.coolantTempC}°C / {telemetry.cooling.oilTempC}°C
-                  </strong>
-                </div>
-                <div className="eng-kv-row">
-                  <span>散热器负荷</span>
-                  <strong>{telemetry.cooling.radiatorLoadPct}%</strong>
-                </div>
-                <div className="eng-bar-track">
-                  <div className={`eng-bar-fill is-${telemetry.cooling.tone}`} style={{ width: `${telemetry.cooling.radiatorLoadPct}%` }} />
-                </div>
-                <div className="eng-kv-row" style={{ marginTop: 4 }}>
-                  <span>剩余燃油 / 圈数余量</span>
-                  <strong className={`eng-tone-${telemetry.fuel.tone}`}>
-                    {telemetry.fuel.remainingKg.toFixed(1)} kg ({telemetry.fuel.deltaLaps >= 0 ? `+${telemetry.fuel.deltaLaps.toFixed(1)}` : telemetry.fuel.deltaLaps.toFixed(1)}L)
-                  </strong>
-                </div>
-              </section>
-            </div>
+          <div className="eng-stack">
+            {expanded ? (
+              <>
+                {aeroAndTyresEl}
+                {cadAndTraceEl}
+                {puAndCoolingEl}
+              </>
+            ) : (
+              <>
+                {cadAndTraceEl}
+                {aeroAndTyresEl}
+                {puAndCoolingEl}
+              </>
+            )}
           </div>
         </div>
       </div>

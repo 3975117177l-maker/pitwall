@@ -6,11 +6,17 @@ export type SubsystemHealthTone = 'nominal' | 'caution' | 'critical';
 export interface CornerTyreTelemetry {
   id: 'FL' | 'FR' | 'RL' | 'RR';
   label: string;
+  /** Infrared 3-zone lateral tread surface temperatures (McLaren ATLAS O / M / I channels) */
+  outerTempC: number;
+  middleTempC: number;
+  innerTempC: number;
   surfaceTempC: number;
   coreTempC: number;
   pressurePsi: number;
   wearPct: number;
   brakeTempC: number;
+  caliperTempC: number;
+  brakePressureBar: number;
   tyreTone: SubsystemHealthTone;
   brakeTone: SubsystemHealthTone;
 }
@@ -40,6 +46,8 @@ export interface CarEngineeringTelemetrySnapshot {
   driverNumber: number;
   position: number;
   speedKph: number;
+  throttlePct: number;
+  brakePct: number;
   gear: number;
   rpm: number;
   drsState: 'OPEN' | 'READY' | 'CLOSED';
@@ -52,6 +60,8 @@ export interface CarEngineeringTelemetrySnapshot {
     totalPaceLossMs: number;
     aeroBalanceFrontPct: number;
     dirtyAirLoadLossPct: number;
+    rideHeightFrontMm: number;
+    rideHeightRearMm: number;
   };
   corners: [CornerTyreTelemetry, CornerTyreTelemetry, CornerTyreTelemetry, CornerTyreTelemetry];
   powerUnit: {
@@ -62,12 +72,13 @@ export interface CarEngineeringTelemetrySnapshot {
       PowerUnitSubsystemTelemetry,
     ];
     oilPressureBar: number;
+    fuelFlowKgh: number;
     exhaustTempC: number;
   };
   ers: {
     batterySocPct: number;
     lapDeployPct: number;
-    flowKw: number; // + deploy, - harvest, 0 idle
+    flowKw: number;
     flowDirection: 'deploy' | 'harvest' | 'idle';
     batteryTempC: number;
     tone: SubsystemHealthTone;
@@ -118,9 +129,8 @@ function round1(v: number): number {
 }
 
 /**
- * Deterministic engineering telemetry model grounded directly in authoritative
- * simulation observation channels (tyre temp/wear, pace/ERS/fuel modes, traffic,
- * wetness, track/air temp, DRS, damage, and pit path). Never uses randomness.
+ * Deterministic McLaren ATLAS-style F1 engineering telemetry model grounded directly
+ * in authoritative simulation observation channels. Zero randomness.
  */
 export function computeCarEngineeringTelemetry(
   car: CarStandingView,
@@ -134,11 +144,17 @@ export function computeCarEngineeringTelemetry(
 
   const paceFactor = car.paceMode === 'push' ? 1 : car.paceMode === 'save' ? -1 : 0;
   const fuelFactor = car.fuelMode === 'push' ? 1 : car.fuelMode === 'save' ? -1 : 0;
-  const ersDeployFactor = car.ersDeploying || car.ersMode === 'deploy' ? 1 : car.ersMode === 'overtake' ? 0.6 : car.ersMode === 'harvest' ? -0.7 : 0;
+  const ersDeployFactor =
+    car.ersDeploying || car.ersMode === 'deploy'
+      ? 1
+      : car.ersMode === 'overtake'
+        ? 0.6
+        : car.ersMode === 'harvest'
+          ? -0.7
+          : 0;
   const dirtyAirFactor = car.trafficState === 'blocked' ? 1 : car.trafficState === 'dirty_air' ? 0.65 : 0;
   const lapProgressRatio = clamp(car.completedLaps / Math.max(1, observation.scheduledLaps), 0, 1);
 
-  // Smooth deterministic kinematic phase along the lap (corners vs straights)
   const lapWave = Math.sin(car.lapProgressNorm * Math.PI * 6);
   const cornerWave = Math.cos(car.lapProgressNorm * Math.PI * 4);
   const isInPit = car.path !== 'track';
@@ -154,6 +170,16 @@ export function computeCarEngineeringTelemetry(
         ? 148 + lapWave * 22
         : 248 + lapWave * 64 + (car.drsActive ? 18 : 0) + paceFactor * 7 - wetness * 34;
   const speedKph = Math.round(clamp(baseSpeedKph, 0, 344));
+  const throttlePct =
+    speedKph === 0
+      ? 0
+      : isInPit
+        ? 26
+        : Math.round(clamp(55 + lapWave * 45 + paceFactor * 6, 0, 100));
+  const brakePct =
+    speedKph === 0 || isInPit || lapWave > -0.25
+      ? 0
+      : Math.round(clamp((-lapWave - 0.25) * 135, 0, 100));
   const gear =
     speedKph === 0
       ? 0
@@ -212,7 +238,12 @@ export function computeCarEngineeringTelemetry(
     note: car.drsActive ? 'DRS 翼片开启 · 减阻加速中' : car.drsEligible ? 'DRS 窗口就绪' : '尾翼稳定输出下压力',
   };
 
-  // 2. Four-Corner Tyres & Carbon Brakes
+  // Dynamic ride height (mm) compresses under high speed aero load
+  const speedRatio = clamp(speedKph / 330, 0, 1);
+  const rideHeightFrontMm = round1(31.5 - speedRatio * 12.2 + (car.fuelRemainingKg / 110) * 1.4);
+  const rideHeightRearMm = round1(56.0 - speedRatio * 20.5 + (car.drsActive ? 3.8 : 0));
+
+  // 2. Four-Corner IR 3-Zone Tyres (Outer / Middle / Inner) & Carbon Brakes
   const tempNorm = clamp(car.tyreTemperatureNorm, 0, 1.3);
   const baseSurfaceC =
     profile.minSurfaceC +
@@ -243,15 +274,21 @@ export function computeCarEngineeringTelemetry(
   ];
 
   const corners = cornerSpec.map((spec) => {
-    const surfaceTempC = Math.round(clamp(baseSurfaceC + spec.tempBias, 24, 142));
-    const coreTempC = Math.round(clamp(surfaceTempC - 6 - paceFactor * 2 + (car.tyreAgeLaps > 4 ? 2 : -4), 22, 134));
+    const middleTempC = Math.round(clamp(baseSurfaceC + spec.tempBias, 24, 142));
+    // Authentic F1 negative-camber gradient: inner shoulder runs +4~7°C hotter than outer under normal load, outer spikes on cornering scrub
+    const innerTempC = Math.round(clamp(middleTempC + (spec.isRear ? 3.5 : 5.2) + paceFactor * 1.5, 24, 146));
+    const outerTempC = Math.round(clamp(middleTempC - 2.6 + Math.abs(cornerWave) * 3.8, 22, 140));
+    const surfaceTempC = Math.round((outerTempC + middleTempC + innerTempC) / 3);
+    const coreTempC = Math.round(clamp(middleTempC - 6 - paceFactor * 2 + (car.tyreAgeLaps > 4 ? 2 : -4), 22, 134));
     const basePsi = spec.isRear ? profile.baseRearPsi : profile.baseFrontPsi;
     const pressurePsi = round1(clamp(basePsi + (coreTempC - (profile.optSurfaceC - 8)) * 0.045, 18.2, 27.4));
     const wearPct = Math.round(clamp(car.tyreWearPct * spec.wearBias, 0, 100));
     const brakeTempC = Math.round(clamp(baseBrakeC + spec.brakeBias, 160, 1020));
+    const caliperTempC = Math.round(clamp(128 + (brakeTempC - 300) * 0.14, 95, 235));
+    const brakePressureBar = Math.round(brakePct * (spec.isRear ? 0.68 : 1.18));
 
     const tyreTone: SubsystemHealthTone =
-      wearPct >= 78 || surfaceTempC >= profile.maxSurfaceC
+      wearPct >= 78 || innerTempC >= profile.maxSurfaceC + 4
         ? 'critical'
         : thermal.state === 'hot' || thermal.state === 'cold' || wearPct >= 60
           ? 'caution'
@@ -266,11 +303,16 @@ export function computeCarEngineeringTelemetry(
     return {
       id: spec.id,
       label: spec.label,
+      outerTempC,
+      middleTempC,
+      innerTempC,
       surfaceTempC,
       coreTempC,
       pressurePsi,
       wearPct,
       brakeTempC,
+      caliperTempC,
+      brakePressureBar,
       tyreTone,
       brakeTone,
     };
@@ -364,6 +406,7 @@ export function computeCarEngineeringTelemetry(
     coolingMarginC <= 4 ? 'critical' : coolingMarginC <= 11 ? 'caution' : 'nominal';
 
   // 7. Fuel
+  const fuelFlowKgh = speedKph === 0 ? 4.2 : round1(clamp((throttlePct / 100) * (94 + fuelFactor * 6), 8.5, 100));
   const fuelTone: SubsystemHealthTone =
     car.fuelDeltaLaps <= -0.3 ? 'critical' : car.fuelDeltaLaps < 0 ? 'caution' : 'nominal';
 
@@ -387,10 +430,10 @@ export function computeCarEngineeringTelemetry(
 
   const masterSummary =
     masterTone === 'critical'
-      ? '存在高危遥测告警 · 建议立即检查标红子系统'
+      ? '高危遥测告警 · 检查标红通道'
       : masterTone === 'caution'
-        ? '部分子系统逼近阈值 · 注意温控与能耗管理'
-        : '全车 16 路工程遥测正常 · 运行于最佳窗口';
+        ? '部分通道逼近窗口阈值'
+        : '全车 18 路工程遥测正常';
 
   return {
     driverId: car.driverId,
@@ -398,6 +441,8 @@ export function computeCarEngineeringTelemetry(
     driverNumber: car.driverNumber,
     position: car.position,
     speedKph,
+    throttlePct,
+    brakePct,
     gear,
     rpm,
     drsState: car.drsActive ? 'OPEN' : car.drsEligible ? 'READY' : 'CLOSED',
@@ -410,11 +455,14 @@ export function computeCarEngineeringTelemetry(
       totalPaceLossMs: Math.round(damageMs),
       aeroBalanceFrontPct: round1(44.8 - (100 - fwIntegrity) * 0.12 - dirtyAirLoadLossPct * 0.18),
       dirtyAirLoadLossPct,
+      rideHeightFrontMm,
+      rideHeightRearMm,
     },
     corners,
     powerUnit: {
       subsystems: puSubsystems,
       oilPressureBar: round1(clamp(5.2 + (rpm / 12000) * 1.6 - (oilTempC > 126 ? 0.3 : 0), 3.4, 7.2)),
+      fuelFlowKgh,
       exhaustTempC: Math.round(clamp(740 + fuelFactor * 65 + paceFactor * 40 + (speedKph / 340) * 130, 520, 995)),
     },
     ers: {
