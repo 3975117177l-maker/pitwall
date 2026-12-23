@@ -416,6 +416,88 @@
   color: inherit;
 }
 
+.race-card-badges {
+  position: absolute;
+  right: 16px;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 148px);
+  pointer-events: none;
+}
+
+.race-card-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 2px;
+  background: var(--scrim);
+  color: var(--action-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(7px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+
+.race-card-pill b {
+  font-size: 13px;
+  color: inherit;
+}
+
+.race-card-pill.is-save {
+  box-shadow: inset 3px 0 var(--brand), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.race-card-pill.is-best {
+  box-shadow: inset 3px 0 #f5b942, inset 0 0 0 1px rgba(245, 185, 66, 0.28);
+}
+
+.race-briefing-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--panel-well) 82%, transparent);
+  box-shadow: inset 3px 0 #f5b942, inset 0 0 0 1px var(--border-subtle);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  width: fit-content;
+}
+
+.race-loading-card {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin: clamp(48px, 12vh, 120px) auto 0;
+  padding: 28px 32px;
+  border-radius: var(--radius-panel);
+  background: var(--material-panel);
+  box-shadow: inset 2px 0 var(--brand), var(--specular), var(--shadow-panel);
+}
+
+.race-loading-card h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+}
+
+.race-loading-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .race-card-copy {
   display: grid;
   gap: 4px;

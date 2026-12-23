@@ -1,15 +1,32 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { RaceEvent } from '@pitwall/contracts';
 import {
   getHist2022Hungary01Bundle,
   getHist2022Monaco01Bundle,
   listScenarios,
 } from '@pitwall/scenarios';
-import { advanceUntil, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
+import { advanceUntil, buildPlayerObservation, FIXED_STEP_MS, initialize, step } from '@pitwall/simulation';
 import { buildRaceTraceData } from '@pitwall/strategy-analysis';
+import {
+  buildBestRecordFromObservation,
+  getBestRecordForScenario,
+  mergeBestRecord,
+  sanitizeBestRecords,
+} from './bestRecords.js';
 import { GameController } from './gameController.js';
 import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from './raceEntry.js';
 import { buildShareReport } from './resultShare.js';
-import { checkSaveCompatibility, PRIMARY_SAVE_SLOT_ID } from './saveManager.js';
+import { RaceAudio, readRaceAudioFrame } from './raceAudio.js';
+import {
+  checkSaveCompatibility,
+  clearAllSaveSlots,
+  deleteSaveSlot,
+  getScenarioSaveSlotId,
+  LS_FALLBACK_KEY,
+  PRIMARY_SAVE_SLOT_ID,
+  readAllSaveSlots,
+  writeSaveSlot,
+} from './saveManager.js';
 import { DEFAULT_USER_SETTINGS, sanitizeUserSettings } from './userSettings.js';
 
 describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing', () => {
@@ -170,6 +187,7 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
       defaultDifficulty: 'pro',
       autoPauseOnCritical: false,
       defaultSpeed: 20,
+      soundEnabled: true,
     });
     expect(
       sanitizeUserSettings(
@@ -179,10 +197,146 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
     ).toBe(10);
     expect(
       sanitizeUserSettings(
-        { defaultDifficulty: 'invalid', autoPauseOnCritical: 'yes', defaultSpeed: 99 } as unknown as Partial<typeof DEFAULT_USER_SETTINGS>,
+        { defaultDifficulty: 'invalid', autoPauseOnCritical: 'yes', defaultSpeed: 99, soundEnabled: 'yes' } as unknown as Partial<typeof DEFAULT_USER_SETTINGS>,
         true,
       ),
     ).toEqual(DEFAULT_USER_SETTINGS);
+  });
+
+  it('keeps the race audio preference across settings normalization, including old settings', () => {
+    expect(DEFAULT_USER_SETTINGS.soundEnabled).toBe(true);
+    expect(sanitizeUserSettings({ defaultSpeed: 5 }).soundEnabled).toBe(true);
+    expect(sanitizeUserSettings({ soundEnabled: false }).soundEnabled).toBe(false);
+  });
+
+  it('projects retirement reasons and null for legacy cars without mutating authoritative state in two scenarios', () => {
+    for (const bundle of [monacoBundle, hungaryBundle]) {
+      const state = initialize(bundle, 202606);
+      const car = state.cars.find((c) => c.isPlayer)!;
+      const other = state.cars.find((c) => c.isPlayer && c !== car)!;
+      car.status = 'retired';
+      car.retirementReason = '合成测试：机械故障';
+      delete other.retirementReason;
+      const before = structuredClone(state);
+      const observation = buildPlayerObservation(state);
+      expect(observation.cars.find((c) => c.driverId === car.driverId)?.retirementReason).toBe(car.retirementReason);
+      expect(observation.cars.find((c) => c.driverId === other.driverId)?.retirementReason).toBeNull();
+      expect(state).toEqual(before);
+    }
+  });
+
+  it('marks DNF in both share formats while keeping authoritative rank and points and tolerating missing reference positions', () => {
+    const state = initialize(hungaryBundle, 202606);
+    const retired = state.cars.find((c) => c.isPlayer)!;
+    for (const car of state.cars) {
+      if (car.status === 'running') car.status = 'finished';
+    }
+    retired.status = 'retired';
+    retired.retirementReason = '合成测试：机械故障';
+    state.phase = 'finished';
+    if (state.postRaceReference?.driverFinishPositions) {
+      delete state.postRaceReference.driverFinishPositions[retired.driverId];
+    }
+    const observation = buildPlayerObservation(state);
+    const result = observation.summary!.playerResults.find((c) => c.driverId === retired.driverId)!;
+    const report = buildShareReport(observation, 202606, 'pro');
+    expect(report.plainText).toContain(`${result.driverCode}：P${result.position} · DNF（参考 —）`);
+    expect(report.svgCard).toContain(`${result.driverCode}  P${result.position} · DNF`);
+    expect(report.svgCard).toContain('参考 —');
+    expect(report.plainText).toContain(`我方总积分：${observation.summary!.playerPoints} 分`);
+    expect(report.svgCard).toContain(`${observation.summary!.playerPoints} 分`);
+    expect(report.plainText.match(/DNF/g)).toHaveLength(1);
+    expect(report.svgCard.match(/DNF/g)).toHaveLength(1);
+    for (const color of ['#090a0c', '#16191e', '#e10600']) expect(report.svgCard).toContain(color);
+  });
+
+  it('consumes audio events once per generation, prioritizes new alerts and skips historical and muted frames', () => {
+    const snapshot = new GameController(hungaryBundle, 202606, 'casual').getSnapshot();
+    const driverId = snapshot.observation.playerDriverIds[0];
+    const event = (seq: number, type: RaceEvent['type'], payload: RaceEvent['payload'] = {}): RaceEvent => ({
+      id: `evt-${seq}`, seq, type, payload, driverId, priority: 1, simulationTimeMs: 0, revision: 0, message: '',
+    });
+    const frame = (...recentEvents: RaceEvent[]) => ({
+      ...snapshot, observation: { ...snapshot.observation, recentEvents },
+    });
+    const box = event(6, 'COMMAND_ACCEPTED', { type: 'BOX' });
+    const alert = event(5, 'LOCAL_FLAG_CHANGED', { flag: 'yellow' });
+    const baseline = readRaceAudioFrame(null, 1, frame(event(4, 'CHECKERED_FLAG')), true);
+    expect(baseline.sound).toBeNull();
+    const first = readRaceAudioFrame(baseline.cursor, 1, frame(box, alert), true);
+    expect(first.sound).toBe('alert');
+    expect(first.cursor.eventSeq).toBe(6);
+    expect(readRaceAudioFrame(first.cursor, 1, frame(alert, box), true).sound).toBeNull();
+    const swap = event(7, 'PIT_EXIT', { wasRedFlagSwap: true });
+    const redFlagSwap = readRaceAudioFrame(first.cursor, 1, frame(swap), true);
+    expect(redFlagSwap.sound).toBe('box');
+    const muted = readRaceAudioFrame(redFlagSwap.cursor, 1, frame(event(8, 'TYRE_CLIFF_WARNING')), false);
+    expect(muted.sound).toBeNull();
+    expect(readRaceAudioFrame(muted.cursor, 1, frame(event(8, 'TYRE_CLIFF_WARNING')), true).sound).toBeNull();
+    const restored = readRaceAudioFrame(muted.cursor, 2, frame(event(20, 'CHECKERED_FLAG')), true);
+    expect(restored.sound).toBeNull();
+    expect(readRaceAudioFrame(restored.cursor, 2, frame(event(21, 'CHECKERED_FLAG')), true).sound).toBe('finish');
+  });
+
+  it('limits native audio to short, bounded bursts while allowing a checkered flag through', () => {
+    const start = vi.fn();
+    const context = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      createOscillator: () => ({
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(), start, stop: vi.fn(),
+      }),
+      createGain: () => ({
+        gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+      }),
+      close: () => Promise.resolve(),
+    };
+    try {
+      vi.stubGlobal('AudioContext', function () { return context; });
+      const audio = new RaceAudio();
+      audio.unlock();
+      audio.play('radio');
+      for (let i = 0; i < 20; i += 1) audio.play('radio');
+      expect(start).toHaveBeenCalledTimes(1);
+      context.currentTime = 0.5;
+      audio.play('alert');
+      expect(start).toHaveBeenCalledTimes(3);
+      audio.play('finish');
+      expect(start).toHaveBeenCalledTimes(7);
+      audio.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('safely degrades without Web Audio or with a blocked AudioContext', async () => {
+    try {
+      vi.stubGlobal('AudioContext', undefined);
+      const audio = new RaceAudio();
+      expect(() => {
+        audio.unlock();
+        audio.play('radio');
+        audio.dispose();
+      }).not.toThrow();
+      vi.stubGlobal('AudioContext', class { constructor() { throw new Error('blocked'); } });
+      expect(() => audio.unlock()).not.toThrow();
+      vi.stubGlobal('AudioContext', class {
+        state = 'suspended';
+        resume() { return Promise.reject(new Error('blocked')); }
+        close() { return Promise.reject(new Error('blocked')); }
+      });
+      expect(() => {
+        audio.unlock();
+        audio.play('alert');
+        audio.dispose();
+      }).not.toThrow();
+      await Promise.resolve();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('projects concise race titles and wet/dry briefing metrics from the licensed scenarios', () => {
@@ -220,6 +374,103 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
     expect(monaco.initialAvgWetnessPct).toBeGreaterThan(0);
     expect(hungary.takeoverLap).toBe(38);
     expect(hungary.mandatoryDryCompounds).toBe(2);
+  });
+
+  it('isolates per-scenario save slots, preserves legacy fallback envelopes, and deletes slots selectively', async () => {
+    const store = new Map<string, string>();
+    const fakeLocalStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+      clear: () => { store.clear(); },
+    };
+    try {
+      vi.stubGlobal('indexedDB', undefined);
+      vi.stubGlobal('localStorage', fakeLocalStorage);
+
+      const monacoCtl = new GameController(monacoBundle, 202604, 'casual');
+      const hungaryCtl = new GameController(hungaryBundle, 202606, 'pro');
+      const monacoEnv = monacoCtl.exportSaveEnvelope(getScenarioSaveSlotId(monacoBundle.scenario.id), {});
+      monacoEnv.summary.savedAtIso = '2026-04-01T10:00:00.000Z';
+      const hungaryEnv = hungaryCtl.exportSaveEnvelope(getScenarioSaveSlotId(hungaryBundle.scenario.id), {});
+      hungaryEnv.summary.savedAtIso = '2026-04-01T11:00:00.000Z';
+
+      expect((await writeSaveSlot(monacoEnv)).ok).toBe(true);
+      expect((await writeSaveSlot(hungaryEnv)).ok).toBe(true);
+
+      const all = await readAllSaveSlots();
+      expect(all.map((s) => s.summary.slotId)).toEqual([
+        getScenarioSaveSlotId(hungaryBundle.scenario.id),
+        getScenarioSaveSlotId(monacoBundle.scenario.id),
+      ]);
+
+      await deleteSaveSlot(getScenarioSaveSlotId(hungaryBundle.scenario.id));
+      const remaining = await readAllSaveSlots();
+      expect(remaining.map((s) => s.summary.slotId)).toEqual([
+        getScenarioSaveSlotId(monacoBundle.scenario.id),
+      ]);
+
+      // Legacy single bare envelope in pitwall_save_envelope_v1 remains readable and deletable
+      const legacyEnv = hungaryCtl.exportSaveEnvelope(PRIMARY_SAVE_SLOT_ID, {});
+      fakeLocalStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(legacyEnv));
+      const legacyRead = await readAllSaveSlots();
+      expect(legacyRead.map((s) => s.summary.slotId)).toEqual([PRIMARY_SAVE_SLOT_ID]);
+      await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
+      expect(await readAllSaveSlots()).toEqual([]);
+
+      // Clear all wipes multiple slots at once
+      await writeSaveSlot(monacoEnv);
+      await writeSaveSlot(hungaryEnv);
+      await clearAllSaveSlots();
+      expect(await readAllSaveSlots()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tracks personal best records per scenario version and difficulty with idempotent updates and DNF formatting', () => {
+    const state = initialize(hungaryBundle, 202606);
+    const playerCars = state.cars.filter((c) => c.isPlayer);
+    for (const car of state.cars) {
+      if (car.status === 'running') car.status = 'finished';
+    }
+    playerCars[1]!.status = 'retired';
+    state.phase = 'finished';
+    const obs = buildPlayerObservation(state);
+
+    const candidate = buildBestRecordFromObservation(
+      obs,
+      hungaryBundle.scenario.version,
+      202606,
+      'pro',
+      '2026-04-01T12:00:00.000Z',
+    )!;
+    expect(candidate).not.toBeNull();
+    expect(candidate.playerFinishSummary).toContain('DNF');
+
+    const first = mergeBestRecord({}, candidate);
+    expect(first.isNewBest).toBe(true);
+    // Recording the exact same result again is idempotent
+    const repeat = mergeBestRecord(first.records, candidate);
+    expect(repeat.isNewBest).toBe(false);
+
+    // Higher points beats previous best; separate difficulty has its own key
+    const higherCasual = { ...candidate, difficulty: 'casual' as const, playerPoints: candidate.playerPoints + 10 };
+    const second = mergeBestRecord(first.records, higherCasual);
+    expect(second.isNewBest).toBe(true);
+    expect(
+      getBestRecordForScenario(second.records, hungaryBundle.scenario.id, hungaryBundle.scenario.version, 'pro')?.playerPoints,
+    ).toBe(candidate.playerPoints);
+    expect(
+      getBestRecordForScenario(second.records, hungaryBundle.scenario.id, hungaryBundle.scenario.version)?.playerPoints,
+    ).toBe(higherCasual.playerPoints);
+
+    // Sanitizing malformed localStorage payloads keeps only valid entries
+    const sanitized = sanitizeBestRecords({
+      bad: { scenarioId: 123 },
+      good: higherCasual,
+    });
+    expect(Object.keys(sanitized)).toHaveLength(1);
   });
 });
 

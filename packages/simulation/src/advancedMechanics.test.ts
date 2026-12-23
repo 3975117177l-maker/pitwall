@@ -7,11 +7,11 @@ import { predictPitRejoin } from '@pitwall/strategy-analysis';
 import { advanceBranchUntil, advanceUntil, buildIsolatedBranchStateFromObservation, buildPlayerObservation, initialize, step } from './index.js';
 import { aquaplaningProbability } from './pace/aquaplaning.js';
 
-describe('Legacy capability compatibility with baseline 85374e6', () => {
+describe('Legacy capability compatibility with baseline 104f66d', () => {
   it.each([
-    ['hist-2022-monaco-01', '6f35417c864d27b8486831d6edc21571c41200435f5294da5ac49124f118a230'],
-    ['hist-2022-hungary-01', 'd6aba414b5b52a4f48b83077dc64faddecaedba2f25ecad1c74ca5ba8cc125e3'],
-    ['hist-2022-silverstone-01', 'cd016d6e06ac48d8425e728861e552f611110fe29d31d753a6e7f4feec368402'],
+    ['hist-2022-monaco-01', '5a4d16e3956d804a55e2956544767ea828d2d7fa780190732b95c382ee29aac2'],
+    ['hist-2022-hungary-01', '4c9f3d56cdb086ee644afde41a2ac677e566f7a438d76436bf21c69cf8d35a27'],
+    ['hist-2022-silverstone-01', '12742f478d2bf7b361f6da837e20dae14435b8274a1bd89aea9daf8d0209eefc'],
   ])('%s', (id, baseline) => {
     const bundle = getScenarioBundleById(id);
     const state = initialize(bundle, 85374);

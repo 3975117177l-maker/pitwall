@@ -48,22 +48,19 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
-  2. **公开包体积**：本地重构后入口 JS `600,613 B`（gzip `179.7 KB`）、CSS `80,844 B`（gzip `16.3 KB`），摩纳哥（`76.5 KB`）、匈牙利（`170.3 KB`）、银石（`147.3 KB`）三站主 JSON 均拆为独立构建块，符合发布预算。
+  2. **公开包体积**：按需动态懒加载改造后入口 JS `586,845 B`、CSS `82,880 B`；摩纳哥（`87 KB`）、匈牙利（`181 KB`）、银石（`160 KB`）三站完整 5 文件包均拆为独立按需异步 chunk（`dist/index.html` 零预加载，冷启动零下载），符合发布预算。
   3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-22，分支 `preview/germany-2019`（基于已同步的 `main@85374e6`），上一代码检查点 `d2b0d6d`（`f1156bf` 通用引擎机制 → `d2b0d6d` 2019 德国站研发预览；**仅保留在本地分支，未合并至 `main`，未推送或公开发布**）。
+- 日期 2026-12-23，本地预览分支 `preview/germany-2019` 已同步合入最新 `main@104f66d`（含 4 项 Bug 修复、空格暂停、原生赛场音效、每站独立存档+最佳战绩、赛事包按需动态懒加载，以及 2019 德国站按需懒加载目录接入）；**2019 德国大奖赛待授权研发预览与两项新引擎机制继续仅保留在本地 `preview/germany-2019`，未推送或公开发布**。
 - **两项通用模拟引擎机制与 VSC 退赛扩展（`f1156bf`，由能力开关控制，旧 3 站逐位零回归）**：
-  1. `pit_crew_readiness`（[crewReadiness.ts](packages/simulation/src/pit/crewReadiness.ts)、[pitModel.ts](packages/simulation/src/pit/pitModel.ts)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)）：保留 `commitPointM` 锁定点与 `CANCEL_PIT` 语义；按 BOX 接受至工位服务开始的有效赛时计算线性封顶备胎准备罚时（双车排队可消化准备时间、取消重下重置计时、红旗免费换胎豁免），修正延长停站进度并同步策略预测分支、Worker 缓存键与底部控制台「备胎仓促 / 下圈进站」提示。
-  2. `wet_slick_aquaplaning`（[aquaplaning.ts](packages/simulation/src/pace/aquaplaning.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)）：限绿旗态、独立命名随机流、按每车每圈每赛段判定干胎高湿打滑风险（随积水、节奏 `save/normal/push` 与湿地能力单调变化），在交通求解前缩放自由速度自然产生降速失时与封顶轻损，并补充对手 AI 局部风险与湿度滞回。
+  1. `pit_crew_readiness`（[crewReadiness.ts](packages/simulation/src/pit/crewReadiness.ts)、[pitModel.ts](packages/simulation/src/pit/pitModel.ts)、[DualCarCommands.tsx](apps/web/src/components/DualCarCommands.tsx)）：保留 `commitPointM` 锁定点与 `CANCEL_PIT` 语义；按 BOX 接受至工位服务开始的有效赛时计算线性封顶备胎准备罚时，修正延长停站进度并同步策略预测分支、Worker 缓存键与底部控制台「备胎仓促 / 下圈进站」提示。
+  2. `wet_slick_aquaplaning`（[aquaplaning.ts](packages/simulation/src/pace/aquaplaning.ts)、[engine.ts](packages/simulation/src/core/engine.ts)、[rivalAi.ts](packages/simulation/src/rivals/rivalAi.ts)）：限绿旗态、独立命名随机流、按每车每圈每赛段判定干胎高湿打滑风险，在交通求解前缩放自由速度自然产生降速失时与封顶轻损。
   3. 通用扩展 [loader.ts](packages/scenarios/src/loader.ts) 与 `engine.ts` 支持 `GLOBAL_VSC_ON` 携带 `retireDriverId`。
-- **2019 德国大奖赛 · 霍根海姆研发预览（`d2b0d6d`，`licenseStatus: pending` 隔离于 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts)）**：
+- **2019 德国大奖赛 · 霍根海姆研发预览（`licenseStatus: pending` 隔离于 [pendingScenarios.ts](packages/scenarios/src/pendingScenarios.ts) 与 [pendingScenarios.web.ts](packages/scenarios/src/pendingScenarios.web.ts)）**：
   - 离线可复现构建脚本 [build_germany_2019_preview.py](tools/data-pipeline/scenarios/build_germany_2019_preview.py)、五文件关卡包 [content/scenarios/hist-2019-germany-01/](content/scenarios/hist-2019-germany-01/)、反事实评估脚本 [evaluate-germany-2019.mjs](scripts/evaluate-germany-2019.mjs) 与研发报告 [docs/reports/GERMANY_2019_PREVIEW.md](docs/reports/GERMANY_2019_PREVIEW.md)。
-  - 基于 4 份官方 FIA 2019 德国站计时 PDF + Pirelli 胎段记录 + MIT `de-1932.geojson`（4,574m / 17 弯 / 2019 FIA 2 段 DRS），于 L24 完结进入 L25（剩余 40 圈至 L64）接管梅赛德斯 `HAM #44`（P1）与 `BOT #77`（P2）；4 策略 × 5 种子实测均分：冷静留场 `32.8` > 双车分叉 `30.4` > 迟报 BOX `26.0`（5/5 触发 `unprepared`）> 早赌干胎 `24.0`（累计触发 11 次积水打滑）。
-- **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest **14 文件 / 117 测试**全通过、`vite build` 通过、4 站 `scenarios:validate` 全通过，`hist-2019-germany-01` 内容哈希 `592f7ad356e3b9f7`）。
-  - `node scripts/evaluate-germany-2019.mjs`：通过（20 场完整完赛，对手停站 51–54 次/场）。
-  - `npm run release:check`：通过（`pendingIdsChecked: ["hist-2019-germany-01"]`、`leakedPendingIds: []` 公开构建零泄漏，`mainJsBytes: 610,766`，Python 离线管线单测全通过）。
-  - 真实 Chrome 浏览器验收：2019 德国站本地预览（`VITE_ENABLE_PENDING_SCENARIOS=true`）`1440×900` 与 `390×844` 通过（`overflowX=0`、0 报错、实拍核验大厅轮廓卡、L25/64 双车工作台与「备胎仓促 +3.1s」提示）；公开版 `node tests/e2e/sprint6-browser.mjs` 回归零退化通过。
-- **未运行/阶段门与下一步**：实体手机/Safari 手动试玩未运行；当前处于 `pending` 人工试玩与授权评审阶段门，待用户试玩确认手感、衍生数据公开授权与 2019 德国站封面图后，再决定是否切为 `licensed` 合并入 `main` 上线。本地试玩启动命令：`VITE_ENABLE_PENDING_SCENARIOS=true npm run dev`。
+- **主线同步与验证**：
+  - 公开主线 `main@104f66d` 已推送至 `origin/main`；
+  - `preview/germany-2019` 已同步接入 4 项 Bug 修复、空格暂停、Web Audio 赛场音效、分站独立存档与最佳战绩，以及 `@pitwall/scenarios/web` 按需动态懒加载（公开构建 `VITE_ENABLE_PENDING_SCENARIOS=false` 通过 `pendingScenarios.web.disabled.ts` 严格零泄漏）。
+- **未运行/阶段门与下一步**：实体手机/Safari 手动试玩未运行；当前处于 `pending` 人工试玩与授权评审阶段门，待用户试玩确认手感、衍生数据公开授权与 2019 德国站封面图后，再决定是否切为 `licensed` 合入 `main` 上线。本地试玩启动命令：`VITE_ENABLE_PENDING_SCENARIOS=true npm run dev`。

@@ -1,5 +1,5 @@
 import type { ScenarioBundle } from '@pitwall/contracts';
-import { getScenarioCoverUrl } from '@pitwall/scenarios';
+import { getScenarioCoverUrl } from '@pitwall/scenarios/web';
 
 interface RacePresentation {
   image?: string;

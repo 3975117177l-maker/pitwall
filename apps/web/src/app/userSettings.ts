@@ -5,12 +5,14 @@ export interface UserSettings {
   defaultDifficulty: GameDifficulty;
   autoPauseOnCritical: boolean;
   defaultSpeed: PlaybackSpeed;
+  soundEnabled: boolean;
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   defaultDifficulty: 'casual',
   autoPauseOnCritical: true,
   defaultSpeed: 2,
+  soundEnabled: true,
 };
 
 const SETTINGS_STORAGE_KEY = 'pitwall_user_settings_v1';
@@ -38,6 +40,7 @@ export function sanitizeUserSettings(
     defaultDifficulty,
     autoPauseOnCritical,
     defaultSpeed,
+    soundEnabled: typeof raw?.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_USER_SETTINGS.soundEnabled,
   };
 }
 

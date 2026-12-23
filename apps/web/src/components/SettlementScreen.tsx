@@ -1,7 +1,7 @@
 import { SupportTrigger } from './SupportDialog.js';
 import type { GameDifficulty, PlayerObservation, RaceTraceReferenceMode } from '@pitwall/contracts';
 import { useMemo, useState } from 'react';
-import { buildShareReport } from '../app/resultShare.js';
+import { buildShareReport, formatSharePosition, rasterizeShareCard } from '../app/resultShare.js';
 import { RacePaceChart, RaceTraceChart, StintHistoryChart } from './StrategyCharts.js';
 import { COMPOUND_META, formatDelta, formatGap, formatLapTime, formatRaceClock } from './format.js';
 
@@ -10,6 +10,7 @@ interface SettlementScreenProps {
   seed: number;
   difficulty: GameDifficulty;
   enableShareCard?: boolean;
+  isNewBest?: boolean;
   onRestartSameSeed: () => void;
   onRestartNewSeed: () => void;
   onBackToBriefing: () => void;
@@ -49,6 +50,7 @@ export function SettlementScreen({
   seed,
   difficulty,
   enableShareCard = true,
+  isNewBest = false,
   onRestartSameSeed,
   onRestartNewSeed,
   onBackToBriefing,
@@ -109,7 +111,30 @@ export function SettlementScreen({
       setCopyStatus('导出失败，请使用文本复制');
     }
   };
+  const handleDownloadSharePng = async () => {
+    setShareOpen(true);
+    setCopyStatus(null);
+    try {
+      const blob = await rasterizeShareCard(shareReport.svgCard);
+      const fileName = shareReport.fileName.replace(/\.svg$/, '.png');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      try {
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+      } finally {
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setCopyStatus(`已导出战报图片：${fileName}`);
+    } catch {
+      setCopyStatus('PNG 导出失败，请尝试导出 SVG 图卡或复制文本');
+    }
+  };
   const summary = observation.summary;
+  const statusOf = (id: string) => observation.cars.find((c) => c.driverId === id)?.status;
   const codeOf = (id: string) =>
     observation.cars.find((c) => c.driverId === id)?.driverCode ?? id;
 
@@ -168,6 +193,11 @@ export function SettlementScreen({
           <span className={`pill ${observation.synthetic ? 'pill-synthetic' : 'pill-warn'}`}>
             {scenarioBadgeText}
           </span>
+          {isNewBest && (
+            <span className="pill pill-ok" data-testid="new-best-badge">
+              个人最佳新纪录
+            </span>
+          )}
           {summary && (
             <span className="pill pill-info" data-testid="finish-reason-badge">
               {getFinishReasonLabel(
@@ -225,7 +255,7 @@ export function SettlementScreen({
                     <div key={res.driverId} className="briefing-car-row">
                       <div>
                         <strong>
-                          <span className="finish-position">P{res.position}</span> · {res.driverName} ({res.driverCode}){' '}
+                          <span className="finish-position">{formatSharePosition(res.position, statusOf(res.driverId))}</span> · {res.driverName} ({res.driverCode}){' '}
                           <small className={`mono delta-${gainMeta.tone}`}>
                             [接管P{res.startPosition} → P{res.position} {gainMeta.text}]
                           </small>
@@ -282,24 +312,25 @@ export function SettlementScreen({
                       <strong className="mono">{ref.winnerLabel}</strong>
                     </li>
                   )}
-                  {ref.driverFinishPositions &&
-                    summary.playerResults.map((res) => {
-                      const refPos = ref.driverFinishPositions?.[res.driverId];
-                      if (refPos === undefined) return null;
-                      const diff = refPos - res.position;
-                      return (
-                        <li key={res.driverId}>
-                          <span className="muted-sm">{res.driverCode} 名次对比</span>
-                          <span className="mono">
-                            本局 P{res.position} vs 参考 P{refPos}（
-                            <strong className={diff >= 0 ? 'text-ok' : 'text-warn'}>
+                  {summary.playerResults.map((res) => {
+                    const refPos = ref.driverFinishPositions?.[res.driverId];
+                    const status = statusOf(res.driverId);
+                    if (refPos === undefined && status !== 'retired') return null;
+                    const diff = refPos === undefined ? null : refPos - res.position;
+                    return (
+                      <li key={res.driverId}>
+                        <span className="muted-sm">{res.driverCode} 名次对比</span>
+                        <span className="mono">
+                          本局 {formatSharePosition(res.position, status)} vs 参考 {refPos === undefined ? '—' : `P${refPos}`}
+                          {diff !== null && (
+                            <>（<strong className={diff >= 0 ? 'text-ok' : 'text-warn'}>
                               {diff > 0 ? `+${diff}` : diff}
-                            </strong>
-                            ）
-                          </span>
-                        </li>
-                      );
-                    })}
+                            </strong>）</>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </div>
                 {ref.keyMoments && ref.keyMoments.length > 0 && (
                   <ul className="review-moments">
@@ -588,6 +619,14 @@ export function SettlementScreen({
                   onClick={handleDownloadShareCard}
                 >
                   导出战报图卡 (SVG)
+                </button>
+                <button
+                  type="button"
+                  className="btn-control"
+                  data-testid="share-export-png-btn"
+                  onClick={() => void handleDownloadSharePng()}
+                >
+                  导出战报图片 (PNG)
                 </button>
                 <button
                   type="button"

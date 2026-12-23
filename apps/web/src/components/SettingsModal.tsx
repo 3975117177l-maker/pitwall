@@ -10,7 +10,7 @@ interface SettingsModalProps {
   open: boolean;
   settings: UserSettings;
   releaseConfig: ReleaseRuntimeConfig;
-  savedSlot: { summary: SaveSlotSummary; compatibility: SaveCompatibilityResult } | null;
+  savedSlots: Array<{ summary: SaveSlotSummary; compatibility: SaveCompatibilityResult }>;
   onUpdateSettings: (next: UserSettings) => void;
   onDeleteSave: () => void;
   onClose: () => void;
@@ -22,11 +22,12 @@ export function SettingsModal({
   open,
   settings,
   releaseConfig,
-  savedSlot,
+  savedSlots,
   onUpdateSettings,
   onDeleteSave,
   onClose,
 }: SettingsModalProps) {
+  const latestSavedSlot = savedSlots[0] ?? null;
   const availableSpeeds = releaseConfig.enable20xSpeed
     ? SPEED_OPTIONS
     : SPEED_OPTIONS.filter((s) => s < 20);
@@ -102,13 +103,31 @@ export function SettingsModal({
           </div>
         </div>
 
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <strong>赛场音效</strong>
+            <span className="settings-description">无线电、关键告警、进站确认与冲线提示。</span>
+          </div>
+          <button
+            type="button"
+            className="race-dialog-action"
+            data-testid="settings-sound-toggle"
+            aria-pressed={settings.soundEnabled}
+            onClick={() => onUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
+          >
+            {settings.soundEnabled ? '已开启' : '已关闭'}
+          </button>
+        </div>
+
         {releaseConfig.enableSaveLoad && (
           <div className="settings-row">
             <div className="settings-row-info">
               <strong>本地存档管理</strong>
               <span className="settings-description">
-                {savedSlot
-                  ? `${raceDisplayTitle(savedSlot.summary.scenarioTitle)} · 第 ${savedSlot.summary.leaderLap}/${savedSlot.summary.scheduledLaps} 圈（${savedSlot.compatibility.compatible ? '兼容' : '不兼容'}）`
+                {latestSavedSlot
+                  ? savedSlots.length > 1
+                    ? `共 ${savedSlots.length} 场独立存档 · 最近：${raceDisplayTitle(latestSavedSlot.summary.scenarioTitle)} 第 ${latestSavedSlot.summary.leaderLap}/${latestSavedSlot.summary.scheduledLaps} 圈`
+                    : `${raceDisplayTitle(latestSavedSlot.summary.scenarioTitle)} · 第 ${latestSavedSlot.summary.leaderLap}/${latestSavedSlot.summary.scheduledLaps} 圈（${latestSavedSlot.compatibility.compatible ? '兼容' : '不兼容'}）`
                   : '当前无进行中的存档。'}
               </span>
             </div>
@@ -116,10 +135,10 @@ export function SettingsModal({
               type="button"
               className="race-dialog-action"
               data-testid="settings-clear-save-btn"
-              disabled={!savedSlot}
+              disabled={savedSlots.length === 0}
               onClick={onDeleteSave}
             >
-              清除存档
+              {savedSlots.length > 1 ? '清除全部存档' : '清除存档'}
             </button>
           </div>
         )}

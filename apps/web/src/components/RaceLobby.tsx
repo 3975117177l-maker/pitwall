@@ -1,4 +1,5 @@
 import type { ScenarioCatalogEntry } from '@pitwall/contracts';
+import { getBestRecordForScenario, type BestRecordsMap } from '../app/bestRecords.js';
 import { getRaceCoverUrl, getRacePresentation, raceDisplayTitle } from '../app/raceEntry.js';
 import { SupportTrigger } from './SupportDialog.js';
 import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave } from './RaceEntryShared.js';
@@ -6,6 +7,8 @@ import { RaceEntryHeader, RaceEntrySaveBar, RaceTrackArtwork, type RaceEntrySave
 interface RaceLobbyProps {
   scenarios: ScenarioCatalogEntry[];
   savedSlot: RaceEntrySave | null;
+  savedSlotsByScenario: Record<string, RaceEntrySave>;
+  bestRecords: BestRecordsMap;
   loadWarning: string | null;
   onContinueGame: () => void;
   onDeleteSave: () => void;
@@ -17,6 +20,8 @@ interface RaceLobbyProps {
 export function RaceLobby({
   scenarios,
   savedSlot,
+  savedSlotsByScenario,
+  bestRecords,
   loadWarning,
   onContinueGame,
   onDeleteSave,
@@ -41,6 +46,9 @@ export function RaceLobby({
           {scenarios.map((scenario) => {
             const presentation = getRacePresentation(scenario.id);
             const coverUrl = getRaceCoverUrl(scenario.id);
+            const cardSave = savedSlotsByScenario[scenario.id];
+            const hasCompatibleSave = Boolean(cardSave?.compatibility.compatible);
+            const best = getBestRecordForScenario(bestRecords, scenario.id, scenario.version);
             return (
               <button
                 type="button"
@@ -57,6 +65,26 @@ export function RaceLobby({
                 <span className="race-card-session">
                   <b className="race-entry-number">L{scenario.takeoverLap}</b> 接管
                 </span>
+                {(hasCompatibleSave || best) && (
+                  <span className="race-card-badges">
+                    {hasCompatibleSave && cardSave && (
+                      <span
+                        className="race-card-pill is-save"
+                        data-testid={`card-save-badge-${scenario.id}`}
+                      >
+                        <b className="race-entry-number">L{cardSave.summary.leaderLap}</b> 存档
+                      </span>
+                    )}
+                    {best && (
+                      <span
+                        className="race-card-pill is-best"
+                        data-testid={`card-best-badge-${scenario.id}`}
+                      >
+                        最佳 <b className="race-entry-number">{best.playerPoints}</b> 分
+                      </span>
+                    )}
+                  </span>
+                )}
                 <span className="race-card-copy">
                   <span className="race-card-category">{presentation?.category ?? scenario.circuitName}</span>
                   <strong>{raceDisplayTitle(scenario.title)}</strong>

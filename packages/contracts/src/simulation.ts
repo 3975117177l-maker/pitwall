@@ -480,6 +480,7 @@ export interface CarStandingView {
   sectorIndex: 1 | 2 | 3;
   path: CarPath;
   status: CarStatus;
+  retirementReason?: string | null;
   gapToLeaderMs: number | null;
   intervalToAheadMs: number | null;
   lapsBehindLeader: number;

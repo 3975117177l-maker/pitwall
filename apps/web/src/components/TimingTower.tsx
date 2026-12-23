@@ -126,6 +126,9 @@ export function TimingTower({
               const tyre = COMPOUND_META[car.tyreCompound];
               const delta = formatDelta(car.positionDelta);
               const badge = getTrafficPriorityBadge(car);
+              const retirementDetail = car.status === 'retired'
+                ? `退赛原因：${car.retirementReason?.trim() || '未记录'}`
+                : undefined;
               const isSelected = car.driverId === selectedDriverId;
               const isRivalFocus = !car.isPlayer && car.driverId === focusedRivalId;
               const isExpanded = expandedDriverId === car.driverId;
@@ -210,7 +213,7 @@ export function TimingTower({
                     </td>
                     <td className="mono col-pit desktop-only-cell">{car.pitStops}</td>
                     <td className="col-status">
-                      <span className={badge.cls}>{badge.text}</span>
+                      <span className={badge.cls} title={retirementDetail}>{badge.text}</span>
                     </td>
                   </tr>
 
@@ -221,6 +224,7 @@ export function TimingTower({
                     >
                       <td colSpan={landscapeCompact ? 5 : 9}>
                         <div className="mobile-expand-box">
+                          {retirementDetail && <span>{retirementDetail}</span>}
                           <div className="expand-kv">
                             <span>上圈 {formatLapTime(car.lastLapMs)}</span>
                             <span>最佳 {formatLapTime(car.bestLapMs)}</span>

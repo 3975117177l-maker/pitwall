@@ -238,6 +238,7 @@ export function buildPlayerObservation(
       sectorIndex: car.sectorIndex,
       path: car.path,
       status: car.status,
+      retirementReason: car.retirementReason ?? null,
       gapToLeaderMs: entry.gapToLeaderMs,
       intervalToAheadMs: entry.intervalToAheadMs,
       lapsBehindLeader: entry.lapsBehindLeader,
