@@ -1,5 +1,6 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { F1TopDownChassisGeometry } from './F1CarBlueprintSvg.js';
 import { COMPOUND_META } from './format.js';
 
 interface PitStopOverlayModalProps {
@@ -384,19 +385,19 @@ export function PitStopOverlayModal({
     };
   })();
 
-  // Individual 4-wheel visual offset & color during swap!
+  // Individual 4-wheel visual offset & color aligned 1:1 with F1TopDownChassisGeometry (scale 0.26, offset +73)
   const carWheelSpecs: Array<{ id: WheelId; x: number; y: number; w: number; h: number; dir: -1 | 1 }> = [
-    { id: 'FL', x: 26, y: -23, w: 18, h: 8, dir: -1 },
-    { id: 'FR', x: 26, y: 15, w: 18, h: 8, dir: 1 },
-    { id: 'RL', x: -38, y: -24, w: 20, h: 9.5, dir: -1 },
-    { id: 'RR', x: -38, y: 14.5, w: 20, h: 9.5, dir: 1 },
+    { id: 'FL', x: 29.3, y: -26, w: 18.7, h: 7.9, dir: -1 },
+    { id: 'FR', x: 29.3, y: 18.1, w: 18.7, h: 7.9, dir: 1 },
+    { id: 'RL', x: -64.4, y: -26, w: 18.9, h: 10.5, dir: -1 },
+    { id: 'RR', x: -64.4, y: 15.5, w: 18.9, h: 10.5, dir: 1 },
   ];
 
   const crewPositions: Array<{ id: WheelId; x: number; y: number; keyNum: string }> = [
-    { id: 'FL', x: 405, y: jacksUp ? 105 : 94, keyNum: '1' },
-    { id: 'FR', x: 405, y: jacksUp ? 187 : 198, keyNum: '2' },
-    { id: 'RL', x: 332, y: jacksUp ? 105 : 94, keyNum: '3' },
-    { id: 'RR', x: 332, y: jacksUp ? 187 : 198, keyNum: '4' },
+    { id: 'FL', x: 409, y: jacksUp ? 105 : 94, keyNum: '1' },
+    { id: 'FR', x: 409, y: jacksUp ? 187 : 198, keyNum: '2' },
+    { id: 'RL', x: 315, y: jacksUp ? 105 : 94, keyNum: '3' },
+    { id: 'RR', x: 315, y: jacksUp ? 187 : 198, keyNum: '4' },
   ];
 
   return (
@@ -584,23 +585,18 @@ export function PitStopOverlayModal({
                   );
                 })}
 
-                {/* CONTINUOUS 60FPS SMOOTH-SPLINE TOP-DOWN F1 CAR */}
+                {/* CONTINUOUS 60FPS SMOOTH-SPLINE TRUE-PROPORTION TOP-DOWN F1 CAR */}
                 <g transform={`translate(${carPose.x.toFixed(1)}, ${carPose.y.toFixed(1)}) rotate(${carPose.angleDeg.toFixed(2)}) scale(${(1 + jackLift * 0.035).toFixed(4)})`}>
-                  <ellipse cx="0" cy={2 + jackLift * 4} rx={58 + jackLift * 4} ry={20 + jackLift * 3} fill="rgba(0, 0, 0, 0.56)" />
-                  <rect x="-56" y="-18" width="12" height="36" rx="1.5" fill="#09131d" stroke="#edf5f7" strokeWidth="1.2" />
-                  <path d="M -42 -15 L 20 -15 L 30 -9 L 30 9 L 20 15 L -42 15 Z" fill="#081018" stroke="rgba(218, 236, 240, 0.55)" strokeWidth="1" />
-                  <path
-                    d="M -44 -7 L -18 -13 L 14 -13 L 28 -7 L 54 -4 L 58 0 L 54 4 L 28 7 L 14 13 L -18 13 L -44 7 Z"
-                    fill={displayCar.teamColor}
-                    fillOpacity="0.9"
-                    stroke="#f4f9fb"
-                    strokeWidth="1.2"
-                  />
-                  <path d="M 46 -21 L 57 -18 L 62 0 L 57 18 L 46 21 L 43 13 L 45 0 L 43 -13 Z" fill="#09131d" stroke="#edf5f7" strokeWidth="1.2" />
-                  <ellipse cx="4" cy="0" rx="11" ry="5" fill="#04080e" stroke="#7be8e4" strokeWidth="1.1" />
-                  <circle cx="2" cy="0" r="3.5" fill="#edf5f7" />
-                  {/* Rear rain/pit-limiter blinking LED */}
-                  <rect x="-59" y="-2" width="3" height="4" fill="#ef4444" />
+                  <ellipse cx="0" cy={2 + jackLift * 4} rx={72 + jackLift * 4} ry={24 + jackLift * 3} fill="rgba(0, 0, 0, 0.56)" />
+                  <g transform="translate(73, 0) scale(-0.26, 0.26)">
+                    <F1TopDownChassisGeometry
+                      hullFill={displayCar.teamColor}
+                      fwStroke="#eef7fa"
+                      floorStroke="rgba(216, 236, 242, 0.65)"
+                      rwStroke="#eef7fa"
+                      liveryAccent="#7be8e4"
+                    />
+                  </g>
 
                   {/* Individual 4 Tyres: physically pull off on stage 1 and mount new colored compound on stage 2! */}
                   {carWheelSpecs.map((w) => {
