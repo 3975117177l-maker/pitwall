@@ -1,30 +1,30 @@
 :root {
   color-scheme: dark;
 
-  /* Unified flat solid dark motorsport surfaces — zero background gradients. */
-  --bg: #080b10;
-  --panel-well: #0c1016;
-  --panel: #11161f;
-  --panel-elev: #171e29;
-  --panel-hover: #1e2736;
-  --text: #f3f7f9;
-  --muted: #9aa7b8;
-  --subtle: #6b7a8d;
-  --fui-cyan: #7be8e4;
-  --fui-cyan-mid: #3a969b;
-  --fui-cyan-dim: rgba(123, 232, 228, 0.12);
-  --fui-cyan-line: rgba(203, 213, 225, 0.16);
-  --fui-cyan-strong: rgba(203, 213, 225, 0.34);
-  --border: rgba(203, 213, 225, 0.14);
-  --border-strong: rgba(203, 213, 225, 0.28);
-  --border-subtle: rgba(203, 213, 225, 0.08);
-  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  /* Pure neutral carbon-black surfaces — zero cyan/blue tint, zero gradients. */
+  --bg: #09090b;
+  --panel-well: #0f0f12;
+  --panel: #151518;
+  --panel-elev: #1c1c20;
+  --panel-hover: #242429;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+  --fui-cyan: #e4e4e7;
+  --fui-cyan-mid: #a1a1aa;
+  --fui-cyan-dim: rgba(255, 255, 255, 0.08);
+  --fui-cyan-line: rgba(255, 255, 255, 0.14);
+  --fui-cyan-strong: rgba(255, 255, 255, 0.28);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --material-panel: var(--panel);
   --material-metal: var(--panel-elev);
   --material-glass: var(--panel);
   --shadow-panel: inset 0 0 0 1px var(--border-subtle);
-  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.72), inset 0 0 0 1px var(--border-strong);
-  --scrim: rgba(4, 6, 10, 0.76);
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.78), inset 0 0 0 1px var(--border-strong);
+  --scrim: rgba(0, 0, 0, 0.78);
   --radius-panel: 2px;
   --radius-control: 2px;
   --radius-float: 3px;
@@ -36,34 +36,34 @@
   --race-overlay: 200ms;
   --race-press: 110ms;
 
-  /* Racing red is reserved for identity, primary actions and tactical armed/caution alerts. */
+  /* Racing red is reserved for identity, primary actions and active selection lines. */
   --brand: #e10600;
   --brand-deep: #b80600;
   --brand-edge: var(--brand);
   --brand-mark: var(--brand);
-  --finish-grid: conic-gradient(rgba(203, 213, 225, 0.05) 25%, transparent 0 50%, rgba(203, 213, 225, 0.05) 0 75%, transparent 0);
+  --finish-grid: conic-gradient(rgba(255, 255, 255, 0.04) 25%, transparent 0 50%, rgba(255, 255, 255, 0.04) 0 75%, transparent 0);
 
   --action-ink: #fff;
   --action-primary: var(--brand);
   --action-hover: #f01912;
-  --action-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --control-track: #0c1016;
-  --control-secondary: #151c27;
-  --control-selected: #202a3a;
-  --control-hover: #1a2330;
-  --control-focus: var(--fui-cyan);
-  --selection-line: inset 0 -2px var(--fui-cyan);
+  --action-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --control-track: #0d0d10;
+  --control-secondary: #1b1b1f;
+  --control-selected: #27272c;
+  --control-hover: #212126;
+  --control-focus: #f4f4f5;
+  --selection-line: inset 0 -2px var(--brand);
 
   /* High-contrast lap and car identifiers are independent of compound colors. */
-  --number-plate: #f3f7f9;
-  --number-ink: #080b10;
-  --number-secondary: #5a6a7d;
+  --number-plate: #f4f4f5;
+  --number-ink: #09090b;
+  --number-secondary: #52525b;
 
   /* Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
   --red: #f04438;
   --warn: #eab308;
   --ok: #34d399;
-  --info: #7be8e4;
+  --info: #d4d4d8;
   --purple: #c084fc;
   --drs: #22c55e;
   --ers: #38bdf8;
@@ -72,10 +72,10 @@
   --fuel-text: #fdba74;
   --danger-text: #fda4af;
   --danger-well: #341115;
-  --track-rim: #313d4d;
-  --track-dry: #dce6ee;
+  --track-rim: #3f3f46;
+  --track-dry: #e4e4e7;
   --track-wet: #38bdf8;
-  --chart-grid: rgba(203, 213, 225, 0.12);
+  --chart-grid: rgba(255, 255, 255, 0.1);
   --chart-axis: var(--subtle);
-  --chart-cursor: #f3f7f9;
+  --chart-cursor: #f4f4f5;
 }

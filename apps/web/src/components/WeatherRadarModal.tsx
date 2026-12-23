@@ -239,11 +239,11 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       canvas.height = H;
     }
 
-    // 1. Unified flat dark cartographic terrain base (matches Pitwall --panel-well)
-    ctx.fillStyle = '#0c1016';
+    // 1. Pure neutral dark terrain base (matches Pitwall --panel-well)
+    ctx.fillStyle = '#0f0f12';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(123, 232, 228, 0.07)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
     ctx.lineWidth = 1;
     for (let ring = 1; ring <= 4; ring += 1) {
       ctx.beginPath();
@@ -309,13 +309,13 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     // 3. Polar Doppler Range Rings (5 km / 15 km / 30 km) & 30° Azimuth Ticks
     const cx = W / 2;
     const cy = H / 2;
-    ctx.strokeStyle = 'rgba(123, 232, 228, 0.24)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 0.9;
     for (const [r, label] of [[68, '5km'], [128, '15km'], [178, '30km']] as const) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(158, 178, 194, 0.75)';
+      ctx.fillStyle = 'rgba(161, 161, 170, 0.8)';
       ctx.font = '9px monospace';
       ctx.fillText(label, cx + r + 4, cy - 3);
     }
@@ -327,7 +327,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       ctx.stroke();
       if (deg % 90 === 0) {
         const lbl = deg === 0 ? 'N 000°' : deg === 90 ? 'E 090°' : deg === 180 ? 'S 180°' : 'W 270°';
-        ctx.fillStyle = '#7be8e4';
+        ctx.fillStyle = '#d4d4d8';
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(lbl, cx + Math.cos(rad) * 194, cy + Math.sin(rad) * 190 + 3);
@@ -338,9 +338,9 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     // 4. Subtle Live Doppler Sweep Beam
     const sweepRad = ((sweepDeg - 90) * Math.PI) / 180;
     const grad = ctx.createConicGradient(sweepRad - 0.45, cx, cy);
-    grad.addColorStop(0, 'rgba(123, 232, 228, 0)');
-    grad.addColorStop(0.11, 'rgba(123, 232, 228, 0.14)');
-    grad.addColorStop(0.125, 'rgba(123, 232, 228, 0)');
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.11, 'rgba(255, 255, 255, 0.1)');
+    grad.addColorStop(0.125, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(cx, cy, 178, 0, Math.PI * 2);
@@ -434,8 +434,8 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         const sx = pt.x * scale + ox;
         const sy = pt.y * scale + oy;
         const wetPct = Math.round((track.sectorWetness[sIdx] ?? 0) * 100);
-        ctx.fillStyle = 'rgba(3, 8, 15, 0.9)';
-        ctx.strokeStyle = wetPct >= 30 ? '#04e9e7' : '#7be8e4';
+        ctx.fillStyle = 'rgba(15, 15, 18, 0.92)';
+        ctx.strokeStyle = wetPct >= 30 ? '#38bdf8' : '#a1a1aa';
         ctx.lineWidth = 1.1;
         ctx.fillRect(sx - 22, sy - 9, 44, 15);
         ctx.strokeRect(sx - 22, sy - 9, 44, 15);
@@ -448,9 +448,9 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     }
 
     // 7. Top-left Radar Scan Mode & Timestamp Stamp
-    ctx.fillStyle = 'rgba(3, 8, 15, 0.88)';
+    ctx.fillStyle = 'rgba(15, 15, 18, 0.92)';
     ctx.fillRect(10, 10, 214, 22);
-    ctx.strokeStyle = 'rgba(123, 232, 228, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
     ctx.strokeRect(10, 10, 214, 22);
     ctx.fillStyle = '#f4f9fb';
     ctx.font = 'bold 10px monospace';

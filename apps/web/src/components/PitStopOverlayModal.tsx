@@ -467,31 +467,31 @@ export function PitStopOverlayModal({
                 data-testid="pitbox-animation-svg"
               >
                 {/* Garage Bay & Tyre Racks */}
-                <rect x="0" y="0" width="740" height="78" fill="#0c1016" />
-                <line x1="0" y1="78" x2="740" y2="78" stroke="rgba(203, 213, 225, 0.22)" strokeWidth="1.4" />
-                <text x="16" y="22" fill="#6e8598" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight={700}>
+                <rect x="0" y="0" width="740" height="78" fill="#0f0f12" />
+                <line x1="0" y1="78" x2="740" y2="78" stroke="rgba(255, 255, 255, 0.18)" strokeWidth="1.4" />
+                <text x="16" y="22" fill="#71717a" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight={700}>
                   GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound})
                 </text>
                 {[256, 278, 462, 484].map((tx) => (
                   <g key={tx}>
-                    <circle cx={tx} cy="46" r="10" fill="#04080d" stroke={newMeta.color} strokeWidth="2.5" />
-                    <circle cx={tx} cy="46" r="3.2" fill="#7be8e4" fillOpacity="0.65" />
+                    <circle cx={tx} cy="46" r="10" fill="#09090b" stroke={newMeta.color} strokeWidth="2.5" />
+                    <circle cx={tx} cy="46" r="3.2" fill="#d4d4d8" fillOpacity="0.65" />
                   </g>
                 ))}
 
                 {/* Pit Working Lane & Fast Lane */}
-                <rect x="0" y="78" width="740" height="196" fill="#11161f" />
+                <rect x="0" y="78" width="740" height="196" fill="#16161a" />
                 {/* Entry & Exit Guide Spline Dashed Traces */}
                 <path
                   d="M 42 234 C 195 234, 250 146, 370 146 C 492 146, 538 234, 725 234"
                   fill="none"
-                  stroke="rgba(123, 232, 228, 0.16)"
+                  stroke="rgba(255, 255, 255, 0.14)"
                   strokeWidth="1.4"
                   strokeDasharray="6 6"
                 />
-                <line x1="0" y1="196" x2="740" y2="196" stroke="#d9e6ee" strokeWidth="1.8" strokeDasharray="14 10" strokeOpacity="0.52" />
+                <line x1="0" y1="196" x2="740" y2="196" stroke="#e4e4e7" strokeWidth="1.8" strokeDasharray="14 10" strokeOpacity="0.45" />
                 <line x1="0" y1="274" x2="740" y2="274" stroke="#e10600" strokeWidth="3" />
-                <text x="18" y="266" fill="#9eb2c2" fontSize="9.5" fontFamily="var(--font-mono)">
+                <text x="18" y="266" fill="#a1a1aa" fontSize="9.5" fontFamily="var(--font-mono)">
                   FAST LANE · 80 KM/H LIMITER → {trafficConflict ? '⚠ TRAFFIC APPROACHING' : 'CLEAR'}
                 </text>
 
@@ -501,8 +501,8 @@ export function PitStopOverlayModal({
                   y="108"
                   width="184"
                   height="76"
-                  fill={inBox ? 'rgba(123, 232, 228, 0.06)' : 'rgba(123, 232, 228, 0.02)'}
-                  stroke={greenGantry ? '#34d399' : inBox ? '#eab308' : 'rgba(123, 232, 228, 0.4)'}
+                  fill={inBox ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.015)'}
+                  stroke={greenGantry ? '#34d399' : inBox ? '#eab308' : 'rgba(255, 255, 255, 0.3)'}
                   strokeWidth="1.6"
                   strokeDasharray="6 4"
                 />
@@ -511,7 +511,7 @@ export function PitStopOverlayModal({
 
                 {/* Overhead Gantry Traffic Light */}
                 <g transform="translate(476, 88)">
-                  <rect x="0" y="0" width="84" height="22" fill="#04080e" stroke="rgba(123, 232, 228, 0.4)" strokeWidth="1" />
+                  <rect x="0" y="0" width="84" height="22" fill="#09090b" stroke="rgba(255, 255, 255, 0.28)" strokeWidth="1" />
                   <circle cx="18" cy="11" r="5.2" fill={!greenGantry && inBox ? '#ef4444' : '#2a1216'} />
                   <circle cx="42" cy="11" r="5.2" fill={trafficConflict && inBox ? '#eab308' : '#29220e'} />
                   <circle cx="66" cy="11" r="5.5" fill={greenGantry ? '#22c55e' : '#0f2419'} />
@@ -540,12 +540,12 @@ export function PitStopOverlayModal({
                 {/* Front & Rear Jack Mechanics (Smoothly swing in on jackLift) */}
                 <g opacity={inBox ? 1 : 0.45}>
                   <g transform={`translate(${474 - jackLift * 22}, 146)`}>
-                    <circle cx="0" cy="0" r="6" fill="#17283a" stroke="#7be8e4" strokeWidth="1.2" />
-                    <line x1="-6" y1="0" x2="-22" y2="0" stroke={jacksUp ? '#eab308' : '#7be8e4'} strokeWidth="2.6" />
+                    <circle cx="0" cy="0" r="6" fill="#27272c" stroke="#d4d4d8" strokeWidth="1.2" />
+                    <line x1="-6" y1="0" x2="-22" y2="0" stroke={jacksUp ? '#eab308' : '#d4d4d8'} strokeWidth="2.6" />
                   </g>
                   <g transform={`translate(${264 + jackLift * 22}, 146)`}>
-                    <circle cx="0" cy="0" r="6" fill="#17283a" stroke="#7be8e4" strokeWidth="1.2" />
-                    <line x1="6" y1="0" x2="22" y2="0" stroke={jacksUp ? '#eab308' : '#7be8e4'} strokeWidth="2.6" />
+                    <circle cx="0" cy="0" r="6" fill="#27272c" stroke="#d4d4d8" strokeWidth="1.2" />
+                    <line x1="6" y1="0" x2="22" y2="0" stroke={jacksUp ? '#eab308' : '#d4d4d8'} strokeWidth="2.6" />
                   </g>
                 </g>
 
@@ -562,11 +562,11 @@ export function PitStopOverlayModal({
                       style={{ cursor: clickable ? 'pointer' : 'default' }}
                       onClick={() => clickable && handleWheelInteract(crew.id)}
                     >
-                      <circle cx="-11" cy="0" r="4.5" fill="#0f2030" stroke="#9eb2c2" strokeWidth="1" />
-                      <circle cx="0" cy="0" r="6" fill="#14293d" stroke={color} strokeWidth="1.6" />
-                      <circle cx="11" cy="0" r="4.5" fill="#0f2030" stroke="#9eb2c2" strokeWidth="1" />
+                      <circle cx="-11" cy="0" r="4.5" fill="#1c1c20" stroke="#a1a1aa" strokeWidth="1" />
+                      <circle cx="0" cy="0" r="6" fill="#27272c" stroke={color} strokeWidth="1.6" />
+                      <circle cx="11" cy="0" r="4.5" fill="#1c1c20" stroke="#a1a1aa" strokeWidth="1" />
                       {gunFlash[crew.id] > 0.05 && (
-                        <circle cx="0" cy="0" r={8 + (1 - gunFlash[crew.id]) * 12} fill="none" stroke="#7be8e4" strokeOpacity={gunFlash[crew.id]} strokeWidth="2" />
+                        <circle cx="0" cy="0" r={8 + (1 - gunFlash[crew.id]) * 12} fill="none" stroke="#f4f4f5" strokeOpacity={gunFlash[crew.id]} strokeWidth="2" />
                       )}
                       {inBox && (
                         <text
@@ -591,10 +591,10 @@ export function PitStopOverlayModal({
                   <g transform="translate(73, 0) scale(-0.26, 0.26)">
                     <F1TopDownChassisGeometry
                       hullFill={displayCar.teamColor}
-                      fwStroke="#eef7fa"
-                      floorStroke="rgba(216, 236, 242, 0.65)"
-                      rwStroke="#eef7fa"
-                      liveryAccent="#7be8e4"
+                      fwStroke="#f4f4f5"
+                      floorStroke="rgba(228, 228, 231, 0.55)"
+                      rwStroke="#f4f4f5"
+                      liveryAccent="#d4d4d8"
                     />
                   </g>
 

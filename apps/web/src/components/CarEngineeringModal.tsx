@@ -55,13 +55,13 @@ function AtlasTelemetryStrip({ samples }: { samples: TraceSample[] }) {
       .join(' ');
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 68, display: 'block', background: '#0c1016', border: '1px solid var(--border-subtle)' }}>
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 68, display: 'block', background: '#0f0f12', border: '1px solid var(--border-subtle)' }}>
       {[0.25, 0.5, 0.75].map((g) => (
-        <line key={g} x1="0" y1={h * g} x2={w} y2={h * g} stroke="rgba(123, 232, 228, 0.08)" strokeWidth="0.8" />
+        <line key={g} x1="0" y1={h * g} x2={w} y2={h * g} stroke="rgba(255, 255, 255, 0.08)" strokeWidth="0.8" />
       ))}
       {samples.length >= 2 && (
         <>
-          <polyline fill="none" stroke="#7be8e4" strokeWidth="1.5" points={toPath((s) => s.speedKph / 345)} />
+          <polyline fill="none" stroke="#f4f4f5" strokeWidth="1.5" points={toPath((s) => s.speedKph / 345)} />
           <polyline fill="none" stroke="#34d399" strokeWidth="1.2" strokeOpacity="0.85" points={toPath((s) => s.throttlePct / 100)} />
           <polyline fill="none" stroke="#ef4444" strokeWidth="1.3" points={toPath((s) => s.brakePct / 100)} />
           <polyline fill="none" stroke="#38bdf8" strokeWidth="1.1" strokeDasharray="3 2" points={toPath((s) => s.ersPct / 100)} />
@@ -231,7 +231,7 @@ export function CarEngineeringModal({
         </div>
         <AtlasTelemetryStrip samples={traceRef.current} />
         <div className="eng-kv-row" style={{ fontSize: 10 }}>
-          <span style={{ color: '#7be8e4' }}>■ 车速</span>
+          <span style={{ color: '#f4f4f5' }}>■ 车速</span>
           <span style={{ color: '#34d399' }}>■ 油门</span>
           <span style={{ color: '#ef4444' }}>■ 刹车</span>
           <span style={{ color: '#38bdf8' }}>┄ ERS {telemetry.ers.batterySocPct}%（电芯 {telemetry.ers.batteryTempC}°C）</span>
