@@ -39,8 +39,8 @@
   /* Racing red is reserved for identity, primary actions and active selection lines. */
   --brand: #e10600;
   --brand-deep: #b80600;
-  --brand-edge: var(--brand);
-  --brand-mark: var(--brand);
+  --brand-edge: linear-gradient(115deg, var(--brand) 0 17%, transparent 17% 18%, var(--brand) 18% 19%, transparent 19%);
+  --brand-mark: linear-gradient(90deg, var(--brand) 45%, transparent 45% 60%, var(--brand) 60% 82%, transparent 82%);
   --finish-grid: conic-gradient(rgba(255, 255, 255, 0.04) 25%, transparent 0 50%, rgba(255, 255, 255, 0.04) 0 75%, transparent 0);
 
   --action-ink: #fff;
