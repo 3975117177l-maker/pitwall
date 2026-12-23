@@ -10,6 +10,7 @@ import './styles/pitwall/strategy-suite.css';
 import './styles/pitwall/dual-car-commands.css';
 import './styles/pitwall/review-settlement.css';
 import './styles/pitwall/mobile-dialogs.css';
+import './styles/pitwall/fui-overlays.css';
 import './styles/race-entry.css';
 import './styles/responsive-devices.css';
 

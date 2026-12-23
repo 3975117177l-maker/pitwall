@@ -9,6 +9,10 @@ interface TrackMapProps {
   tickIntervalMs: number;
   paused: boolean;
   selectedDriverId: string;
+  activeFuiLayer?: 'none' | 'engineering' | 'radar' | 'pitstop';
+  onOpenEngineering?: () => void;
+  onOpenWeatherRadar?: () => void;
+  onOpenPitMonitor?: () => void;
 }
 
 declare global {
@@ -43,6 +47,10 @@ export function TrackMap({
   tickIntervalMs,
   paused,
   selectedDriverId,
+  activeFuiLayer = 'none',
+  onOpenEngineering,
+  onOpenWeatherRadar,
+  onOpenPitMonitor,
 }: TrackMapProps) {
   const {
     trackPoints,
@@ -440,18 +448,63 @@ export function TrackMap({
   const activeYellowSectors = observation.localFlags
     .filter((f) => f.flag !== 'clear')
     .map((f) => `S${f.sectorIndex}`);
+  const playerInPit = observation.cars.some((c) => c.isPlayer && c.path !== 'track');
+  const avgWetPct = Math.round(avgWetness * 100);
 
   return (
     <section className="panel map-panel" aria-label="赛道实时位置图">
       <div className="panel-header">
         <h2>赛道与维修区追踪</h2>
         <span className="mono muted-sm" data-testid="track-map-meta">
-          湿度 {Math.round(avgWetness * 100)}% · 抓地 {Math.round(observation.track.gripLevel * 100)}% · 橡胶 {Math.round(observation.track.rubberLevel * 100)}%
+          湿度 {avgWetPct}% · 抓地 {Math.round(observation.track.gripLevel * 100)}% · 橡胶 {Math.round(observation.track.rubberLevel * 100)}%
           {activeYellowSectors.length > 0 && ` · 黄旗 ${activeYellowSectors.join('/')}`}
         </span>
       </div>
 
       <div className="map-canvas-wrap">
+        {(onOpenEngineering || onOpenWeatherRadar || onOpenPitMonitor) && (
+          <div className="map-fui-dock" role="toolbar" aria-label="战术工程监控层">
+            {onOpenEngineering && (
+              <button
+                type="button"
+                className={`fui-layer-btn ${activeFuiLayer === 'engineering' ? 'is-active' : ''}`}
+                data-testid="open-car-telemetry-btn"
+                aria-expanded={activeFuiLayer === 'engineering'}
+                onClick={onOpenEngineering}
+                title="打开 F1 赛车工程实时监控（前翼/底板/胎温胎压/刹车/PU/ERS/冷却）"
+              >
+                <span className="fui-btn-dot" aria-hidden="true" />
+                车体监控
+              </button>
+            )}
+            {onOpenWeatherRadar && (
+              <button
+                type="button"
+                className={`fui-layer-btn ${avgWetPct >= 15 || observation.weather.rainIntensity > 0 ? 'is-wet' : ''} ${activeFuiLayer === 'radar' ? 'is-active' : ''}`}
+                data-testid="open-weather-radar-btn"
+                aria-expanded={activeFuiLayer === 'radar'}
+                onClick={onOpenWeatherRadar}
+                title="打开赛道动态气象雷达与未来 30 分钟降雨预报"
+              >
+                <span className="fui-btn-dot" aria-hidden="true" />
+                气象雷达{avgWetPct > 0 ? ` · ${avgWetPct}%` : ''}
+              </button>
+            )}
+            {onOpenPitMonitor && (
+              <button
+                type="button"
+                className={`fui-layer-btn ${playerInPit ? 'is-alert' : ''} ${activeFuiLayer === 'pitstop' ? 'is-active' : ''}`}
+                data-testid="open-pit-monitor-btn"
+                aria-expanded={activeFuiLayer === 'pitstop'}
+                onClick={onOpenPitMonitor}
+                title="打开维修区工位精密换胎监控与手动放行控制台"
+              >
+                <span className="fui-btn-dot" aria-hidden="true" />
+                {playerInPit ? '进站作业中' : '工位监控'}
+              </button>
+            )}
+          </div>
+        )}
         {drsOverlay.zones.length > 0 && (
           <div className="map-drs-legend" aria-label="DRS 图例">
             <span className="map-legend-item">

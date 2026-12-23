@@ -53,6 +53,14 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-23，**2019 德国大奖赛（`hist-2019-germany-01`）与两项通用引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）已正式转正 `licensed` 并合入 `main` 推送上线**，公开大厅升级为 4 站单排响应式卡片（桌面 `1280×720`~`1920×1080` 严格零滚动）。
-- **验证结果**：`npm run verify`（14 文件 / 126 测试全通过，4 站 `scenarios:validate` 全通过，`hist-2019-germany-01` 内容哈希 `be5b8a242945021b`）；真实 Chrome `node tests/e2e/sprint6-browser.mjs` 4 站公开大厅全流程 0 报错通过。
-- **下一步**：立即推进 FUI 光学层级改造与三大 L2 精密弹出系统（F1 赛车工程实时监控 / 动态气象雷达 / 精密进站换胎动画与手动换胎交互）。
+- 日期 2026-12-23，已完成两项大交付并推送至 `origin/main`：
+  1. **2019 德国大奖赛（`hist-2019-germany-01`）正式公开发布（`84a705d`）**：连同两项通用模拟引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）转正 `licensed` 上线，公开大厅升级为 4 站单排卡片（摩纳哥 / 匈牙利 / 银石 / 2019 德国霍根海姆），桌面 `1280×720`~`1920×1080` 严格零滚动。
+  2. **光学 FUI 层级架构 + 三大 L2 精密战术弹出系统**：
+     - **光学深蓝黑 FUI 视觉骨架**（[design-tokens.css](apps/web/src/styles/design-tokens.css)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)、[TrackMap.tsx](apps/web/src/components/TrackMap.tsx)）：告别沉闷灰黑渐变圆角卡片，换装冷光学深空底面、硬切角、四角定位折角与冰青/信号红/琥珀色彩秩序，在赛道图底部内置不占纵高的 L1 战术触发条（`车体监控` / `气象雷达` / `工位监控`）。
+     - **F1 赛车工程实时监控系统**（[carEngineeringTelemetry.ts](apps/web/src/app/carEngineeringTelemetry.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)）：高精度地效 F1 白线透视 CAD 蓝图 + 正交工程引线 + 16 路确定性实时遥测（前翼/底板/尾翼损伤与下压力平衡、四轮胎面/核心温/胎压 PSI/磨损与碳陶刹车盘温、动力单元 `ICE/TC/MGU-K/MGU-H`、ERS 电量与充放流、变速箱与冷却系统散热余量），支持双车一键切换。
+     - **专业动态气象雷达**（[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：Apple 天气风格 60fps Canvas 动态降水云图叠加真实赛道轮廓、三赛段积水标记、风向风速罗盘与未来 30 分钟可拖拽/可播放降雨概率时间轴（严格不泄漏隐藏天气脚本）。
+     - **精密进站换胎动画与手动放行控制**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)、[App.tsx](apps/web/src/App.tsx)）：俯视工位动画完整呈现 80 km/h 切入工位、双千斤顶举升、四轮换胎与目标配方换色、红/绿放行灯与双车排队状态；正常观赛倍速（`≤5x`）自动以不阻挡顶栏与双车台的悬浮窗丝滑弹出，并支持一键切换「手动锁紧四轮 + 绿灯放行」接管模式与离线演练。
+- **实际验证结果（全量通过）**：
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127 测试**全通过、`vite build` 通过、CSS `96.4 KB` 在 100 KB 预算内、4 站 `scenarios:validate` 全通过）。
+  - 真实 Chrome 端到端回归（`0 console/page error`）：`node tests/e2e/sprint6-browser.mjs` 通过（4 站大厅 8 视口零滚动、策略切换 `0px` 漂移、桌面/手机指挥台通过）；`node tests/e2e/responsive-devices.mjs` 12 视口全通过；`node tests/e2e/global-support.mjs` 9 常规 + 5 结算视口全通过；三大 FUI 弹出系统专项 E2E 与 4 张 `1440×900` 实拍截图均已核查通过。
+- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步可根据你试玩反馈继续细化手动作业节奏、增加更多历史名局或打磨 2019 德国站封面主视觉。

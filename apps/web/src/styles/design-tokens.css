@@ -1,76 +1,81 @@
 :root {
   color-scheme: dark;
 
-  /* Carbon canvas, recessed instruments, graphite panels and raised controls. */
-  --bg: #090a0c;
-  --panel-well: #101216;
-  --panel: #16191e;
-  --panel-elev: #1f232a;
-  --panel-hover: #282d36;
-  --text: #f7f8fa;
-  --muted: #c2c6cd;
-  --subtle: #a2a8b1;
-  --border: #ffffff24;
-  --border-strong: #ffffff48;
-  --border-subtle: #ffffff14;
-  --specular: inset 0 1px 0 #ffffff12;
-  --material-panel: linear-gradient(180deg, var(--panel-elev), var(--panel) 48px);
-  --material-metal: linear-gradient(175deg, var(--panel-hover), var(--panel-elev) 46%, var(--panel));
-  --material-glass: linear-gradient(160deg, var(--panel-hover), var(--panel-elev) 26%, var(--panel));
+  /* Optical aerospace pitwall depth — cold deep-navy optical slate, zero muddy grey-black gradients. */
+  --bg: #04070b;
+  --panel-well: #070d14;
+  --panel: #0b131d;
+  --panel-elev: #111d2a;
+  --panel-hover: #18283a;
+  --text: #f3f7f9;
+  --muted: #9eb2c2;
+  --subtle: #6e8598;
+  --fui-cyan: #7be8e4;
+  --fui-cyan-mid: #3a969b;
+  --fui-cyan-dim: rgba(123, 232, 228, 0.14);
+  --fui-cyan-line: rgba(123, 232, 228, 0.22);
+  --fui-cyan-strong: rgba(123, 232, 228, 0.48);
+  --border: rgba(123, 232, 228, 0.18);
+  --border-strong: rgba(123, 232, 228, 0.42);
+  --border-subtle: rgba(123, 232, 228, 0.11);
+  --specular: inset 0 1px 0 rgba(123, 232, 228, 0.12);
+  --material-panel: linear-gradient(180deg, rgba(17, 29, 42, 0.96), rgba(11, 19, 29, 0.98) 44px);
+  --material-metal: linear-gradient(180deg, #101b27, #0a121b);
+  --material-glass: linear-gradient(165deg, rgba(20, 34, 49, 0.96), rgba(9, 16, 25, 0.98));
   --shadow-panel: inset 0 0 0 1px var(--border-subtle);
-  --shadow-float: 0 18px 46px #000a, var(--specular), inset 0 0 0 1px var(--border);
-  --scrim: #000a;
-  --radius-panel: 6px;
-  --radius-control: 4px;
-  --radius-float: 9px;
+  --shadow-float: 0 22px 54px rgba(0, 4, 10, 0.86), var(--specular), inset 0 0 0 1px var(--border);
+  --scrim: rgba(2, 6, 12, 0.78);
+  --radius-panel: 2px;
+  --radius-control: 2px;
+  --radius-float: 3px;
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-display: 'Avenir Next Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
-  --race-ease: cubic-bezier(.22, .78, .22, 1);
+  --race-ease: cubic-bezier(.16, 1, .3, 1);
   --race-scene: 240ms;
-  --race-overlay: 180ms;
-  --race-press: 120ms;
+  --race-overlay: 200ms;
+  --race-press: 110ms;
 
-  /* Racing red is reserved for identity, primary actions and narrow indicators. */
+  /* Racing red is reserved for identity, primary actions and tactical armed/caution alerts. */
   --brand: #e10600;
-  --brand-deep: #b50910;
+  --brand-deep: #a90910;
   --brand-edge: linear-gradient(115deg, var(--brand) 0 17%, transparent 17% 18%, var(--brand) 18% 19%, transparent 19%);
   --brand-mark: linear-gradient(90deg, var(--brand) 45%, transparent 45% 60%, var(--brand) 60% 82%, transparent 82%);
-  --finish-grid: conic-gradient(#ffffff0e 25%, transparent 0 50%, #ffffff0e 0 75%, transparent 0);
+  --finish-grid: conic-gradient(rgba(123, 232, 228, 0.06) 25%, transparent 0 50%, rgba(123, 232, 228, 0.06) 0 75%, transparent 0);
 
   --action-ink: #fff;
-  --action-primary: linear-gradient(180deg, var(--brand), #d90a14);
-  --action-hover: #eb100a;
-  --action-shadow: inset 0 1px 0 #ffffff38, inset 0 -1px 0 #0003;
-  --control-track: var(--bg);
-  --control-secondary: #ffffff0f;
-  --control-selected: #383e46;
-  --control-hover: #30353d;
-  --control-focus: var(--text);
-  --selection-line: var(--specular), inset 0 -2px var(--brand);
+  --action-primary: linear-gradient(180deg, #ea120b, #be080e);
+  --action-hover: #f51c14;
+  --action-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  --control-track: #050a10;
+  --control-secondary: rgba(123, 232, 228, 0.06);
+  --control-selected: #1b3144;
+  --control-hover: #17293a;
+  --control-focus: var(--fui-cyan);
+  --selection-line: var(--specular), inset 0 -2px var(--fui-cyan);
 
   /* High-contrast lap and car identifiers are independent of compound colors. */
-  --number-plate: var(--text);
-  --number-ink: var(--bg);
-  --number-secondary: #50545b;
+  --number-plate: #f3f7f9;
+  --number-ink: #04070b;
+  --number-secondary: #4e6375;
 
   /* Motorsport semantics. Compound colors and team liveries come from race data/format.ts. */
-  --red: #ef4444;
+  --red: #f04438;
   --warn: #eab308;
   --ok: #34d399;
-  --info: #38bdf8;
+  --info: #7be8e4;
   --purple: #c084fc;
   --drs: #22c55e;
   --ers: #38bdf8;
-  --ers-text: #8edaff;
+  --ers-text: #8aece8;
   --fuel: #fb923c;
   --fuel-text: #ffc18c;
   --danger-text: #fda4af;
-  --danger-well: #48181c;
-  --track-rim: #454a51;
-  --track-dry: #d6d9df;
-  --track-wet: #50baff;
-  --chart-grid: #ffffff24;
+  --danger-well: #3b0d14;
+  --track-rim: #314859;
+  --track-dry: #dce6ee;
+  --track-wet: #38bdf8;
+  --chart-grid: rgba(123, 232, 228, 0.16);
   --chart-axis: var(--subtle);
-  --chart-cursor: #f2f4f7;
+  --chart-cursor: #f3f7f9;
 }

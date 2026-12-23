@@ -13,6 +13,7 @@ import {
   mergeBestRecord,
   sanitizeBestRecords,
 } from './bestRecords.js';
+import { computeCarEngineeringTelemetry } from './carEngineeringTelemetry.js';
 import { GameController } from './gameController.js';
 import { getBriefingMetrics, getRacePresentation, raceDisplayTitle } from './raceEntry.js';
 import { buildShareReport } from './resultShare.js';
@@ -472,6 +473,41 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
       good: higherCasual,
     });
     expect(Object.keys(sanitized)).toHaveLength(1);
+  });
+
+  it('computes deterministic F1 car engineering telemetry across aero, 4-corner tyres/brakes, PU, ERS, gearbox and cooling', () => {
+    for (const bundle of [monacoBundle, hungaryBundle]) {
+      const ctl = new GameController(bundle, 202606, 'casual');
+      const driverId = bundle.scenario.playerDriverIds[0];
+      const baseObs = ctl.getSnapshot().observation;
+      const baseCar = baseObs.cars.find((c) => c.driverId === driverId)!;
+      const baseTel = computeCarEngineeringTelemetry(baseCar, baseObs);
+
+      expect(baseTel.corners).toHaveLength(4);
+      expect(baseTel.powerUnit.subsystems.map((s) => s.code)).toEqual(['ICE', 'TC', 'MGU-K', 'MGU-H']);
+      expect(baseTel.aero.frontWing.integrityPct).toBe(100);
+      expect(baseTel.ers.batterySocPct).toBe(baseCar.ersEnergyPct);
+
+      // Push + fuel push + dirty air + damage must monotonically increase temps and reduce aero integrity
+      const stressedCar = {
+        ...baseCar,
+        paceMode: 'push' as const,
+        fuelMode: 'push' as const,
+        ersMode: 'deploy' as const,
+        ersDeploying: true,
+        trafficState: 'blocked' as const,
+        damagePaceLossMs: 420,
+      };
+      const stressedTel = computeCarEngineeringTelemetry(stressedCar, baseObs);
+      expect(stressedTel.aero.frontWing.integrityPct).toBeLessThan(baseTel.aero.frontWing.integrityPct);
+      expect(stressedTel.aero.floor.integrityPct).toBeLessThan(baseTel.aero.floor.integrityPct);
+      expect(stressedTel.cooling.coolantTempC).toBeGreaterThan(baseTel.cooling.coolantTempC);
+      expect(stressedTel.cooling.coolingMarginC).toBeLessThan(baseTel.cooling.coolingMarginC);
+      expect(stressedTel.gearbox.oilTempC).toBeGreaterThan(baseTel.gearbox.oilTempC);
+      expect(stressedTel.corners[0].brakeTempC).toBeGreaterThan(baseTel.corners[0].brakeTempC);
+      expect(stressedTel.ers.flowDirection).toBe('deploy');
+      expect(stressedTel.ers.flowKw).toBe(120);
+    }
   });
 });
 

@@ -33,7 +33,9 @@ import { useRaceSave, type SavedSlotEntry } from './app/useRaceSave.js';
 import { useRaceLoop } from './app/useRaceLoop.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
+import { CarEngineeringModal } from './components/CarEngineeringModal.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
+import { PitStopOverlayModal } from './components/PitStopOverlayModal.js';
 import { RaceEntryHeader } from './components/RaceEntryShared.js';
 import { RaceLaunchOverlay, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
 import { RaceLobby } from './components/RaceLobby.js';
@@ -47,9 +49,11 @@ import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
+import { WeatherRadarModal } from './components/WeatherRadarModal.js';
 
 type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
+type FuiLayerMode = 'none' | 'engineering' | 'radar' | 'pitstop';
 
 declare global {
   interface Window {
@@ -153,6 +157,14 @@ export function App() {
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [activeFuiLayer, setActiveFuiLayer] = useState<FuiLayerMode>('none');
+  const [pitAutoPopup, setPitAutoPopup] = useState(true);
+  const [pitFloatingMode, setPitFloatingMode] = useState(false);
+  const [manualPitMode, setManualPitMode] = useState(false);
+  const [waitingManualRelease, setWaitingManualRelease] = useState(false);
+  const autoOpenedPitKeyRef = useRef<string | null>(null);
+  const manualTriggeredPitKeyRef = useRef<string | null>(null);
+  const pitWasAutoOpenedRef = useRef(false);
   const supportResumeController = useRef<{ controller: GameController; generation: number } | null>(null);
   const [savingBusy, setSavingBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<GameControllerSnapshot | null>(null);
@@ -258,7 +270,7 @@ export function App() {
       if (
         event.defaultPrevented || event.repeat ||
         document.querySelector('dialog[open]') ||
-        settingsOpen || pauseMenuOpen || supportOpen || isLaunching || screen !== 'pitwall' ||
+        settingsOpen || pauseMenuOpen || supportOpen || activeFuiLayer !== 'none' || isLaunching || screen !== 'pitwall' ||
         !controllerRef.current || snapshotPhase === 'finished'
       ) return;
 
@@ -277,7 +289,74 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, pauseMenuOpen, supportOpen, isLaunching, screen, snapshotPhase]);
+  }, [settingsOpen, pauseMenuOpen, supportOpen, activeFuiLayer, isLaunching, screen, snapshotPhase]);
+
+  // Live Pit Stop Auto-Popup & Manual Release Choreography
+  useEffect(() => {
+    if (screen !== 'pitwall' || isLaunching || !snapshot || !activeBundle || snapshot.observation.phase === 'finished') {
+      return;
+    }
+    const playerPitCar = activeBundle.scenario.playerDriverIds
+      .map((id) => snapshot.observation.cars.find((c) => c.driverId === id))
+      .find((c) => c && c.path !== 'track');
+
+    if (playerPitCar) {
+      const stopKey = `${raceGeneration}:${playerPitCar.driverId}:${playerPitCar.pitStops}:${playerPitCar.activePitCommandId ?? 'pit'}`;
+      if (
+        pitAutoPopup &&
+        snapshot.speed <= 5 &&
+        autoOpenedPitKeyRef.current !== stopKey &&
+        !pauseMenuOpen &&
+        !settingsOpen &&
+        !supportOpen &&
+        !document.querySelector('dialog[open]') &&
+        activeFuiLayer === 'none'
+      ) {
+        autoOpenedPitKeyRef.current = stopKey;
+        pitWasAutoOpenedRef.current = true;
+        setPitFloatingMode(true);
+        setActiveFuiLayer('pitstop');
+      }
+      if (
+        manualPitMode &&
+        playerPitCar.path === 'pit_box' &&
+        manualTriggeredPitKeyRef.current !== stopKey &&
+        controllerRef.current
+      ) {
+        manualTriggeredPitKeyRef.current = stopKey;
+        setPitFloatingMode(false);
+        setActiveFuiLayer('pitstop');
+        setWaitingManualRelease(true);
+        if (!snapshot.paused) {
+          setSnapshot(controllerRef.current.setPaused(true));
+        }
+      }
+      return;
+    }
+
+    // Car back on track: clear manual release gate & gently dismiss auto-opened pit monitor
+    if (waitingManualRelease) setWaitingManualRelease(false);
+    if (pitWasAutoOpenedRef.current && activeFuiLayer === 'pitstop') {
+      pitWasAutoOpenedRef.current = false;
+      const timer = window.setTimeout(() => {
+        setActiveFuiLayer((cur) => (cur === 'pitstop' ? 'none' : cur));
+      }, 1600);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    screen,
+    isLaunching,
+    snapshot,
+    activeBundle,
+    raceGeneration,
+    pitAutoPopup,
+    manualPitMode,
+    waitingManualRelease,
+    pauseMenuOpen,
+    settingsOpen,
+    supportOpen,
+    activeFuiLayer,
+  ]);
 
   // Unlock only in response to user interaction, including keyboard-only navigation.
   useEffect(() => {
@@ -363,6 +442,11 @@ export function App() {
 
   const bumpRaceGeneration = useCallback(() => {
     raceGenerationRef.current += 1;
+    autoOpenedPitKeyRef.current = null;
+    manualTriggeredPitKeyRef.current = null;
+    pitWasAutoOpenedRef.current = false;
+    setActiveFuiLayer('none');
+    setWaitingManualRelease(false);
     resetPrediction();
     resetRaceSave();
   }, [resetPrediction, resetRaceSave]);
@@ -440,6 +524,8 @@ export function App() {
     setLoadingScenarioId(null);
     setLaunch(null);
     setPauseMenuOpen(false);
+    setActiveFuiLayer('none');
+    setWaitingManualRelease(false);
     setLoadWarning(null);
     updateScenarioUrl();
     setScreen('lobby');
@@ -958,6 +1044,20 @@ export function App() {
                 tickIntervalMs={snapshot.tickIntervalMs}
                 paused={snapshot.paused}
                 selectedDriverId={selectedDriverId}
+                activeFuiLayer={activeFuiLayer}
+                onOpenEngineering={() => {
+                  pitWasAutoOpenedRef.current = false;
+                  setActiveFuiLayer((cur) => (cur === 'engineering' ? 'none' : 'engineering'));
+                }}
+                onOpenWeatherRadar={() => {
+                  pitWasAutoOpenedRef.current = false;
+                  setActiveFuiLayer((cur) => (cur === 'radar' ? 'none' : 'radar'));
+                }}
+                onOpenPitMonitor={() => {
+                  pitWasAutoOpenedRef.current = false;
+                  setPitFloatingMode(false);
+                  setActiveFuiLayer((cur) => (cur === 'pitstop' ? 'none' : 'pitstop'));
+                }}
               />
             </div>
             <div className={`radio-slot ${mobileTab === 'intel' ? 'mobile-slot-active' : 'mobile-slot-hidden'}`}>
@@ -1033,6 +1133,48 @@ export function App() {
         />
         {settingsModalEl}
       </div>
+      <CarEngineeringModal
+        open={activeFuiLayer === 'engineering'}
+        observation={snapshot.observation}
+        playerDriverIds={bundle.scenario.playerDriverIds}
+        selectedDriverId={selectedDriverId}
+        onSelectDriver={setSelectedDriverId}
+        onClose={() => setActiveFuiLayer('none')}
+      />
+      <WeatherRadarModal
+        open={activeFuiLayer === 'radar'}
+        observation={snapshot.observation}
+        onClose={() => setActiveFuiLayer('none')}
+      />
+      <PitStopOverlayModal
+        open={activeFuiLayer === 'pitstop'}
+        floating={pitFloatingMode && !waitingManualRelease}
+        observation={snapshot.observation}
+        playerDriverIds={bundle.scenario.playerDriverIds}
+        selectedDriverId={selectedDriverId}
+        selectedCompounds={selectedCompounds}
+        autoPopupEnabled={pitAutoPopup}
+        manualPitMode={manualPitMode}
+        waitingManualRelease={waitingManualRelease}
+        onToggleAutoPopup={() => setPitAutoPopup((v) => !v)}
+        onToggleManualPitMode={() => setManualPitMode((v) => !v)}
+        onManualRelease={() => {
+          setWaitingManualRelease(false);
+          if (controllerRef.current && snapshot.observation.phase !== 'finished') {
+            setSnapshot(controllerRef.current.setPaused(false));
+          }
+        }}
+        onClose={() => {
+          pitWasAutoOpenedRef.current = false;
+          setActiveFuiLayer('none');
+          if (waitingManualRelease) {
+            setWaitingManualRelease(false);
+            if (controllerRef.current && snapshot.observation.phase !== 'finished') {
+              setSnapshot(controllerRef.current.setPaused(false));
+            }
+          }
+        }}
+      />
       {supportDialogEl}
       {launch && (
         <RaceLaunchOverlay
