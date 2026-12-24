@@ -50,19 +50,33 @@ export function computeGearAndRpm(speedKph: number): { gear: number; rpm: number
   return { gear: 8, rpm: 11600 };
 }
 
+export interface LapProfileVariation {
+  lapNumber: number;
+  tyreWearPct: number;
+  fuelRemainingKg: number;
+  dirtyAir: boolean;
+}
+
 /**
  * Generates a high-resolution, physically derived McLaren ATLAS / FastF1 full-lap telemetry profile
- * directly from real circuit trackPoints (curvature -> signed latG -> forward accel + backward carbon-ceramic braking).
+ * directly from real circuit trackPoints (curvature -> signed latG -> forward accel + backward carbon-ceramic braking),
+ * modulated by live lap number, tyre wear, fuel load & dirty air so every lap draws uniquely!
  */
 export function buildLapTelemetryProfile(
   observation: PlayerObservation,
   isWet: boolean,
   isPush: boolean,
   sampleCount = 240,
+  variation?: LapProfileVariation,
 ): LapTelemetryProfile {
   const { track } = observation;
   const pts = track.trackPoints;
   const lengthM = Math.max(1000, track.lengthM);
+
+  const lapSeed = (variation?.lapNumber ?? 1) * 1.73;
+  const wearPenalty = clamp((variation?.tyreWearPct ?? 20) / 100, 0, 1) * 0.085;
+  const fuelBonus = clamp((100 - (variation?.fuelRemainingKg ?? 55)) / 100, 0, 1) * 0.045;
+  const dirtyPenalty = variation?.dirtyAir ? 0.035 : 0;
 
   const n = pts.length;
   const cumLen: number[] = [0];
@@ -102,8 +116,8 @@ export function buildLapTelemetryProfile(
   const dsM = lengthM / sampleCount;
   const rawMaxV: number[] = [];
   const signedCurv: number[] = [];
-  const gripFactor = (isWet ? 0.78 : 1.0) * (isPush ? 1.02 : 0.99);
-  const topSpeedMs = (isWet ? 302 : 330) / 3.6;
+  const gripFactor = (isWet ? 0.78 : 1.0) * (isPush ? 1.025 : 0.99) * (1 - wearPenalty + fuelBonus - dirtyPenalty);
+  const topSpeedMs = ((isWet ? 302 : 330) + (isPush ? 4 : 0) - (variation?.dirtyAir ? 3 : 0)) / 3.6;
 
   for (let i = 0; i < sampleCount; i += 1) {
     const f = i / sampleCount;
@@ -125,8 +139,10 @@ export function buildLapTelemetryProfile(
     const sign = cross >= 0 ? 1 : -1;
     signedCurv.push(curvMag * sign);
 
-    const latAccel = 43.0 * gripFactor; // ~4.4G ground-effect cornering
-    const vMaxStation = inDrs(f) ? topSpeedMs * 1.04 : topSpeedMs;
+    // Subtle organic corner-by-corner driver line variance per lap (±3.5% apex grip variance)
+    const lapCornerVar = 1 + 0.032 * Math.sin(f * Math.PI * 10 + lapSeed) + 0.018 * Math.cos(f * Math.PI * 16 - lapSeed * 1.4);
+    const latAccel = 43.0 * gripFactor * lapCornerVar; // ~4.4G ground-effect cornering
+    const vMaxStation = (inDrs(f) ? topSpeedMs * 1.04 : topSpeedMs) * (0.992 + 0.008 * Math.sin(f * 6 + lapSeed));
     const vCorner = curvMag > 0.00075 ? Math.sqrt(latAccel / curvMag) : vMaxStation;
     rawMaxV.push(clamp(vCorner, 64 / 3.6, vMaxStation));
   }

@@ -160,7 +160,7 @@ export function App() {
   const [activeFuiLayer, setActiveFuiLayer] = useState<FuiLayerMode>('none');
   const [pitAutoPopup, setPitAutoPopup] = useState(true);
   const [pitFloatingMode, setPitFloatingMode] = useState(false);
-  const [manualPitMode, setManualPitMode] = useState(false);
+  const [manualPitMode, setManualPitMode] = useState(true);
   const [waitingManualRelease, setWaitingManualRelease] = useState(false);
   const autoOpenedPitKeyRef = useRef<string | null>(null);
   const manualTriggeredPitKeyRef = useRef<string | null>(null);
@@ -1162,7 +1162,19 @@ export function App() {
         manualPitMode={manualPitMode}
         waitingManualRelease={waitingManualRelease}
         onToggleAutoPopup={() => setPitAutoPopup((v) => !v)}
-        onToggleManualPitMode={() => setManualPitMode((v) => !v)}
+        onToggleManualPitMode={() => {
+          setManualPitMode((prev) => {
+            const next = !prev;
+            // If user switches to Auto mid-pit-stop while paused, immediately hand off & resume!
+            if (!next && waitingManualRelease) {
+              setWaitingManualRelease(false);
+              if (controllerRef.current && snapshot?.paused) {
+                setSnapshot(controllerRef.current.setPaused(false));
+              }
+            }
+            return next;
+          });
+        }}
         onManualRelease={() => {
           setWaitingManualRelease(false);
           if (controllerRef.current && snapshot.observation.phase !== 'finished') {

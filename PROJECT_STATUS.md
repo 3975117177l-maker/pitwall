@@ -53,14 +53,17 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-23，已完成三项大交付并同步至 `origin/main`：
-  1. **2019 德国大奖赛（`hist-2019-germany-01`）正式公开发布（`84a705d`）**：连同两项通用模拟引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）转正 `licensed` 上线，公开大厅升级为 4 站单排卡片（摩纳哥 / 匈牙利 / 银石 / 2019 德国霍根海姆），桌面 `1280×720`~`1920×1080` 严格零滚动。
-  2. **光学 FUI 层级架构 + 非遮挡侧栏停靠重构（v2 专业工程重建，基线检查点 `1e84b95` 后升级）**：
-     - **全站统一纯中性碳黑无渐变设计令牌 + 非遮挡右侧停靠抽屉**（[design-tokens.css](apps/web/src/styles/design-tokens.css)、[timing-rival.css](apps/web/src/styles/pitwall/timing-rival.css)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：全面清除所有背景渐变及青色/偏蓝杂色，全站与三大战术抽屉彻底统一为纯中性碳黑灰（`#09090b` / `#0f0f12` / `#151518` / `#1c1c20`）、纯白/银灰工程线条与 F1 竞技红（`#e10600`）主高亮；默认停靠于右侧策略栏（`506px` / `548px`），保持顶栏、左侧计时塔、中间主赛道图与底部双车指令 **100% 可见且可实时点击操作**，并提供一键「展开全览 / 侧栏停靠」切换。
-     - **电影级官方四视图 X-Ray 一体化「赛车监控」+ 赛道 1:1 帧同步 60fps 遥测与真实热力学引擎**（[lapTelemetryTrace.ts](apps/web/src/app/lapTelemetryTrace.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[App.tsx](apps/web/src/App.tsx)）：入口与面板精简为「赛车监控」，彻底取消独立子系统卡片，全部以 1px 正交引线 + 圆形节点 + **APXGP 风格竖向遥测柱状图**整合进 4 大官方 X-Ray 透视图（`顶视透视` 集成四轮镜像 `O|M|I` 红外条/碳陶刹车盘及前翼端板/文丘里/尾翼/ERS/冷却竖向柱状图；`侧视剖面` 集成 `FW/FLB/ES/FLR/ICE/GBX/RW` 器官节点及前翼/文丘里/尾翼/ERS/冷却 5 联竖向柱状图）；60fps 逐圈实时曲线、平方律下压力与碳陶刹车盘温（直道 `330–420°C`、重刹瞬升 `760–960°C`）与主赛道地图完全帧同步。
-     - **真地理底图 + 动态形变锋面雨带 + Retina 高清多普勒气象雷达**（[radarGeography.ts](apps/web/src/app/radarGeography.ts)、[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：4 站 WGS84 精确地形/河道/海岸线/高速/雷达台站底图升级 2x Retina 渲染，左上角/右上角/底部鼠标实时经纬度回波探针改用高清原生 DOM 叠加（彻底告别模糊角标），城市名与 SCIT 风暴标签双防重叠；降水回波升级为双层风切变卷曲变形的条状锋面雨带，随时间持续生消、拉伸、增强与分裂，彻底告别静态圆圈平移。
-     - **广播实景比例写实维修区 + 同步车组单键扭矩换胎操控台与入站通道自动弹开**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)、[App.tsx](apps/web/src/App.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)、`apps/web/public/images/f1-pitbox-car.webp`）：点击压线刹停后零等待瞬间切入左前轮扭矩作业；四轮（`FL→FR→RR→RL`）每轮绿色锁紧区位置动态随机跳变；改用真实 F1 四轮并行同步车组计分（单轮命中随机绿区中心约 `1.72–1.80s`，总用时取四轮最慢瓶颈 + 刹停误差 + 绿灯放行反应，真正可冲击并打破 `1.80s` 世界纪录）；在实赛下达 `BOX` 后车手驶入维修区通道（`pit_entry`/`pit_lane`）时自动从右侧丝滑弹开（不再受 5x/10x 倍速或已打开其它侧栏阻挡）。
+- 日期 2026-12-24（上一代码检查点 `616454d`），已完成「赛车监控」单一主视图一体化重构与「维修区换胎」手自动切换/真实难度校准/手动确认放行升级，并同步至 `origin/main`：
+  1. **2019 德国大奖赛（`hist-2019-germany-01`）正式公开发布（`84a705d`）**：连同两项通用模拟引擎机制（`pit_crew_readiness` 备胎准备度、`wet_slick_aquaplaning` 湿地干胎打滑）转正 `licensed` 上线，公开大厅为 4 站单排卡片（摩纳哥 / 匈牙利 / 银石 / 2019 德国霍根海姆），桌面 `1280×720`~`1920×1080` 严格零滚动。
+  2. **去虚线 60fps 实时遥测 + 单一零重叠三列 X-Ray 全车总览「赛车监控」**（[lapTelemetryTrace.ts](apps/web/src/app/lapTelemetryTrace.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
+     - 彻底移除实时遥测图上的虚线参考模板，并在 `lapTelemetryTrace.ts` 加入按圈数、胎耗、剩余油量与尾流乱流变化的逐圈真实物理扰动，确保每一圈都从 `0m` 空白起笔、画出独一无二的 60fps 实时曲线；
+     - 彻底删除 `正前视图 / 顶视透视 / 侧视剖面` 多视图切换按钮，统一重构为**单一三列网格 X-Ray 全车总览（`.apx-master-grid`）**：左列集成左前/左后镜像 `O|M|I` 红外胎温与碳陶刹车 +「空力·文丘里」3 联竖向柱状图，中列放置高精 X-Ray 俯视车身及 8 个部位实时状态圆点（`FW/FL/FR/FLR/ERS/RL/RR/RW`），右列集成右前/右后镜像 `O|M|I` 红外胎温与碳陶刹车 +「动力·ERS·冷却」3 联竖向柱状图，在侧栏停靠（`506px`）与全屏展开（`1200px`）下均严格零重叠。
+  3. **默认手动换胎 + 一键手/自动切换 + 真实 F1 2.1–2.2s 难度校准 + 手动放行确认键**（[App.tsx](apps/web/src/App.tsx)、[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
+     - 实赛默认开启玩家手动换胎（`manualPitMode = true`），弹窗顶栏提供醒目的「手动 / 自动」分段切换按钮，不想操作时一键即可交回 AI 车组自动完成；
+     - 校准气动风枪手感与计分（`15%` 随机绿区 + `5%` 中心金芯靶心、`215%/s` 扭矩爬升）：稳健命中绿区约 `2.04–2.30s`（贴合真实 F1 平均 `2.1–2.2s` 水平），正中靶心可冲 `1.82–1.94s`，失误超扭约 `2.72–3.12s`；
+     - 四轮换完后新增独立放行确认按钮（`确认放行 · 驶出维修区 RELEASE GO [Space]` / `快车道有来车 · 强行放行驶出`），由玩家结合快车道车流（`RIVAL 80km/h`）自行决定放行时机（自动模式下则自动避车安全放行）。
+  4. **真地理底图 + 动态形变锋面雨带 + Retina 高清多普勒气象雷达**（[radarGeography.ts](apps/web/src/app/radarGeography.ts)、[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：4 站 WGS84 精确地形底图 + 2x Retina 原生 DOM 高清角标 + 双层风切变持续生消变形的锋面雨带。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127 测试**全通过、`vite build` 通过、CSS `99.87 KB` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
-  - 真实 Chrome 端到端回归（`0 console/page error`）：最新 `verify_fui_overlays.mjs` 完整跑通电影级三视图 X-Ray（4 视图）与单焦点长按扭矩换胎（刹停 → `FL/FR/RR/RL` 顺时针按住锁紧 → 快车道避车绿灯弹射 → 完赛纪录），实测主操作按钮 Y 坐标全程锁死 `534px → 534px → 534px → 534px`（0 像素跳动），9 张 `1440×900` 截图逐张目检通过。
-- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步可根据你试玩反馈继续打磨细节或扩展更多历史经典赛事。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、CSS `99.29 KB` / `99,285 B` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
+  - 2x Retina Playwright Chromium 真实端到端回归（`0 consoleErrors`、`0 pageErrors`）：实测默认手动换胎（`手动` 激活）完整跑通压线刹停 → 4 轮扭矩锁紧 → 悬停等待玩家点击放行确认按钮 → 完赛总用时 **`2.42s`**（四轮 `2.13s / 2.13s / 2.12s / 2.13s`）；切换 `自动` 模式全自动流畅完赛 **`2.07s`**；赛车监控侧栏停靠与展开全览、换胎放行按钮与完赛计分 4 张 2x Retina 截图逐张目检确认零重叠、无虚线、纯中性碳黑无渐变。
+- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步按你的试玩体验继续微调细节或扩展新赛事。
