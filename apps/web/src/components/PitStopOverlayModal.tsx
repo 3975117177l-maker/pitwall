@@ -21,15 +21,25 @@ interface PitStopOverlayModalProps {
 type WheelId = 'FL' | 'FR' | 'RR' | 'RL';
 type PitPhase = 'idle' | 'approach' | 'torque' | 'release' | 'exit' | 'done';
 
+interface SweetZone {
+  start: number;
+  width: number;
+}
+
 interface WheelRecord {
   status: 'wait' | 'active' | 'done';
+  /** Concurrent F1 wheel-crew execution time (s): ~1.72s PERFECT, ~1.92s GOOD, ~2.45s OVER */
   sec: number | null;
   quality: 'PERFECT' | 'GOOD' | 'OVER' | null;
   pullPx: number;
+  retryPenaltySec: number;
+  zone: SweetZone;
 }
 
 interface PitResultSummary {
   totalSec: number;
+  crewMaxSec: number;
+  bottleneckWheel: WheelId;
   brakeLabel: string;
   brakePenaltySec: number;
   wheelTimes: Record<WheelId, number>;
@@ -47,7 +57,7 @@ const WHEEL_LABELS: Record<WheelId, string> = {
   RR: '右后 RR',
   RL: '左后 RL',
 };
-const PB_STORAGE_KEY = 'pitwall_pitstop_pb_sec_v2';
+const PB_STORAGE_KEY = 'pitwall_pitstop_pb_sec_v3';
 
 // Realistic broadcast overhead scale (740x300 bay, photorealistic F1 car = 206x96px)
 const CAR_W = 206;
@@ -79,12 +89,30 @@ function evalCubicBezier(
 
 function easeOutQuint(t: number): number {
   const u = clamp(t, 0, 1);
-  return 1 - Math.pow(1 - u, 3.8);
+  return 1 - Math.pow(1 - u, 3.6);
 }
 
 function easeInCubic(t: number): number {
   const u = clamp(t, 0, 1);
   return u * u * u;
+}
+
+/** Generate 4 fresh, non-repetitive randomized green sweet spots (each 22% wide, between 32%..73%) */
+function rollRandomWheelZones(): Record<WheelId, SweetZone> {
+  let prev = 50;
+  const pick = (): SweetZone => {
+    let start = 34 + Math.floor(Math.random() * 39); // 34..72
+    if (Math.abs(start - prev) < 13) {
+      start = prev > 53 ? 34 + Math.floor(Math.random() * 14) : 58 + Math.floor(Math.random() * 15);
+    }
+    prev = start;
+    return { start, width: 22 };
+  };
+  return { FL: pick(), FR: pick(), RR: pick(), RL: pick() };
+}
+
+function rollBrakeZone(): SweetZone {
+  return { start: 60 + Math.floor(Math.random() * 13), width: 24 }; // 60..72 -> 84..96
 }
 
 function playPitSfx(kind: 'brake' | 'gun_start' | 'gun_lock' | 'gun_over' | 'drop' | 'go' | 'unsafe'): void {
@@ -99,85 +127,88 @@ function playPitSfx(kind: 'brake' | 'gun_start' | 'gun_lock' | 'gun_over' | 'dro
     gain.connect(ctx.destination);
     if (kind === 'gun_start') {
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(980, now);
-      osc.frequency.exponentialRampToValueAtTime(1950, now + 0.14);
+      osc.frequency.setValueAtTime(1020, now);
+      osc.frequency.exponentialRampToValueAtTime(2050, now + 0.12);
       gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else if (kind === 'gun_lock') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1780, now);
+      osc.frequency.setValueAtTime(2420, now + 0.045);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    } else if (kind === 'gun_over') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.setValueAtTime(150, now + 0.07);
+      gain.gain.setValueAtTime(0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.start(now);
       osc.stop(now + 0.16);
-    } else if (kind === 'gun_lock') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1760, now);
-      osc.frequency.setValueAtTime(2340, now + 0.045);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.start(now);
-      osc.stop(now + 0.12);
-    } else if (kind === 'gun_over') {
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(220, now);
-      osc.frequency.setValueAtTime(160, now + 0.07);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-      osc.start(now);
-      osc.stop(now + 0.2);
     } else if (kind === 'brake') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(260, now);
-      osc.frequency.exponentialRampToValueAtTime(82, now + 0.15);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(125, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.start(now);
-      osc.stop(now + 0.17);
+      osc.stop(now + 0.15);
     } else if (kind === 'drop') {
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(125, now);
-      osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
-      gain.gain.setValueAtTime(0.12, now);
+      osc.frequency.setValueAtTime(120, now);
+      osc.frequency.exponentialRampToValueAtTime(46, now + 0.12);
+      gain.gain.setValueAtTime(0.11, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       osc.start(now);
       osc.stop(now + 0.14);
     } else if (kind === 'go') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(1046, now);
-      osc.frequency.setValueAtTime(1318, now + 0.06);
-      gain.gain.setValueAtTime(0.085, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.24);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.start(now);
-      osc.stop(now + 0.2);
+      osc.stop(now + 0.28);
     } else {
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.setValueAtTime(210, now + 0.12);
-      gain.gain.setValueAtTime(0.09, now);
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.setValueAtTime(145, now + 0.12);
+      gain.gain.setValueAtTime(0.1, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.start(now);
       osc.stop(now + 0.28);
     }
-    setTimeout(() => void ctx.close().catch(() => {}), 360);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 340);
   } catch {
     // Ignore audio errors
   }
-}
-
-function makeFreshWheels(): Record<WheelId, WheelRecord> {
-  return {
-    FL: { status: 'wait', sec: null, quality: null, pullPx: 0 },
-    FR: { status: 'wait', sec: null, quality: null, pullPx: 0 },
-    RR: { status: 'wait', sec: null, quality: null, pullPx: 0 },
-    RL: { status: 'wait', sec: null, quality: null, pullPx: 0 },
-  };
 }
 
 function readPbSec(): number | null {
   try {
     const raw = window.localStorage.getItem(PB_STORAGE_KEY);
     if (!raw) return null;
-    const val = Number(raw);
-    return Number.isFinite(val) && val > 1.2 && val < 20 ? val : null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 1.5 && n < 20 ? n : null;
   } catch {
     return null;
   }
+}
+
+function makeFreshWheels(): Record<WheelId, WheelRecord> {
+  const zones = rollRandomWheelZones();
+  return {
+    FL: { status: 'wait', sec: null, quality: null, pullPx: 0, retryPenaltySec: 0, zone: zones.FL },
+    FR: { status: 'wait', sec: null, quality: null, pullPx: 0, retryPenaltySec: 0, zone: zones.FR },
+    RR: { status: 'wait', sec: null, quality: null, pullPx: 0, retryPenaltySec: 0, zone: zones.RR },
+    RL: { status: 'wait', sec: null, quality: null, pullPx: 0, retryPenaltySec: 0, zone: zones.RL },
+  };
 }
 
 export function PitStopOverlayModal({
@@ -199,42 +230,40 @@ export function PitStopOverlayModal({
   const [phase, setPhase] = useState<PitPhase>('idle');
   const [practiceCompound, setPracticeCompound] = useState<TyreCompound>('S');
 
-  // Calm, smooth continuous physics state (zero jitter, zero snapping!)
+  // Calm, smooth continuous physics state (zero jitter, instant brake handoff!)
   const [approachU, setApproachU] = useState(0);
   const [stopOffsetPx, setStopOffsetPx] = useState(0);
-  const [brakePressed, setBrakePressed] = useState(false);
+  const [brakeZone, setBrakeZone] = useState<SweetZone>(() => rollBrakeZone());
   const [exitU, setExitU] = useState(0);
   const [jackLift, setJackLift] = useState(0);
   const [trafficX, setTrafficX] = useState(-220);
 
-  // Single-focus clockwise wheel torque mechanic (HOLD to tighten -> RELEASE in green 72%-94%!)
+  // Single-focus clockwise wheel torque mechanic with RANDOMIZED green zone per wheel
   const [activeWheelIdx, setActiveWheelIdx] = useState(0);
   const [wheels, setWheels] = useState<Record<WheelId, WheelRecord>>(makeFreshWheels);
   const [torquePct, setTorquePct] = useState(0); // 0..100 single steady gauge!
   const [holdingGun, setHoldingGun] = useState(false);
-  const [statusNotice, setStatusNotice] = useState('点击下方「开始换胎挑战」，体验真实 F1 三步进站操作');
-  const [stationaryMs, setStationaryMs] = useState(0);
+  const [statusNotice, setStatusNotice] = useState('点击「开始换胎挑战」，体验真实 F1 同步车组 1.80s 世界纪录级进站');
+  const [crewEstSec, setCrewEstSec] = useState(0);
   const [result, setResult] = useState<PitResultSummary | null>(null);
   const [pbSec, setPbSec] = useState<number | null>(() => readPbSec());
   const [isPractice, setIsPractice] = useState(false);
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const brakePressedRef = useRef(brakePressed);
-  brakePressedRef.current = brakePressed;
   const holdingGunRef = useRef(holdingGun);
   holdingGunRef.current = holdingGun;
   const activeIdxRef = useRef(activeWheelIdx);
   activeIdxRef.current = activeWheelIdx;
-  const torqueRef = useRef(torquePct);
-  torqueRef.current = torquePct;
+  const wheelsRef = useRef(wheels);
+  wheelsRef.current = wheels;
+  const brakeZoneRef = useRef(brakeZone);
+  brakeZoneRef.current = brakeZone;
 
-  const stationaryStartRef = useRef<number | null>(null);
-  const wheelStartRef = useRef<number>(0);
   const holdStartRef = useRef<number>(0);
   const releaseReadyAtRef = useRef<number | null>(null);
   const brakeStatsRef = useRef({ label: '完美压线', penaltySec: 0 });
-  const wheelTimesRef = useRef<Record<WheelId, number>>({ FL: 0.45, FR: 0.45, RR: 0.45, RL: 0.45 });
+  const wheelTimesRef = useRef<Record<WheelId, number>>({ FL: 1.80, FR: 1.80, RR: 1.80, RL: 1.80 });
 
   const activePitCar =
     playerDriverIds
@@ -245,28 +274,32 @@ export function PitStopOverlayModal({
   const isInteractive = isPractice || (isLiveStop && (manualPitMode || waitingManualRelease));
 
   const startChallenge = useCallback(() => {
+    const bz = rollBrakeZone();
+    const fresh = makeFreshWheels();
     setIsPractice(true);
     setResult(null);
-    setBrakePressed(false);
+    setBrakeZone(bz);
+    brakeZoneRef.current = bz;
     setStopOffsetPx(0);
     setApproachU(0);
     setExitU(0);
     setJackLift(0);
     setActiveWheelIdx(0);
-    setWheels(makeFreshWheels());
+    setWheels(fresh);
+    wheelsRef.current = fresh;
     setTorquePct(0);
+    holdingGunRef.current = false;
     setHoldingGun(false);
-    setStationaryMs(0);
-    setTrafficX(-220);
-    stationaryStartRef.current = null;
+    setCrewEstSec(0);
+    setTrafficX(-240);
     releaseReadyAtRef.current = null;
-    brakeStatsRef.current = { label: '完美压线', penaltySec: 0 };
-    wheelTimesRef.current = { FL: 0.45, FR: 0.45, RR: 0.45, RL: 0.45 };
-    setStatusNotice('步骤 1/3 · 赛车驶入工位：指针进入绿色压线区时点击「压线刹停」或按空格');
+    brakeStatsRef.current = { label: '完美压线 (+0.00s)', penaltySec: 0 };
+    wheelTimesRef.current = { FL: 1.80, FR: 1.80, RR: 1.80, RL: 1.80 };
+    setStatusNotice(`步骤 1/3 · 赛车进站：指针进入绿区（${bz.start}%–${bz.start + bz.width}%）立即点按刹停`);
     setPhase('approach');
   }, []);
 
-  // Sync live simulation pit stop seamlessly
+  // Sync live simulation pit stop seamlessly (triggers right as car enters pit_entry / pit_lane!)
   useEffect(() => {
     if (!open) {
       setIsPractice(false);
@@ -280,24 +313,31 @@ export function PitStopOverlayModal({
         setApproachU(1);
         const w = makeFreshWheels();
         w.FL.status = 'active';
+        w.FL.pullPx = 14;
         setWheels(w);
+        wheelsRef.current = w;
         setActiveWheelIdx(0);
         setTorquePct(0);
-        stationaryStartRef.current = performance.now();
-        wheelStartRef.current = performance.now();
-        setStatusNotice('步骤 2/3 · 按住按钮或空格拧紧左前轮，指针进绿区松手锁紧');
+        setCrewEstSec(0);
+        setStatusNotice(`步骤 2/3 · 按住拧紧【左前 FL】，指针进绿区（${w.FL.zone.start}%–${w.FL.zone.start + w.FL.zone.width}%）松手锁紧`);
         setPhase('torque');
       }
       return;
     }
     if (activePitCar?.path === 'pit_entry' || activePitCar?.path === 'pit_lane') {
       if (phaseRef.current === 'idle') {
+        const bz = rollBrakeZone();
+        const w = makeFreshWheels();
+        setBrakeZone(bz);
+        brakeZoneRef.current = bz;
         setApproachU(0);
-        setBrakePressed(false);
         setStopOffsetPx(0);
         setExitU(0);
         setJackLift(0);
-        setWheels(makeFreshWheels());
+        setWheels(w);
+        wheelsRef.current = w;
+        setCrewEstSec(0);
+        setStatusNotice('赛车已驶入维修区通道，正在平滑入位…');
         setPhase('approach');
       }
     } else if (activePitCar?.path === 'pit_box') {
@@ -305,10 +345,11 @@ export function PitStopOverlayModal({
         setApproachU(1);
         const w = makeFreshWheels();
         w.FL.status = 'active';
+        w.FL.pullPx = 14;
         setWheels(w);
+        wheelsRef.current = w;
         setActiveWheelIdx(0);
-        stationaryStartRef.current = performance.now();
-        wheelStartRef.current = performance.now();
+        setTorquePct(0);
         setPhase('torque');
       }
     } else if (activePitCar?.path === 'pit_exit') {
@@ -318,77 +359,126 @@ export function PitStopOverlayModal({
     }
   }, [open, isLiveStop, waitingManualRelease, activePitCar?.path]);
 
-  // Step 1: Smooth non-teleporting Brake Command
+  // Step 1: INSTANT Handoff Brake Command — immediately switches to FL wheel torque (ZERO awkward waiting!)
   const triggerBrake = useCallback(() => {
-    if (phaseRef.current !== 'approach' || !isInteractive || brakePressedRef.current) return;
+    if (phaseRef.current !== 'approach' || !isInteractive) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     playPitSfx('brake');
-    brakePressedRef.current = true;
-    setBrakePressed(true);
+
+    const bz = brakeZoneRef.current;
+    const pct = approachU * 100;
     let penalty = 0;
     let label = '完美压线 (+0.00s)';
     let offset = 0;
-    if (approachU >= 0.68 && approachU <= 0.92) {
+    if (pct >= bz.start && pct <= bz.start + bz.width) {
       penalty = 0;
       label = '完美压线 (+0.00s)';
       offset = 0;
-    } else if (approachU < 0.68) {
-      penalty = approachU >= 0.48 ? 0.25 : 0.45;
-      label = approachU >= 0.48 ? '略微偏早 (+0.25s)' : '刹停过早 (+0.45s)';
-      offset = approachU >= 0.48 ? -11 : -18;
+    } else if (pct < bz.start) {
+      const diff = bz.start - pct;
+      penalty = diff < 16 ? 0.14 : 0.30;
+      label = diff < 16 ? '略微偏早 (+0.14s)' : '刹停偏早 (+0.30s)';
+      offset = diff < 16 ? -9 : -16;
     } else {
-      penalty = 0.40;
-      label = '略微冲线 (+0.40s)';
-      offset = 14;
+      penalty = 0.28;
+      label = '略微冲线 (+0.28s)';
+      offset = 13;
     }
     brakeStatsRef.current = { label, penaltySec: penalty };
     setStopOffsetPx(offset);
-    setStatusNotice(`已下达刹停：${label}，等待车身停稳举升…`);
+
+    // IMMEDIATELY hand off to FL torque with its randomized green zone!
+    const fresh = makeFreshWheels();
+    fresh.FL.status = 'active';
+    fresh.FL.pullPx = 14;
+    setWheels(fresh);
+    wheelsRef.current = fresh;
+    setActiveWheelIdx(0);
+    setTorquePct(0);
+    setCrewEstSec(penalty);
+    setStatusNotice(
+      `${label} → 立即按住拧紧【左前 FL】，进随机绿区（${fresh.FL.zone.start}%–${fresh.FL.zone.start + fresh.FL.zone.width}%）松手`,
+    );
+    setPhase('torque');
   }, [approachU, isInteractive]);
 
-  // Step 2: Lock current focused wheel & cleanly advance to next wheel
+  // Step 2: Lock current focused wheel using REAL F1 CONCURRENT CREW SCORING (1.80s World Record achievable!)
   const commitWheelRelease = useCallback((finalTorque: number) => {
     if (phaseRef.current !== 'torque') return;
     holdingGunRef.current = false;
     setHoldingGun(false);
     const idx = activeIdxRef.current;
     const wId = WHEEL_ORDER[idx]!;
+    const curRec = wheelsRef.current[wId];
+    const zone = curRec.zone;
+    const zEnd = zone.start + zone.width;
 
-    // Under-torqued (<68%): gently prompt to hold longer without chaotic reset!
-    if (finalTorque < 68) {
-      setStatusNotice(`${WHEEL_LABELS[wId]} 扭矩不足（${Math.round(finalTorque)}%），请按住直到进入绿色锁紧区再松手`);
+    // Under-torqued release (< dynamic green zone start - 3%): add minor re-grip penalty, keep focus calm
+    if (finalTorque < zone.start - 3) {
+      setWheels((prev) => {
+        const next = {
+          ...prev,
+          [wId]: { ...prev[wId], retryPenaltySec: prev[wId].retryPenaltySec + 0.16 },
+        };
+        wheelsRef.current = next;
+        return next;
+      });
+      setStatusNotice(
+        `${WHEEL_LABELS[wId]} 扭矩不足（${Math.round(finalTorque)}% < ${zone.start}%），请按住到绿色区再松手（+0.16s）`,
+      );
       return;
     }
 
-    const now = performance.now();
-    const elapsedSec = Math.max(0.28, (now - wheelStartRef.current) / 1000);
-    const isOver = finalTorque > 95;
-    const quality: 'PERFECT' | 'GOOD' | 'OVER' = isOver ? 'OVER' : finalTorque <= 86 ? 'PERFECT' : 'GOOD';
-    const finalWheelSec = Number((elapsedSec + (isOver ? 0.28 : 0)).toFixed(2));
+    // Realistic F1 parallel 4-crew corner time (1.72s..1.80s PERFECT bullseye -> 1.80s World Record achievable!)
+    const center = zone.start + zone.width * 0.5;
+    const distFromCenter = Math.abs(finalTorque - center);
+    const halfW = zone.width * 0.5;
+
+    let quality: 'PERFECT' | 'GOOD' | 'OVER';
+    let cornerBaseSec: number;
+    if (finalTorque > zEnd + 2) {
+      quality = 'OVER';
+      cornerBaseSec = 2.38 + clamp((finalTorque - zEnd) / 30, 0, 0.34); // wheel-nut over-torque stick!
+    } else if (distFromCenter <= halfW * 0.55) {
+      quality = 'PERFECT';
+      cornerBaseSec = 1.72 + (distFromCenter / (halfW * 0.55)) * 0.08; // 1.72s .. 1.80s!
+    } else {
+      quality = 'GOOD';
+      cornerBaseSec = 1.86 + clamp((distFromCenter - halfW * 0.55) / (halfW * 0.6), 0, 1) * 0.22; // 1.86s .. 2.08s
+    }
+
+    const finalWheelSec = Number((cornerBaseSec + curRec.retryPenaltySec).toFixed(2));
     wheelTimesRef.current[wId] = finalWheelSec;
-    playPitSfx(isOver ? 'gun_over' : 'gun_lock');
+    playPitSfx(quality === 'OVER' ? 'gun_over' : 'gun_lock');
 
     const nextIdx = idx + 1;
     setWheels((prev) => {
       const next = { ...prev };
-      next[wId] = { status: 'done', sec: finalWheelSec, quality, pullPx: 0 };
+      next[wId] = { ...prev[wId], status: 'done', sec: finalWheelSec, quality, pullPx: 0 };
       if (nextIdx < WHEEL_ORDER.length) {
         next[WHEEL_ORDER[nextIdx]!] = { ...next[WHEEL_ORDER[nextIdx]!], status: 'active', pullPx: 14 };
       }
+      wheelsRef.current = next;
       return next;
     });
     setTorquePct(0);
 
+    // Update live F1 concurrent bottleneck estimate = max(locked corners) + brakePenalty
+    const lockedSecs = WHEEL_ORDER.slice(0, nextIdx).map((id) => wheelTimesRef.current[id]);
+    const currentCrewMax = Math.max(...lockedSecs);
+    setCrewEstSec(Number((currentCrewMax + brakeStatsRef.current.penaltySec).toFixed(2)));
+
     if (nextIdx < WHEEL_ORDER.length) {
+      const nextW = WHEEL_ORDER[nextIdx]!;
+      const nextZone = wheelsRef.current[nextW].zone;
       setActiveWheelIdx(nextIdx);
-      wheelStartRef.current = now;
       setStatusNotice(
-        `${WHEEL_LABELS[wId]} ${quality === 'PERFECT' ? '完美锁紧' : quality === 'OVER' ? '过扭微卡' : '已锁紧'}（${finalWheelSec.toFixed(2)}s）→ 下一轮：按住拧紧 ${WHEEL_LABELS[WHEEL_ORDER[nextIdx]!]}`,
+        `${WHEEL_LABELS[wId]} ${quality === 'PERFECT' ? '完美 ★' : quality === 'OVER' ? '过扭微卡' : '锁紧 ✓'}（${finalWheelSec.toFixed(2)}s）→ 下一轮【${WHEEL_LABELS[nextW]}】绿区 ${nextZone.start}%–${nextZone.start + nextZone.width}%`,
       );
     } else {
       playPitSfx('drop');
-      releaseReadyAtRef.current = now;
-      setStatusNotice('步骤 3/3 · 四轮全部锁紧！确认快车道无来车后点击「绿灯放行」或按空格');
+      releaseReadyAtRef.current = performance.now();
+      setStatusNotice('步骤 3/3 · 四轮全部同步锁紧！确认快车道空档后点击「绿灯放行」或按空格');
       setPhase('release');
     }
   }, []);
@@ -410,24 +500,40 @@ export function PitStopOverlayModal({
 
   const trafficConflict = trafficX > 250 && trafficX < 530;
 
-  // Step 3: Safe Release on Green Gantry
+  // Step 3: Safe Release on Green Gantry — Real F1 Concurrent Bottleneck Score!
   const triggerRelease = useCallback(() => {
     if (phaseRef.current !== 'release') return;
     const unsafe = trafficConflict;
     playPitSfx(unsafe ? 'unsafe' : 'go');
 
-    const rawSec = stationaryMs / 1000;
-    const totalSec = Number(Math.max(1.76, rawSec + brakeStatsRef.current.penaltySec).toFixed(2));
-    const reactMs = releaseReadyAtRef.current ? Math.max(40, Math.round(performance.now() - releaseReadyAtRef.current)) : 160;
+    const reactMs = releaseReadyAtRef.current
+      ? Math.max(40, Math.round(performance.now() - releaseReadyAtRef.current))
+      : 140;
+    // Fast reflex (<160ms) earns 0.00s..0.04s overhead; slower hesitation adds realistic jack-drop reaction delay
+    const reactPenaltySec = reactMs <= 160 ? Number(((reactMs - 60) * 0.0004).toFixed(2)) : Number(clamp((reactMs - 140) / 1400, 0.04, 0.45).toFixed(2));
+    const safeReactPenalty = Math.max(0, reactPenaltySec);
+
+    let bottleneckWheel: WheelId = 'FL';
+    let crewMaxSec = 0;
+    for (const w of WHEEL_ORDER) {
+      if (wheelTimesRef.current[w] > crewMaxSec) {
+        crewMaxSec = wheelTimesRef.current[w];
+        bottleneckWheel = w;
+      }
+    }
+
+    const totalSec = Number(Math.max(1.74, crewMaxSec + brakeStatsRef.current.penaltySec + safeReactPenalty).toFixed(2));
     const grade = unsafe
       ? 'UNSAFE · 危险放行 (+5s)'
-      : totalSec <= 2.15
-        ? 'S+ · 世界纪录级换胎'
-        : totalSec <= 2.65
-          ? 'S · 冠军车组水准'
-          : totalSec <= 3.3
-            ? 'A · 稳健无失误'
-            : 'B · 进站偏慢';
+      : totalSec <= 1.85
+        ? 'WR · 破 F1 世界纪录!'
+        : totalSec <= 2.05
+          ? 'S+ · 冠军车组水准'
+          : totalSec <= 2.38
+            ? 'S · 优秀进站节奏'
+            : totalSec <= 2.85
+              ? 'A · 稳健无失误'
+              : 'B · 某轮卡顿偏慢';
 
     let isNewPb = false;
     if (!unsafe && (pbSec === null || totalSec < pbSec)) {
@@ -440,8 +546,11 @@ export function PitStopOverlayModal({
       }
     }
 
+    setCrewEstSec(totalSec);
     setResult({
       totalSec,
+      crewMaxSec,
+      bottleneckWheel,
       brakeLabel: brakeStatsRef.current.label,
       brakePenaltySec: brakeStatsRef.current.penaltySec,
       wheelTimes: { ...wheelTimesRef.current },
@@ -450,12 +559,12 @@ export function PitStopOverlayModal({
       grade,
       isNewPb,
     });
-    setStatusNotice(unsafe ? '警告：快车道有来车强行放行！' : `绿灯弹射！本次换胎静止用时 ${totalSec.toFixed(2)}s`);
+    setStatusNotice(unsafe ? '警告：快车道有来车强行放行！' : `绿灯弹射！四轮同步换胎最终用时 ${totalSec.toFixed(2)}s`);
     setPhase('exit');
     if (waitingManualRelease) onManualRelease();
-  }, [trafficConflict, stationaryMs, pbSec, waitingManualRelease, onManualRelease]);
+  }, [trafficConflict, pbSec, waitingManualRelease, onManualRelease]);
 
-  // Smooth 60fps physics + single-gauge charge loop (calm, predictable, 0 erratic flashing!)
+  // Smooth 60fps physics + wall-clock-accurate Hold-to-Torque loop
   useEffect(() => {
     if (!open) return;
     let rafId = 0;
@@ -466,12 +575,11 @@ export function PitStopOverlayModal({
       const cur = phaseRef.current;
 
       if (cur === 'approach') {
-        const speed = brakePressedRef.current ? 0.95 : 0.42;
         setApproachU((u) => {
-          const next = u + dt * speed;
+          const next = u + dt * 0.44;
           if (next >= 1) {
-            if (isInteractive && !brakePressedRef.current) {
-              brakeStatsRef.current = { label: '冲过停位线 (+0.55s)', penaltySec: 0.55 };
+            if (isInteractive) {
+              brakeStatsRef.current = { label: '冲过停位线 (+0.42s)', penaltySec: 0.42 };
               setStopOffsetPx(18);
               playPitSfx('brake');
             }
@@ -479,11 +587,10 @@ export function PitStopOverlayModal({
             fresh.FL.status = 'active';
             fresh.FL.pullPx = 14;
             setWheels(fresh);
+            wheelsRef.current = fresh;
             setActiveWheelIdx(0);
             setTorquePct(0);
-            stationaryStartRef.current = now;
-            wheelStartRef.current = now;
-            setStatusNotice('步骤 2/3 · 按住按钮或空格拧紧【左前 FL】，指针进入绿色区松手锁紧');
+            setStatusNotice(`步骤 2/3 · 按住拧紧【左前 FL】，进随机绿区（${fresh.FL.zone.start}%–${fresh.FL.zone.start + fresh.FL.zone.width}%）松手`);
             setPhase('torque');
             return 1;
           }
@@ -492,38 +599,41 @@ export function PitStopOverlayModal({
       }
 
       if (cur === 'torque') {
-        setJackLift((j) => clamp(j + dt * 5.0, 0, 1));
-        if (stationaryStartRef.current) setStationaryMs(now - stationaryStartRef.current);
+        // Finish the last fraction of physical car settle smoothly in ~160ms while user can ALREADY hold FL!
+        setApproachU((u) => (u < 1 ? Math.min(1, u + dt * 4.2) : 1));
+        setJackLift((j) => clamp(j + dt * 6.0, 0, 1));
 
-        // Animate active wheel tyre smoothly sliding back onto hub as torque charges!
         const activeId = WHEEL_ORDER[activeIdxRef.current];
         if (activeId) {
+          const activeZ = wheelsRef.current[activeId].zone;
           setWheels((prev) => {
             const st = prev[activeId];
-            const targetPull = holdingGunRef.current ? Math.max(0, 14 * (1 - torqueRef.current / 72)) : 14;
+            const progress = clamp((holdingGunRef.current ? (now - holdStartRef.current) / 1000 * 165 : 0) / Math.max(20, activeZ.start), 0, 1);
+            const targetPull = holdingGunRef.current ? Math.max(0, 14 * (1 - progress)) : 14;
             if (Math.abs(st.pullPx - targetPull) < 0.2) return prev;
-            return { ...prev, [activeId]: { ...st, pullPx: st.pullPx + (targetPull - st.pullPx) * Math.min(1, dt * 14) } };
+            return { ...prev, [activeId]: { ...st, pullPx: st.pullPx + (targetPull - st.pullPx) * Math.min(1, dt * 15) } };
           });
         }
 
         if (isInteractive) {
           if (holdingGunRef.current) {
             const elapsedHoldSec = Math.max(0, (now - holdStartRef.current) / 1000);
-            const next = clamp(elapsedHoldSec * 165, 0, 100); // Framerate-independent ~0.48s steady climb to 80% sweet spot!
+            const next = clamp(elapsedHoldSec * 165, 0, 100);
             setTorquePct(next);
             if (next >= 100) {
               commitWheelRelease(100);
             }
           } else {
-            // Smooth gentle bleed-down if user released too early
-            setTorquePct((p) => (p > 0 ? Math.max(0, p - dt * 140) : 0));
+            setTorquePct((p) => (p > 0 ? Math.max(0, p - dt * 150) : 0));
           }
         } else {
-          // Automatic crew mode (for non-manual live races)
+          // Automatic crew mode (non-manual live pit stop)
+          const activeZ = activeId ? wheelsRef.current[activeId].zone : { start: 60, width: 22 };
+          const targetMid = activeZ.start + activeZ.width * 0.5;
           setTorquePct((p) => {
-            const next = p + dt * 195;
-            if (next >= 82) {
-              queueMicrotask(() => commitWheelRelease(82));
+            const next = p + dt * 185;
+            if (next >= targetMid) {
+              queueMicrotask(() => commitWheelRelease(targetMid));
               return 0;
             }
             return next;
@@ -533,7 +643,6 @@ export function PitStopOverlayModal({
 
       if (cur === 'release') {
         setJackLift((j) => clamp(j - dt * 6.5, 0, 1));
-        if (stationaryStartRef.current) setStationaryMs(now - stationaryStartRef.current);
       }
 
       if (cur === 'exit') {
@@ -561,7 +670,7 @@ export function PitStopOverlayModal({
     return () => cancelAnimationFrame(rafId);
   }, [open, isInteractive, commitWheelRelease]);
 
-  // Unified ONE-KEY [Space] control: tap to Brake -> Hold/Release x4 for 4 Wheels -> tap to Release!
+  // Unified ONE-KEY [Space] control
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -614,7 +723,7 @@ export function PitStopOverlayModal({
   const boxStopX = BOX_CENTER_X + stopOffsetPx;
   const carPose = useMemo(() => {
     if (phase === 'idle') return { x: 112, y: FAST_LANE_Y, angleDeg: 0 };
-    if (phase === 'approach') {
+    if (phase === 'approach' || (phase === 'torque' && approachU < 1)) {
       return evalCubicBezier(
         [-90, FAST_LANE_Y],
         [120, FAST_LANE_Y],
@@ -642,6 +751,7 @@ export function PitStopOverlayModal({
   const greenGantry = phase === 'exit' || phase === 'done' || (phase === 'release' && !trafficConflict);
   const doneCount = WHEEL_ORDER.filter((w) => wheels[w].status === 'done').length;
   const activeWheelId = WHEEL_ORDER[activeWheelIdx] ?? 'FL';
+  const activeZone = phase === 'approach' ? brakeZone : wheels[activeWheelId].zone;
 
   const wheelLocalPos: Record<WheelId, { dx: number; dy: number; dir: -1 | 1 }> = {
     FL: { dx: 53, dy: -36, dir: -1 },
@@ -650,11 +760,8 @@ export function PitStopOverlayModal({
     RR: { dx: -68, dy: 37, dir: 1 },
   };
 
-  // Unified single meter value (Approach braking gauge OR Wheel torque gauge — ZERO layout shift!)
   const meterValPct = phase === 'approach' ? approachU * 100 : phase === 'torque' ? torquePct : phase === 'release' ? 100 : 0;
-  const meterGreenStart = phase === 'approach' ? 68 : 72;
-  const meterGreenWidth = phase === 'approach' ? 24 : 23;
-  const inSweetSpot = meterValPct >= meterGreenStart && meterValPct <= meterGreenStart + meterGreenWidth;
+  const inSweetSpot = meterValPct >= activeZone.start && meterValPct <= activeZone.start + activeZone.width;
 
   return (
     <div
@@ -674,13 +781,13 @@ export function PitStopOverlayModal({
             {pbSec !== null && <span style={{ color: '#22c55e' }}>PB {pbSec.toFixed(2)}s</span>}
           </div>
           <div className="fui-rail-right">
-            <span>{floating ? '实赛悬浮' : '换胎控制台'} · 静止 {(stationaryMs / 1000).toFixed(2)}s</span>
+            <span>{floating ? '实赛入站弹出' : '同步车组'} · {crewEstSec.toFixed(2)}s</span>
           </div>
         </div>
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>F1 维修区换胎 · 单键扭矩操控</h2>
+            <h2>F1 维修区换胎 · 同步车组扭矩操控</h2>
             <span className="fui-overlay-subtitle">{statusNotice}</span>
           </div>
           <div className="fui-overlay-actions">
@@ -706,7 +813,6 @@ export function PitStopOverlayModal({
         <div className="fui-overlay-body">
           <div className="pitbox-stack">
             <div className="pitbox-stage">
-              {/* REALISTIC BROADCAST OVERHEAD PIT LANE VIEW (CALM & CLEAN — ONLY ONE FOCUSED WHEEL!) */}
               <div className="pit3d-stage-wrap" data-testid="pitbox-animation-svg">
                 <svg viewBox="0 0 740 300" className="pit3d-bg-svg">
                   <rect x="0" y="0" width="740" height="52" fill="#101013" />
@@ -715,10 +821,9 @@ export function PitStopOverlayModal({
                   <line x1="0" y1="52" x2="740" y2="52" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
 
                   <text x="14" y="20" fill="#71717a" fontSize="9" fontFamily="var(--font-mono)" fontWeight={700}>
-                    GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound})
+                    GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound}) · WR 1.80s
                   </text>
 
-                  {/* Entry/Exit Rubber Track Marks */}
                   <path
                     d={`M -40 ${FAST_LANE_Y} C 120 ${FAST_LANE_Y}, 200 ${BOX_CENTER_Y}, ${BOX_CENTER_X} ${BOX_CENTER_Y} C 520 ${BOX_CENTER_Y}, 580 ${FAST_LANE_Y}, 820 ${FAST_LANE_Y}`}
                     fill="none"
@@ -726,7 +831,6 @@ export function PitStopOverlayModal({
                     strokeWidth="22"
                   />
 
-                  {/* Painted Pit Box & Yellow STOP MARK */}
                   <rect
                     x={BOX_CENTER_X - 116}
                     y={BOX_CENTER_Y - 54}
@@ -785,7 +889,6 @@ export function PitStopOverlayModal({
                     })}
                   </g>
 
-                  {/* Passing Photorealistic Rival Car in Fast Lane */}
                   {trafficX > -140 && trafficX < 880 && (
                     <g transform={`translate(${trafficX}, ${FAST_LANE_Y})`}>
                       <image href="images/f1-pitbox-car.webp" x={-CAR_W / 2} y={-CAR_H / 2} width={CAR_W} height={CAR_H} opacity="0.88" />
@@ -794,7 +897,6 @@ export function PitStopOverlayModal({
                     </g>
                   )}
 
-                  {/* PHOTOREALISTIC STUDIO F1 CAR */}
                   <g transform={`translate(${carPose.x.toFixed(1)}, ${carPose.y.toFixed(1)}) rotate(${carPose.angleDeg.toFixed(2)}) scale(${(1 + jackLift * 0.045).toFixed(4)})`}>
                     <image href="images/f1-pitbox-car.webp" x={-CAR_W / 2} y={-CAR_H / 2} width={CAR_W} height={CAR_H} />
                     {WHEEL_ORDER.map((w) => {
@@ -810,7 +912,6 @@ export function PitStopOverlayModal({
                     })}
                   </g>
 
-                  {/* Calm Single Focus Reticle ONLY on the 1 Currently Active Wheel (Zero Multi-Flashing!) */}
                   {phase === 'torque' && (
                     <g transform={`translate(${boxStopX + wheelLocalPos[activeWheelId].dx}, ${BOX_CENTER_Y + wheelLocalPos[activeWheelId].dy})`}>
                       <rect
@@ -826,18 +927,17 @@ export function PitStopOverlayModal({
                     </g>
                   )}
 
-                  {/* Post-Stop Clean Scoreboard */}
                   {phase === 'done' && result && (
-                    <g transform="translate(150, 74)">
-                      <rect x="0" y="0" width="440" height="106" rx="2" fill="rgba(9,9,11,0.94)" stroke={result.unsafe ? '#e10600' : '#22c55e'} strokeWidth="2" />
-                      <text x="220" y="34" fill={result.unsafe ? '#fca5a5' : '#4ade80'} fontSize="21" fontFamily="var(--font-mono)" fontWeight={800} textAnchor="middle">
+                    <g transform="translate(142, 72)">
+                      <rect x="0" y="0" width="456" height="110" rx="2" fill="rgba(9,9,11,0.94)" stroke={result.unsafe ? '#e10600' : '#22c55e'} strokeWidth="2" />
+                      <text x="228" y="34" fill={result.unsafe ? '#fca5a5' : '#4ade80'} fontSize="20" fontFamily="var(--font-mono)" fontWeight={800} textAnchor="middle">
                         {result.totalSec.toFixed(2)}s · {result.grade}
                       </text>
-                      <text x="220" y="58" fill="#e4e4e7" fontSize="11" fontFamily="var(--font-mono)" textAnchor="middle">
-                        刹停: {result.brakeLabel} · 放行反应: {result.releaseReactMs}ms
+                      <text x="228" y="58" fill="#e4e4e7" fontSize="10.5" fontFamily="var(--font-mono)" textAnchor="middle">
+                        四轮同步取最慢 {result.bottleneckWheel} ({result.crewMaxSec.toFixed(2)}s) · {result.brakeLabel} · 反应 {result.releaseReactMs}ms
                       </text>
-                      <text x="220" y="80" fill="#a1a1aa" fontSize="10.5" fontFamily="var(--font-mono)" textAnchor="middle">
-                        FL {result.wheelTimes.FL}s · FR {result.wheelTimes.FR}s · RR {result.wheelTimes.RR}s · RL {result.wheelTimes.RL}s {result.isNewPb ? '· ★ 新纪录!' : ''}
+                      <text x="228" y="82" fill="#a1a1aa" fontSize="10.5" fontFamily="var(--font-mono)" textAnchor="middle">
+                        FL {result.wheelTimes.FL.toFixed(2)}s · FR {result.wheelTimes.FR.toFixed(2)}s · RR {result.wheelTimes.RR.toFixed(2)}s · RL {result.wheelTimes.RL.toFixed(2)}s {result.isNewPb ? '· ★ 新纪录!' : ''}
                       </text>
                     </g>
                   )}
@@ -845,11 +945,10 @@ export function PitStopOverlayModal({
               </div>
             </div>
 
-            {/* FIXED-HEIGHT, ZERO-JUMP SINGLE-FOCUS CONTROL DECK */}
             <div className="eng-col">
               <section className="eng-block">
                 <div className="eng-block-head">
-                  <h3>单焦点扭矩操控台（全程仅需空格或按住主按钮）</h3>
+                  <h3>同步车组单键操控（四轮并行计最慢 · 绿区每轮随机）</h3>
                   {!isLiveStop && (
                     <div className="pit-compound-picker" role="group" aria-label="练习目标配方">
                       {(['S', 'M', 'H', 'I', 'W'] as TyreCompound[]).map((c) => (
@@ -867,63 +966,68 @@ export function PitStopOverlayModal({
                   )}
                 </div>
 
-                {/* Fixed 4-Wheel Quiet Progress Bar (Never jumps or flickers!) */}
                 <div className="pit-wheel-strip">
                   {WHEEL_ORDER.map((w) => {
                     const st = wheels[w];
+                    const badge =
+                      st.status === 'done'
+                        ? `${st.sec?.toFixed(2)}s ${st.quality === 'PERFECT' ? '★' : st.quality === 'OVER' ? '!' : '✓'}`
+                        : st.status === 'active'
+                          ? `${st.zone.start}–${st.zone.start + st.zone.width}%`
+                          : '待命';
                     return (
                       <div key={w} className={`pit-ws-item is-${st.status}`}>
                         <span>{WHEEL_LABELS[w]}</span>
-                        <strong>{st.status === 'done' ? `${st.sec?.toFixed(2)}s ✓` : st.status === 'active' ? '作业中' : '待命'}</strong>
+                        <strong>{badge}</strong>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Single Calm High-Precision Gauge (Brake Marker in Step 1 -> Torque 0..1200 Nm in Step 2!) */}
                 <div className="pit-single-gauge" data-testid="pit-single-gauge">
                   <div className="pit-gauge-head">
                     <span>
                       {phase === 'approach'
-                        ? '压线刹停标尺（指针进绿区点按）'
+                        ? `压线刹停（进绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}% 立即点按）`
                         : phase === 'torque'
-                          ? `当前风炮：${WHEEL_LABELS[activeWheelId]}（按住充能 → 绿区松手锁紧）`
+                          ? `风炮 ${WHEEL_LABELS[activeWheelId]} · 目标绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}%`
                           : phase === 'release'
                             ? trafficConflict
                               ? '⚠ 快车道有来车！等待空档放行'
-                              : '✓ 快车道安全！立即绿灯放行'
-                            : '风炮扭矩与刹停综合仪'}
+                              : '✓ 快车道安全！立即绿灯弹射'
+                            : '同步车组扭矩与刹停综合仪（世界纪录 1.80s）'}
                     </span>
                     <strong className="mono">
-                      {phase === 'torque' ? `${Math.round(torquePct * 12)} Nm` : `${(stationaryMs / 1000).toFixed(2)}s`}
+                      {phase === 'torque' ? `${Math.round(torquePct * 12)} Nm` : `${crewEstSec.toFixed(2)}s`}
                     </strong>
                   </div>
                   <div className="pit-gauge-track">
                     <div
                       className="pit-gauge-sweet"
-                      style={{ left: `${meterGreenStart}%`, width: `${meterGreenWidth}%` }}
+                      data-testid="pit-gauge-sweet"
+                      data-start={activeZone.start}
+                      data-width={activeZone.width}
+                      style={{ left: `${activeZone.start}%`, width: `${activeZone.width}%` }}
                     />
                     <div
-                      className={`pit-gauge-fill ${inSweetSpot ? 'is-sweet' : meterValPct > meterGreenStart + meterGreenWidth ? 'is-over' : ''}`}
+                      className={`pit-gauge-fill ${inSweetSpot ? 'is-sweet' : meterValPct > activeZone.start + activeZone.width ? 'is-over' : ''}`}
                       style={{ width: `${clamp(meterValPct, 0, 100)}%` }}
                     />
                   </div>
                 </div>
 
-                {/* SINGLE FIXED PRIMARY ACTION BUTTON (Position & Height NEVER Jump!) */}
                 {phase === 'idle' || phase === 'done' ? (
                   <button type="button" className="pit-primary-trigger is-go" data-testid="pit-main-trigger-btn" onClick={startChallenge}>
-                    {phase === 'done' ? '再来一局 · 刷新换胎纪录' : '开始 F1 换胎挑战'}
+                    {phase === 'done' ? '再来一局 · 冲击 1.80s 世界纪录' : '开始 F1 换胎挑战'}
                   </button>
                 ) : phase === 'approach' ? (
                   <button
                     type="button"
                     className="pit-primary-trigger is-brake"
                     data-testid="pit-main-trigger-btn"
-                    disabled={brakePressed}
                     onClick={triggerBrake}
                   >
-                    {brakePressed ? `${brakeStatsRef.current.label} · 平滑减速停稳中…` : '点击压线刹停 · BRAKE [Space]'}
+                    点击压线刹停 · 立即切换左前轮 [Space]
                   </button>
                 ) : phase === 'torque' ? (
                   <button
@@ -939,8 +1043,8 @@ export function PitStopOverlayModal({
                   >
                     {holdingGun
                       ? inSweetSpot
-                        ? `★ 绿区已达额定扭矩！立即松手锁紧 ${WHEEL_LABELS[activeWheelId]}`
-                        : `风炮拧紧中 ${Math.round(torquePct)}%…（进绿区松手）`
+                        ? `★ 已进随机绿区！立即松手锁紧 ${WHEEL_LABELS[activeWheelId]}`
+                        : `风炮拧紧中 ${Math.round(torquePct)}%…（绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}% 松手）`
                       : `按住拧紧 ${WHEEL_LABELS[activeWheelId]} · 绿区松手 [按住 Space]`}
                   </button>
                 ) : phase === 'release' ? (
@@ -962,7 +1066,7 @@ export function PitStopOverlayModal({
               <section className="eng-block">
                 <div className="eng-two-col">
                   <div className="eng-kv-row">
-                    <span>进站自动弹出</span>
+                    <span>进站通道自动弹开</span>
                     <button type="button" className="fui-layer-btn" data-testid="pit-autopopup-toggle" aria-pressed={autoPopupEnabled} onClick={onToggleAutoPopup}>
                       {autoPopupEnabled ? '已开' : '已关'}
                     </button>

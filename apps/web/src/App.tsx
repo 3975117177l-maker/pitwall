@@ -291,7 +291,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [settingsOpen, pauseMenuOpen, supportOpen, activeFuiLayer, isLaunching, screen, snapshotPhase]);
 
-  // Live Pit Stop Auto-Popup & Manual Release Choreography
+  // Live Pit Stop Auto-Popup (triggers immediately upon entering pit_entry / pit_lane / pit_box!) & Manual Release Choreography
   useEffect(() => {
     if (screen !== 'pitwall' || isLaunching || !snapshot || !activeBundle || snapshot.observation.phase === 'finished') {
       return;
@@ -301,16 +301,17 @@ export function App() {
       .find((c) => c && c.path !== 'track');
 
     if (playerPitCar) {
-      const stopKey = `${raceGeneration}:${playerPitCar.driverId}:${playerPitCar.pitStops}:${playerPitCar.activePitCommandId ?? 'pit'}`;
+      const stopKey = `${raceGeneration}:${playerPitCar.driverId}:${playerPitCar.pitStops}`;
+      const enteringOrInBox =
+        playerPitCar.path === 'pit_entry' || playerPitCar.path === 'pit_lane' || playerPitCar.path === 'pit_box';
       if (
         pitAutoPopup &&
-        snapshot.speed <= 5 &&
+        enteringOrInBox &&
         autoOpenedPitKeyRef.current !== stopKey &&
         !pauseMenuOpen &&
         !settingsOpen &&
         !supportOpen &&
-        !document.querySelector('dialog[open]') &&
-        activeFuiLayer === 'none'
+        !document.querySelector('dialog[open]')
       ) {
         autoOpenedPitKeyRef.current = stopKey;
         pitWasAutoOpenedRef.current = true;
@@ -319,7 +320,7 @@ export function App() {
       }
       if (
         manualPitMode &&
-        playerPitCar.path === 'pit_box' &&
+        (playerPitCar.path === 'pit_lane' || playerPitCar.path === 'pit_box') &&
         manualTriggeredPitKeyRef.current !== stopKey &&
         controllerRef.current
       ) {
@@ -334,13 +335,13 @@ export function App() {
       return;
     }
 
-    // Car back on track: clear manual release gate & gently dismiss auto-opened pit monitor
+    // Car back on track: clear manual release gate & gently dismiss auto-opened pit monitor after result display
     if (waitingManualRelease) setWaitingManualRelease(false);
     if (pitWasAutoOpenedRef.current && activeFuiLayer === 'pitstop') {
       pitWasAutoOpenedRef.current = false;
       const timer = window.setTimeout(() => {
         setActiveFuiLayer((cur) => (cur === 'pitstop' ? 'none' : cur));
-      }, 1600);
+      }, 2200);
       return () => window.clearTimeout(timer);
     }
   }, [
