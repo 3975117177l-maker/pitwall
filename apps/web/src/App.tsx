@@ -1137,6 +1137,10 @@ export function App() {
       <CarEngineeringModal
         open={activeFuiLayer === 'engineering'}
         observation={snapshot.observation}
+        prevObservation={snapshot.prevObservation}
+        lastTickWallMs={snapshot.lastTickWallMs}
+        tickIntervalMs={snapshot.tickIntervalMs}
+        paused={snapshot.paused}
         playerDriverIds={bundle.scenario.playerDriverIds}
         selectedDriverId={selectedDriverId}
         onSelectDriver={setSelectedDriverId}

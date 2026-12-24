@@ -420,13 +420,13 @@
 .apx-viewport-wrap {
   position: relative;
   width: 100%;
-  height: 280px;
+  height: 310px;
   background: #09090b;
   overflow: hidden;
 }
 
 .is-expanded .apx-viewport-wrap {
-  height: 316px;
+  height: 342px;
 }
 
 .apx-triptych-imgs {
@@ -576,88 +576,21 @@
   color: #f4f4f5;
 }
 
-.ir-tyre-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.ir-corner-card {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 7px;
-  padding: 6px 7px;
-  background: var(--panel-well);
-  border: 1px solid var(--border-subtle);
-}
-
-.ir-corner-card.is-right {
-  flex-direction: row-reverse;
-}
-
-.ir-tyre-block {
-  display: flex;
-  align-items: stretch;
-  gap: 4px;
-}
-
-.ir-corner-card.is-right .ir-tyre-block {
-  flex-direction: row-reverse;
-}
-
-.ir-strips-col {
-  display: flex;
-  flex-direction: column;
+.apx-mini-ir {
+  display: inline-flex;
   gap: 2px;
-  width: 38px;
+  margin-top: 2px;
 }
 
-.ir-strips-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  height: 36px;
-}
-
-.ir-strip {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 1px;
-  font-family: var(--font-mono);
-  font-size: 7.5px;
+.apx-mini-ir span {
+  display: inline-block;
+  width: 13px;
+  height: 9px;
+  font-size: 7px;
+  line-height: 9px;
+  text-align: center;
   font-weight: 800;
-  color: rgba(9, 9, 11, 0.85);
-}
-
-.ir-core-bar {
-  height: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.ir-brake-bar {
-  width: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-.ir-corner-stats {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  min-width: 0;
-}
-
-.ir-corner-head {
-  display: flex;
-  justify-content: space-between;
-  color: var(--text);
-  font-weight: 700;
+  color: rgba(9, 9, 11, 0.88);
 }
 
 .atlas-lap-wrap {
@@ -680,29 +613,11 @@
 .atlas-lap-canvas {
   width: 100%;
   aspect-ratio: 560 / 188;
-  max-height: 224px;
+  max-height: 210px;
   display: block;
   background: var(--panel-well);
   border: 1px solid var(--border-subtle);
   cursor: crosshair;
-}
-
-.eng-drawer-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.eng-drawer-kpis {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
 }
 
 .eng-two-col {

@@ -1,5 +1,5 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeCarEngineeringTelemetry,
   type SubsystemHealthTone,
@@ -14,6 +14,10 @@ import { COMPOUND_META, formatRaceClock } from './format.js';
 interface CarEngineeringModalProps {
   open: boolean;
   observation: PlayerObservation;
+  prevObservation: PlayerObservation | null;
+  lastTickWallMs: number;
+  tickIntervalMs: number;
+  paused: boolean;
   playerDriverIds: [string, string];
   selectedDriverId: string;
   onSelectDriver: (driverId: string) => void;
@@ -21,8 +25,6 @@ interface CarEngineeringModalProps {
 }
 
 type EngineeringViewMode = 'front_triptych' | 'front' | 'top' | 'side';
-type SubsystemOverlayMode = 'overview' | 'aero' | 'pu' | 'tyre';
-type DrawerTab = 'tyre' | 'aero' | 'pu';
 type CornerId = 'FL' | 'FR' | 'RL' | 'RR';
 
 interface CornerPhysicsState {
@@ -68,6 +70,13 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function interpolateLoopProgress(prev01: number, next01: number, alpha: number): number {
+  let diff = next01 - prev01;
+  if (diff < -0.5) diff += 1;
+  else if (diff > 0.5) diff -= 1;
+  return (((prev01 + diff * alpha) % 1) + 1) % 1;
+}
+
 function statusPillLabel(tone: SubsystemHealthTone): string {
   if (tone === 'critical') return 'ERR';
   if (tone === 'caution') return 'WRN';
@@ -80,48 +89,162 @@ function statusCircleClass(tone: SubsystemHealthTone): string {
   return 'is-ok';
 }
 
-/** Authentic FLIR / F1 Broadcast Infrared Tyre Thermal LUT normalized to compound operating window */
 function irTyreColor(tempC: number, compound: TyreCompound): string {
   const { optMin, optMax } = COMPOUND_OPT_WINDOW[compound];
-  if (tempC < optMin - 16) return '#1d4ed8'; // Cold blue
-  if (tempC < optMin - 6) return '#0891b2';  // Warming cyan
-  if (tempC < optMin) return '#22c55e';      // Entering green
-  if (tempC <= optMax) return '#84cc16';     // Optimal lime-green
-  if (tempC <= optMax + 9) return '#facc15'; // Warm yellow
-  if (tempC <= optMax + 18) return '#f97316'; // Hot orange
-  return '#ef4444';                           // Overheating crimson
+  if (tempC < optMin - 16) return '#1d4ed8';
+  if (tempC < optMin - 6) return '#0891b2';
+  if (tempC < optMin) return '#22c55e';
+  if (tempC <= optMax) return '#84cc16';
+  if (tempC <= optMax + 9) return '#facc15';
+  if (tempC <= optMax + 18) return '#f97316';
+  return '#ef4444';
 }
 
-/** Physical Blackbody Carbon-Ceramic Brake Rotor LUT (350°C charcoal -> 1050°C glowing yellow-orange) */
-function brakeRotorColor(tempC: number): string {
-  if (tempC < 430) return '#3f3f46';
-  if (tempC < 560) return '#991b1b';
-  if (tempC < 720) return '#dc2626';
-  if (tempC < 880) return '#f97316';
-  return '#fde047';
+function brakeNodeClass(tempC: number): string {
+  if (tempC >= 780) return 'is-critical';
+  if (tempC >= 600) return 'is-caution';
+  return 'is-ok';
 }
 
+function brakeNodeText(tempC: number): string {
+  if (tempC >= 780) return 'HOT';
+  if (tempC >= 600) return 'WRM';
+  return 'OK';
+}
+
+/** Step brake & tyre thermal ODEs by simulated race seconds `dtSim` so 1x..20x all match real corner physics! */
+function stepThermalPhysics(
+  corners: Record<CornerId, CornerPhysicsState>,
+  dtSim: number,
+  speedKph: number,
+  throttlePct: number,
+  brakePct: number,
+  latG: number,
+  longG: number,
+  mgukKw: number,
+  _airT: number,
+  trackT: number,
+  wetness: number,
+  compound: TyreCompound,
+  tyreTemperatureNorm: number,
+): void {
+  if (dtSim <= 0) return;
+  // Sub-step if high sim speed (e.g. 10x/20x) so braking spikes are NEVER skipped!
+  const steps = Math.max(1, Math.min(8, Math.ceil(dtSim / 0.12)));
+  const h = dtSim / steps;
+  const vMs = speedKph / 3.6;
+  const win = COMPOUND_OPT_WINDOW[compound];
+  const targetCoreBase = clamp(
+    win.optMin + (tyreTemperatureNorm - 0.45) * (win.optMax - win.optMin + 12) - wetness * 10,
+    win.optMin - 20,
+    win.optMax + 20,
+  );
+  // Couple braking heat directly to BOTH longitudinal deceleration AND hydraulic brake % so every red spike heats discs!
+  const brakeDecel = Math.max(-longG * 9.81, (brakePct / 100) * 44);
+  const mgukHarvestW = Math.max(0, -mgukKw) * 1000;
+
+  const specs: Array<{ id: CornerId; isFront: boolean; isLeft: boolean; camberBias: number }> = [
+    { id: 'FL', isFront: true, isLeft: true, camberBias: 5.2 },
+    { id: 'FR', isFront: true, isLeft: false, camberBias: 4.9 },
+    { id: 'RL', isFront: false, isLeft: true, camberBias: 3.5 },
+    { id: 'RR', isFront: false, isLeft: false, camberBias: 3.3 },
+  ];
+
+  for (let step = 0; step < steps; step += 1) {
+    for (const spec of specs) {
+      const c = corners[spec.id];
+      const axleShare = spec.isFront ? 0.58 : 0.42;
+      const totalBrakePowerW = 798 * Math.max(18, vMs) * brakeDecel * axleShare;
+      const mechWheelW = Math.max(0, (spec.isFront ? totalBrakePowerW : totalBrakePowerW - mgukHarvestW) * 0.5);
+      // Realistic Brembo C/C disc physics: cruises 330–420°C on straights (rim/duct thermal retention),
+      // spikes sharply to 780–960°C in heavy braking zones, then radiates & cools exponentially!
+      const floorTemp = spec.isFront ? 335 - wetness * 45 : 295 - wetness * 40;
+      const dTHeat = mechWheelW / 1380;
+      const tK = c.brakeC + 273.15;
+      const tFloorK = floorTemp + 273.15;
+      const dTConv = (0.048 + 0.0012 * Math.pow(Math.max(1, vMs), 0.8) + wetness * 0.025) * (c.brakeC - floorTemp);
+      const dTRad = c.brakeC > floorTemp ? 2.1e-11 * (Math.pow(tK, 4) - Math.pow(tFloorK, 4)) : 0;
+      c.brakeC = clamp(c.brakeC + (dTHeat - dTConv - dTRad) * h, floorTemp - 15, 1020);
+
+      // Slow Core ODE (~0.15-0.3°C/s)
+      const cornerCoreTarget = targetCoreBase + (spec.isFront ? 1.4 : -1.0) + (spec.isLeft ? 0.7 : -0.4);
+      c.coreC += (cornerCoreTarget - c.coreC) * (1 - Math.exp(-h * 0.08));
+
+      // Fast Surface O/M/I ODE driven by real cornering lateral G & braking/traction
+      const isOutside = (latG > 0 && spec.isLeft) || (latG < 0 && !spec.isLeft);
+      const latLoad = Math.abs(latG) * (isOutside ? 1.38 : 0.50);
+      const brakeLoad = spec.isFront ? (brakePct / 100) * (vMs / 60) : 0;
+      const tractionLoad = !spec.isFront ? (throttlePct / 100) * (vMs < 55 ? 1.15 : 0.35) : 0;
+
+      const targetOuter = c.coreC - 2.4 + latLoad * latLoad * 1.1 + brakeLoad * 6.0 + tractionLoad * 3.0 - (vMs / 95) * 3.2;
+      const targetMid = c.coreC + 0.6 + latLoad * latLoad * 0.75 + brakeLoad * 9.0 + tractionLoad * 6.5 - (vMs / 95) * 2.4;
+      const targetInner = c.coreC + spec.camberBias + latLoad * latLoad * 0.50 + brakeLoad * 8.0 + tractionLoad * 5.5 - (vMs / 95) * 1.8;
+
+      const kSurf = 1 - Math.exp(-h * 0.75);
+      c.outerC = clamp(c.outerC + (targetOuter - c.outerC) * kSurf, trackT - 2, win.optMax + 28);
+      c.middleC = clamp(c.middleC + (targetMid - c.middleC) * kSurf, trackT - 2, win.optMax + 30);
+      c.innerC = clamp(c.innerC + (targetInner - c.innerC) * kSurf, trackT - 2, win.optMax + 32);
+
+      const basePsi = spec.isFront ? win.baseFrontPsi : win.baseRearPsi;
+      const targetPsi = clamp(basePsi + (c.coreC - win.optMin) * 0.042, 18.4, 27.4);
+      c.pressurePsi += (targetPsi - c.pressurePsi) * (1 - Math.exp(-h * 0.25));
+    }
+  }
+}
+
+/** Pre-warm brake & tyre ODE along the preceding 15% of the lap so opening mid-corner immediately shows true temps! */
 function createInitialPhysics(
   car: CarStandingView,
   profile: LapTelemetryProfile,
-  airTempC: number,
+  obs: PlayerObservation,
 ): LivePhysicsSnapshot {
   const frac = clamp(car.lapProgressNorm, 0, 0.999);
-  const s = sampleLapProfile(profile, frac);
   const win = COMPOUND_OPT_WINDOW[car.tyreCompound];
-  const baseCore = clamp(win.optMin + (car.tyreTemperatureNorm - 0.5) * 28, win.optMin - 18, win.optMax + 18);
+  const baseCore = clamp(win.optMin + (car.tyreTemperatureNorm - 0.45) * 24, win.optMin - 18, win.optMax + 18);
   const makeCorner = (isRear: boolean, camberBias: number): CornerPhysicsState => {
-    const coreC = baseCore + (isRear ? -1.5 : 1.0);
+    const coreC = baseCore + (isRear ? -1.4 : 1.0);
     const psi = (isRear ? win.baseRearPsi : win.baseFrontPsi) + (coreC - win.optMin) * 0.038;
     return {
-      outerC: coreC - 2.5,
+      outerC: coreC - 2.4,
       middleC: coreC + 0.5,
       innerC: coreC + camberBias,
       coreC,
-      brakeC: isRear ? Math.max(airTempC + 180, 390) : Math.max(airTempC + 220, 440),
+      brakeC: isRear ? 355 : 405,
       pressurePsi: clamp(psi, 18.5, 27.2),
     };
   };
+  const corners: Record<CornerId, CornerPhysicsState> = {
+    FL: makeCorner(false, 5.2),
+    FR: makeCorner(false, 4.9),
+    RL: makeCorner(true, 3.5),
+    RR: makeCorner(true, 3.3),
+  };
+
+  // Pre-warm thermal state over the last 16% of the circuit (~14s of real track history!)
+  const wetness = obs.track.sectorWetness[car.sectorIndex - 1] ?? obs.track.avgWetness;
+  const warmSamples = 28;
+  for (let i = warmSamples; i >= 0; i -= 1) {
+    const wf = (((frac - (i / warmSamples) * 0.16) % 1) + 1) % 1;
+    const ws = sampleLapProfile(profile, wf);
+    const mguk = ws.brakePct > 15 ? -115 : ws.throttlePct > 85 ? 90 : 0;
+    stepThermalPhysics(
+      corners,
+      0.52,
+      ws.speedKph,
+      ws.throttlePct,
+      ws.brakePct,
+      ws.latG,
+      ws.longG,
+      mguk,
+      obs.weather.airTempC,
+      obs.weather.trackTempC,
+      wetness,
+      car.tyreCompound,
+      car.tyreTemperatureNorm,
+    );
+  }
+
+  const s = sampleLapProfile(profile, frac);
   const v = s.speedKph / 3.6;
   const q = 0.5 * 1.225 * v * v;
   const fwN = q * 1.01;
@@ -147,79 +270,28 @@ function createInitialPhysics(
     rideHeightFrontMm: 31.2 - clamp(s.speedKph / 330, 0, 1) * 12.2,
     rideHeightRearMm: 55.6 - clamp(s.speedKph / 330, 0, 1) * 20.4 + (s.drsOpen ? 3.5 : 0),
     mgukKw: s.brakePct > 15 ? -115 : s.throttlePct > 85 ? 110 : 0,
-    corners: {
-      FL: makeCorner(false, 5.2),
-      FR: makeCorner(false, 4.8),
-      RL: makeCorner(true, 3.6),
-      RR: makeCorner(true, 3.4),
-    },
+    corners,
   };
 }
 
-/** Authentic F1 Broadcast / McLaren ATLAS Mirrored 3-Zone IR Tread Strip + Inboard Carbon Brake Card */
-function RealIRCornerBlock({
-  id,
+/** Mini 3-zone mirrored IR tread bar embedded directly in Top-Down X-Ray callouts */
+function MiniIrStrip({
   corner,
-  wearPct,
+  isRight,
   compound,
 }: {
-  id: CornerId;
   corner: CornerPhysicsState;
-  wearPct: number;
+  isRight: boolean;
   compound: TyreCompound;
 }) {
-  const isRight = id === 'FR' || id === 'RR';
-  // CRITICAL real F1 layout: Left wheels read O | M | I, Right wheels read I | M | O (Inner faces car spine!)
   const zones = isRight
-    ? ([
-        ['I', corner.innerC],
-        ['M', corner.middleC],
-        ['O', corner.outerC],
-      ] as const)
-    : ([
-        ['O', corner.outerC],
-        ['M', corner.middleC],
-        ['I', corner.innerC],
-      ] as const);
-
-  const avgSurf = Math.round((corner.outerC + corner.middleC + corner.innerC) / 3);
-  const bCol = brakeRotorColor(corner.brakeC);
-
+    ? ([['I', corner.innerC], ['M', corner.middleC], ['O', corner.outerC]] as const)
+    : ([['O', corner.outerC], ['M', corner.middleC], ['I', corner.innerC]] as const);
   return (
-    <div className={`ir-corner-card ${isRight ? 'is-right' : ''}`}>
-      <div className="ir-tyre-block">
-        <div className="ir-strips-col" title="红外胎面三区温度 (O外/M中/I内) + 胎体核心温度">
-          <div className="ir-strips-row">
-            {zones.map(([tag, val]) => (
-              <div key={tag} className="ir-strip" style={{ background: irTyreColor(val, compound) }}>
-                {tag}
-              </div>
-            ))}
-          </div>
-          <div className="ir-core-bar" style={{ background: irTyreColor(corner.coreC, compound) }} />
-        </div>
-        <div
-          className="ir-brake-bar"
-          style={{ background: bCol }}
-          title={`${id} 碳陶刹车盘 ${Math.round(corner.brakeC)}°C`}
-        />
-      </div>
-
-      <div className="ir-corner-stats">
-        <div className="ir-corner-head">
-          <span>{id}</span>
-          <span style={{ color: '#facc15' }}>{avgSurf}°C</span>
-        </div>
-        <div>
-          <span>{Math.round(corner.outerC)}/{Math.round(corner.middleC)}/{Math.round(corner.innerC)}°</span>
-        </div>
-        <div>
-          <span>CORE {corner.coreC.toFixed(1)}° · {corner.pressurePsi.toFixed(1)}psi</span>
-        </div>
-        <div>
-          <span>BRK <strong style={{ color: corner.brakeC > 720 ? '#fb923c' : '#d4d4d8' }}>{Math.round(corner.brakeC)}°C</strong> · 磨{wearPct}%</span>
-        </div>
-      </div>
+    <div className="apx-mini-ir">
+      {zones.map(([tag, val]) => (
+        <span key={tag} style={{ background: irTyreColor(val, compound) }}>{tag}</span>
+      ))}
     </div>
   );
 }
@@ -227,6 +299,10 @@ function RealIRCornerBlock({
 export function CarEngineeringModal({
   open,
   observation,
+  prevObservation,
+  lastTickWallMs,
+  tickIntervalMs,
+  paused,
   playerDriverIds,
   selectedDriverId,
   onSelectDriver,
@@ -234,9 +310,6 @@ export function CarEngineeringModal({
 }: CarEngineeringModalProps) {
   const [expanded, setExpanded] = useState(false);
   const [viewMode, setViewMode] = useState<EngineeringViewMode>('front_triptych');
-  const [subMode, setSubMode] = useState<SubsystemOverlayMode>('overview');
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('tyre');
-  const [drawerOpen, setDrawerOpen] = useState(true);
   const [showGhost, setShowGhost] = useState(true);
   const [hoverFrac, setHoverFrac] = useState<number | null>(null);
 
@@ -277,81 +350,60 @@ export function CarEngineeringModal({
     [observation.scenarioId, observation.track.lengthM, isWet, isPush],
   );
 
-  // Refs for rock-solid 60fps physics integration & progressive Canvas drawing (ZERO React jank!)
+  // Refs locked 1:1 to TrackMap interpolation props (exact same frame as TrackMap car dot!)
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const carRef = useRef(car);
-  carRef.current = car;
-  const obsRef = useRef(observation);
-  obsRef.current = observation;
-  const profileRef = useRef(lapProfile);
-  profileRef.current = lapProfile;
-  const baseTelRef = useRef(baseTelemetry);
-  baseTelRef.current = baseTelemetry;
-  const showGhostRef = useRef(showGhost);
-  showGhostRef.current = showGhost;
-  const hoverFracRef = useRef(hoverFrac);
-  hoverFracRef.current = hoverFrac;
-
-  // Track authoritative sim-progress velocity so 60fps interpolation matches 1x/2x/5x/10x/20x & freezes cleanly on Pause!
-  const syncRef = useRef({
-    driverId: car?.driverId ?? '',
-    lastObsFrac: car?.lapProgressNorm ?? 0,
-    lastObsLap: car?.completedLaps ?? 0,
-    lastObsWallMs: performance.now(),
-    estFracPerSec: 0.014,
-    smoothFrac: car?.lapProgressNorm ?? 0,
-    lapStartFrac: 0,
-    hasCompletedLap: false,
+  const syncPropsRef = useRef({
+    observation,
+    prevObservation,
+    lastTickWallMs,
+    tickIntervalMs,
+    paused,
+    car,
+    lapProfile,
+    baseTelemetry,
+    showGhost,
+    hoverFrac,
   });
+  syncPropsRef.current = {
+    observation,
+    prevObservation,
+    lastTickWallMs,
+    tickIntervalMs,
+    paused,
+    car,
+    lapProfile,
+    baseTelemetry,
+    showGhost,
+    hoverFrac,
+  };
 
   const physicsRef = useRef<LivePhysicsSnapshot | null>(null);
+  const lastDriverRef = useRef<string>(car?.driverId ?? '');
+  const lastExactFracRef = useRef<number>(car?.lapProgressNorm ?? 0);
   const [livePhys, setLivePhys] = useState<LivePhysicsSnapshot | null>(() =>
-    car ? createInitialPhysics(car, lapProfile, observation.weather.airTempC) : null,
+    car ? createInitialPhysics(car, lapProfile, observation) : null,
   );
 
-  // Sync authoritative observation updates into our smooth velocity tracker
+  // Reset thermal pre-warm cleanly when switching driver
   useEffect(() => {
-    if (!car) return;
-    const now = performance.now();
-    const s = syncRef.current;
+    if (!car || lastDriverRef.current === car.driverId) return;
+    lastDriverRef.current = car.driverId;
+    lastExactFracRef.current = car.lapProgressNorm;
+    const init = createInitialPhysics(car, lapProfile, observation);
+    physicsRef.current = init;
+    setLivePhys(init);
+  }, [car, lapProfile, observation]);
 
-    if (s.driverId !== car.driverId) {
-      s.driverId = car.driverId;
-      s.lastObsFrac = car.lapProgressNorm;
-      s.lastObsLap = car.completedLaps;
-      s.lastObsWallMs = now;
-      s.smoothFrac = car.lapProgressNorm;
-      s.lapStartFrac = 0;
-      s.hasCompletedLap = false;
-      const init = createInitialPhysics(car, lapProfile, observation.weather.airTempC);
-      physicsRef.current = init;
-      setLivePhys(init);
-      return;
-    }
-
-    const obsDelta =
-      (car.completedLaps - s.lastObsLap) + (car.lapProgressNorm - s.lastObsFrac);
-    const dtWall = (now - s.lastObsWallMs) / 1000;
-
-    if (obsDelta > 0.0002 && dtWall > 0.015) {
-      const instRate = clamp(obsDelta / dtWall, 0.002, 0.45);
-      s.estFracPerSec = s.estFracPerSec * 0.55 + instRate * 0.45;
-      if (car.completedLaps > s.lastObsLap) {
-        s.hasCompletedLap = true;
-        s.lapStartFrac = 0;
-        s.smoothFrac = car.lapProgressNorm;
-      }
-      s.lastObsFrac = car.lapProgressNorm;
-      s.lastObsLap = car.completedLaps;
-      s.lastObsWallMs = now;
-    }
-  }, [car, lapProfile, observation.weather.airTempC]);
-
-  // 60fps Continuous Physics ODE + HiDPI Progressive Left-to-Right Telemetry Canvas Loop!
+  // 60fps TrackMap-Locked Physics ODE + Progressive Left-to-Right Telemetry Canvas Loop
   useEffect(() => {
-    if (!open || !carRef.current) return;
+    if (!open || !syncPropsRef.current.car) return;
     if (!physicsRef.current) {
-      physicsRef.current = createInitialPhysics(carRef.current, profileRef.current, obsRef.current.weather.airTempC);
+      physicsRef.current = createInitialPhysics(
+        syncPropsRef.current.car,
+        syncPropsRef.current.lapProfile,
+        syncPropsRef.current.observation,
+      );
+      lastExactFracRef.current = syncPropsRef.current.car.lapProgressNorm;
     }
 
     let rafId = 0;
@@ -359,50 +411,51 @@ export function CarEngineeringModal({
     let lastUiSyncMs = 0;
 
     const tick = (now: number) => {
-      const dt = clamp((now - lastFrameMs) / 1000, 0.001, 0.05);
+      const dtWall = clamp((now - lastFrameMs) / 1000, 0.001, 0.05);
       lastFrameMs = now;
-      const curCar = carRef.current;
-      const curObs = obsRef.current;
-      const curProf = profileRef.current;
-      const curBase = baseTelRef.current;
+
+      const {
+        observation: curObs,
+        prevObservation: prevObs,
+        lastTickWallMs: tickStartMs,
+        tickIntervalMs: tickDurMs,
+        paused: isPaused,
+        car: curCar,
+        lapProfile: curProf,
+        baseTelemetry: curBase,
+        showGhost: ghostOn,
+        hoverFrac: hFrac,
+      } = syncPropsRef.current;
+
       const phys = physicsRef.current;
 
       if (curCar && curObs && curProf && curBase && phys) {
-        const s = syncRef.current;
-        const staleSec = (now - s.lastObsWallMs) / 1000;
-        const isPaused = staleSec > 0.75 || curCar.status !== 'running' || curCar.path === 'pit_box';
+        // EXACT SAME interpolation formula as TrackMap.tsx -> 100% frame-locked with the car dot on the circuit!
+        const prevCar = prevObs?.cars.find((c) => c.driverId === curCar.driverId) ?? curCar;
+        const alpha = isPaused ? 1 : clamp((now - tickStartMs) / Math.max(16, tickDurMs), 0, 1);
+        const exactFrac =
+          curCar.path === 'track'
+            ? interpolateLoopProgress(prevCar.lapProgressNorm, curCar.lapProgressNorm, alpha)
+            : curCar.lapProgressNorm;
 
-        if (!isPaused) {
-          // Smoothly advance lap fraction at true 60fps & gently phase-lock to authoritative sim progress
-          let nextFrac = s.smoothFrac + s.estFracPerSec * dt;
-          const targetTotal = s.lastObsFrac + s.estFracPerSec * Math.min(staleSec, 0.45);
-          const err = targetTotal - nextFrac;
-          if (Math.abs(err) < 0.18) {
-            nextFrac += err * Math.min(1, dt * 4.5);
-          } else if (err > 0.18) {
-            nextFrac = s.lastObsFrac;
-          }
-          if (nextFrac >= 1) {
-            nextFrac -= 1;
-            s.hasCompletedLap = true;
-            s.lapStartFrac = 0;
-          }
-          s.smoothFrac = clamp(nextFrac, 0, 0.9999);
-        }
+        // Calculate real simulated elapsed seconds from actual track distance covered this frame!
+        let dFrac = exactFrac - lastExactFracRef.current;
+        if (dFrac < -0.5) dFrac += 1; // crossed start/finish line into new lap!
+        if (dFrac < 0 || dFrac > 0.25) dFrac = 0;
+        lastExactFracRef.current = exactFrac;
 
-        // Sample physical circuit telemetry at exact 60fps smoothFrac
         const inPit = curCar.path !== 'track';
-        const sample = sampleLapProfile(curProf, s.smoothFrac);
+        const sample = sampleLapProfile(curProf, exactFrac);
         const targetSpeed = inPit ? (curCar.path === 'pit_box' ? 0 : 80) : sample.speedKph;
         const targetThrottle = inPit ? (curCar.path === 'pit_box' ? 0 : 26) : sample.throttlePct;
         const targetBrake = inPit ? 0 : sample.brakePct;
         const targetDrs = !inPit && (curCar.drsActive || sample.drsOpen) ? 1 : 0;
 
-        // Smooth continuous low-pass filtering (ZERO discontinuous jumps!)
-        const kFast = 1 - Math.exp(-dt * 12);
-        const kDrs = 1 - Math.exp(-dt * 14); // ~150ms real hydraulic DRS ramp
-        phys.frac = s.smoothFrac;
-        phys.distanceM = Math.round(s.smoothFrac * curProf.lengthM);
+        // Smooth continuous kinematics coupled 1:1 to TrackMap position
+        const kFast = 1 - Math.exp(-dtWall * 18);
+        const kDrs = 1 - Math.exp(-dtWall * 15);
+        phys.frac = exactFrac;
+        phys.distanceM = Math.round(exactFrac * curProf.lengthM);
         phys.speedKph += (targetSpeed - phys.speedKph) * kFast;
         phys.throttlePct += (targetThrottle - phys.throttlePct) * kFast;
         phys.brakePct += (targetBrake - phys.brakePct) * kFast;
@@ -410,9 +463,9 @@ export function CarEngineeringModal({
         phys.longG += (sample.longG - phys.longG) * kFast;
         phys.drsOpenFactor += (targetDrs - phys.drsOpenFactor) * kDrs;
         phys.gear = inPit && curCar.path === 'pit_box' ? 0 : sample.gear;
-        phys.rpm += (sample.rpm - phys.rpm) * (1 - Math.exp(-dt * 16));
+        phys.rpm += (sample.rpm - phys.rpm) * (1 - Math.exp(-dtWall * 20));
 
-        // 1. Exact Quadratic Aerodynamic Downforce (F = 0.5 * rho * ClA * v^2)
+        // Exact Quadratic Aerodynamic Downforce F = 0.5 * rho * ClA * v^2
         const vMs = phys.speedKph / 3.6;
         const q = 0.5 * 1.225 * vMs * vMs;
         const fwInt = curBase.aero.frontWing.integrityPct / 100;
@@ -431,7 +484,6 @@ export function CarEngineeringModal({
         phys.rideHeightFrontMm = 31.2 - speedNorm * 12.2 - clamp(-phys.longG * 0.9, 0, 3.5);
         phys.rideHeightRearMm = 55.6 - speedNorm * 20.4 + phys.drsOpenFactor * 3.6 + clamp(-phys.longG * 1.1, 0, 4.2);
 
-        // MGU-K realistic smooth bidirectional power (-120kW braking harvest <-> +120kW full-throttle deploy)
         const targetMguk =
           inPit
             ? 0
@@ -440,66 +492,29 @@ export function CarEngineeringModal({
               : phys.throttlePct > 82 && curCar.ersEnergyPct > 6
                 ? (curCar.ersMode === 'harvest' ? -45 : curCar.ersMode === 'deploy' ? 120 : 88)
                 : 0;
-        phys.mgukKw += (targetMguk - phys.mgukKw) * (1 - Math.exp(-dt * 8));
+        phys.mgukKw += (targetMguk - phys.mgukKw) * (1 - Math.exp(-dtWall * 10));
 
-        // 2. Continuous Brembo Carbon-Ceramic Brake Disc ODE + Two-Node Tyre IR Surface/Core ODE
-        const airT = curObs.weather.airTempC;
-        const trackT = curObs.weather.trackTempC;
+        // Integrate Thermal ODE in TRUE simulated race seconds (works identically at 1x, 2x, 5x, 10x, 20x!)
+        const distCoveredM = dFrac * curProf.lengthM;
+        const dtSim = isPaused ? 0 : clamp(distCoveredM / Math.max(22, vMs), 0, 1.5);
         const wetness = curObs.track.sectorWetness[curCar.sectorIndex - 1] ?? curObs.track.avgWetness;
-        const win = COMPOUND_OPT_WINDOW[curCar.tyreCompound];
-        const targetCoreBase = clamp(
-          win.optMin + (curCar.tyreTemperatureNorm - 0.45) * (win.optMax - win.optMin + 12) - wetness * 10,
-          win.optMin - 20,
-          win.optMax + 20,
+        stepThermalPhysics(
+          phys.corners,
+          dtSim,
+          phys.speedKph,
+          phys.throttlePct,
+          phys.brakePct,
+          phys.latG,
+          phys.longG,
+          phys.mgukKw,
+          curObs.weather.airTempC,
+          curObs.weather.trackTempC,
+          wetness,
+          curCar.tyreCompound,
+          curCar.tyreTemperatureNorm,
         );
-        const brakeDecel = Math.max(0, -phys.longG * 9.81);
-        const mgukHarvestW = Math.max(0, -phys.mgukKw) * 1000;
 
-        const cornerList: Array<{ id: CornerId; isFront: boolean; isLeft: boolean; camberBias: number }> = [
-          { id: 'FL', isFront: true, isLeft: true, camberBias: 5.2 },
-          { id: 'FR', isFront: true, isLeft: false, camberBias: 4.9 },
-          { id: 'RL', isFront: false, isLeft: true, camberBias: 3.5 },
-          { id: 'RR', isFront: false, isLeft: false, camberBias: 3.3 },
-        ];
-
-        for (const spec of cornerList) {
-          const c = phys.corners[spec.id];
-          // Brake Disc ODE (heating under braking - forced duct convection - Stefan-Boltzmann T^4 radiation!)
-          const axleShare = spec.isFront ? 0.56 : 0.44;
-          const totalBrakePowerW = 798 * vMs * brakeDecel * axleShare;
-          const mechWheelW = Math.max(0, (spec.isFront ? totalBrakePowerW : totalBrakePowerW - mgukHarvestW) * 0.5);
-          const dTHeat = mechWheelW / 2450; // ~2.45 kJ/K C/C disc thermal mass
-          const tK = c.brakeC + 273.15;
-          const tAmbK = airT + 273.15;
-          const dTConv = (0.042 + 0.0022 * Math.pow(Math.max(1, vMs), 0.8) + wetness * 0.04) * (c.brakeC - airT);
-          const dTRad = 2.7e-11 * (Math.pow(tK, 4) - Math.pow(tAmbK, 4));
-          c.brakeC = clamp(c.brakeC + (dTHeat - dTConv - dTRad) * dt * (isPaused ? 0 : 1.35), airT + 40, 1060);
-
-          // Tyre Core ODE (very slow thermal inertia ~0.1-0.3°C/s!)
-          const cornerCoreTarget = targetCoreBase + (spec.isFront ? 1.5 : -1.0) + (spec.isLeft ? 0.8 : -0.4);
-          c.coreC += (cornerCoreTarget - c.coreC) * (1 - Math.exp(-dt * (isPaused ? 0 : 0.14)));
-
-          // Tyre Surface O/M/I ODE (fast spikes +8..+22°C in corners/braking, smooth airflow decay on straights!)
-          const isOutside = (phys.latG > 0 && spec.isLeft) || (phys.latG < 0 && !spec.isLeft);
-          const latLoad = Math.abs(phys.latG) * (isOutside ? 1.35 : 0.52);
-          const brakeLoad = spec.isFront ? (phys.brakePct / 100) * (vMs / 65) : 0;
-          const tractionLoad = !spec.isFront ? (phys.throttlePct / 100) * (vMs < 55 ? 1.15 : 0.35) : 0;
-
-          const targetOuter = c.coreC - 2.6 + latLoad * latLoad * 1.05 + brakeLoad * 5.0 + tractionLoad * 3.0 - (vMs / 95) * 3.2;
-          const targetMid = c.coreC + 0.6 + latLoad * latLoad * 0.72 + brakeLoad * 8.5 + tractionLoad * 6.5 - (vMs / 95) * 2.4;
-          const targetInner = c.coreC + spec.camberBias + latLoad * latLoad * 0.48 + brakeLoad * 7.5 + tractionLoad * 5.5 - (vMs / 95) * 1.8;
-
-          const kSurf = 1 - Math.exp(-dt * (isPaused ? 0 : 1.45)); // ~0.7s-2s smooth physical surface response!
-          c.outerC = clamp(c.outerC + (targetOuter - c.outerC) * kSurf, trackT - 2, win.optMax + 28);
-          c.middleC = clamp(c.middleC + (targetMid - c.middleC) * kSurf, trackT - 2, win.optMax + 30);
-          c.innerC = clamp(c.innerC + (targetInner - c.innerC) * kSurf, trackT - 2, win.optMax + 32);
-
-          const basePsi = spec.isFront ? win.baseFrontPsi : win.baseRearPsi;
-          const targetPsi = clamp(basePsi + (c.coreC - win.optMin) * 0.042, 18.4, 27.4);
-          c.pressurePsi += (targetPsi - c.pressurePsi) * (1 - Math.exp(-dt * 0.5));
-        }
-
-        // 3. Draw 60fps HiDPI Progressive Live Lap Telemetry Canvas!
+        // Draw 60fps HiDPI Progressive Left-to-Right Telemetry Canvas
         const canvas = canvasRef.current;
         if (canvas) {
           const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -526,17 +541,14 @@ export function CarEngineeringModal({
             const drsTop = 163;
             const drsH = 10;
 
-            // Neutral carbon-black well background
             ctx.fillStyle = '#09090b';
             ctx.fillRect(0, 0, W, H);
 
-            // DRS Zone vertical shading
             ctx.fillStyle = 'rgba(34, 197, 94, 0.06)';
             for (const [sF, eF] of curProf.drsRanges) {
               ctx.fillRect(padL + sF * plotW, speedTop, Math.max(4, (eF - sF) * plotW), drsTop + drsH - speedTop);
             }
 
-            // Sector dividers S1 / S2 / S3
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
             ctx.lineWidth = 0.8;
             ctx.setLineDash([3, 3]);
@@ -552,7 +564,6 @@ export function CarEngineeringModal({
             });
             ctx.setLineDash([]);
 
-            // Panel frames & horizontal speed grid
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
             ctx.lineWidth = 0.8;
             ctx.strokeRect(padL, speedTop, plotW, speedH);
@@ -579,7 +590,7 @@ export function CarEngineeringModal({
 
             ctx.textAlign = 'left';
             ctx.fillStyle = '#a1a1aa';
-            ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · 60FPS LIVE`, padL + 4, speedTop + 9);
+            ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · TRACK-LOCKED 60FPS`, padL + 4, speedTop + 9);
             ctx.fillText('THROTTLE / HYDRAULIC BRAKE (%)', padL + 4, pedTop + 9);
             ctx.fillText('RPM SAWTOOTH & GEAR (1–8)', padL + 4, rpmTop + 9);
 
@@ -591,8 +602,7 @@ export function CarEngineeringModal({
             const yRpm = (r: number) => rpmTop + rpmH - clamp((r - 8200) / 4400, 0, 1) * rpmH;
             const yGear = (g: number) => rpmTop + rpmH - clamp((g - 1) / 7, 0, 1) * rpmH;
 
-            // Optional Previous-Lap Faint Ghost Reference (only when enabled)
-            if (showGhostRef.current) {
+            if (ghostOn) {
               ctx.save();
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
               ctx.lineWidth = 1;
@@ -600,43 +610,32 @@ export function CarEngineeringModal({
               ctx.beginPath();
               for (let i = 0; i < n; i += 1) {
                 const pt = samples[i]!;
-                const x = xOfFrac(pt.frac);
-                const y = ySpeed(pt.speedKph);
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+                if (i === 0) ctx.moveTo(xOfFrac(pt.frac), ySpeed(pt.speedKph));
+                else ctx.lineTo(xOfFrac(pt.frac), ySpeed(pt.speedKph));
               }
               ctx.stroke();
               ctx.restore();
             }
 
-            // LIVE PROGRESSIVE LEFT-TO-RIGHT DRAWING: ONLY draws from 0m -> smoothFrac!
             const curFrac = phys.frac;
             const maxIdx = Math.floor(curFrac * (n - 1));
             const liveSample = sampleLapProfile(curProf, curFrac);
             const curX = xOfFrac(curFrac);
 
             if (curFrac > 0.002) {
-              // 1. Live Brake Hydraulic Pressure Area Fill + Stroke (0 -> curFrac)
-              ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+              ctx.fillStyle = 'rgba(239, 68, 68, 0.38)';
               ctx.beginPath();
               ctx.moveTo(xOfFrac(0), pedTop + pedH);
-              for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                ctx.lineTo(xOfFrac(pt.frac), yPed(pt.brakePct));
-              }
+              for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.brakePct));
               ctx.lineTo(curX, yPed(liveSample.brakePct));
               ctx.lineTo(curX, pedTop + pedH);
               ctx.closePath();
               ctx.fill();
 
-              // 2. Live Throttle Area Fill + Crisp Emerald Stroke (0 -> curFrac)
               ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
               ctx.beginPath();
               ctx.moveTo(xOfFrac(0), pedTop + pedH);
-              for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                ctx.lineTo(xOfFrac(pt.frac), yPed(pt.throttlePct));
-              }
+              for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
               ctx.lineTo(curX, yPed(liveSample.throttlePct));
               ctx.lineTo(curX, pedTop + pedH);
               ctx.closePath();
@@ -646,33 +645,28 @@ export function CarEngineeringModal({
               ctx.lineWidth = 1.45;
               ctx.beginPath();
               for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                if (i === 0) ctx.moveTo(xOfFrac(pt.frac), yPed(pt.throttlePct));
-                else ctx.lineTo(xOfFrac(pt.frac), yPed(pt.throttlePct));
+                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
+                else ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
               }
               ctx.lineTo(curX, yPed(liveSample.throttlePct));
               ctx.stroke();
 
-              // 3. Live Sawtooth RPM Stroke (Amber, 0 -> curFrac)
               ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
               ctx.lineWidth = 1.15;
               ctx.beginPath();
               for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                if (i === 0) ctx.moveTo(xOfFrac(pt.frac), yRpm(pt.rpm));
-                else ctx.lineTo(xOfFrac(pt.frac), yRpm(pt.rpm));
+                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
+                else ctx.lineTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
               }
               ctx.lineTo(curX, yRpm(liveSample.rpm));
               ctx.stroke();
 
-              // 4. Live Stepped Gear Trace (Cyan, 0 -> curFrac)
               ctx.strokeStyle = '#38bdf8';
               ctx.lineWidth = 1.35;
               ctx.beginPath();
               for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                const x = xOfFrac(pt.frac);
-                const y = yGear(pt.gear);
+                const x = xOfFrac(samples[i]!.frac);
+                const y = yGear(samples[i]!.gear);
                 if (i === 0) ctx.moveTo(x, y);
                 else {
                   ctx.lineTo(x, yGear(samples[i - 1]!.gear));
@@ -682,30 +676,24 @@ export function CarEngineeringModal({
               ctx.lineTo(curX, yGear(liveSample.gear));
               ctx.stroke();
 
-              // 5. Live DRS Active Strip (0 -> curFrac)
               ctx.fillStyle = '#22c55e';
               const stepW = plotW / Math.max(1, n - 1) + 0.8;
               for (let i = 0; i <= maxIdx; i += 1) {
-                if (samples[i]!.drsOpen) {
-                  ctx.fillRect(xOfFrac(samples[i]!.frac), drsTop + 1.5, stepW, drsH - 3);
-                }
+                if (samples[i]!.drsOpen) ctx.fillRect(xOfFrac(samples[i]!.frac), drsTop + 1.5, stepW, drsH - 3);
               }
 
-              // 6. Live Speed Trace (Crisp Team/White Stroke, 0 -> curFrac)
               ctx.strokeStyle = curCar.teamColor || '#f4f4f5';
               ctx.lineWidth = 1.85;
               ctx.beginPath();
               for (let i = 0; i <= maxIdx; i += 1) {
-                const pt = samples[i]!;
-                if (i === 0) ctx.moveTo(xOfFrac(pt.frac), ySpeed(pt.speedKph));
-                else ctx.lineTo(xOfFrac(pt.frac), ySpeed(pt.speedKph));
+                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
+                else ctx.lineTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
               }
               ctx.lineTo(curX, ySpeed(liveSample.speedKph));
               ctx.stroke();
             }
 
-            // Live 60fps Vertical Playhead & Glowing Channel Dots
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(curX, speedTop);
@@ -716,14 +704,13 @@ export function CarEngineeringModal({
             ctx.beginPath();
             ctx.arc(curX, ySpeed(liveSample.speedKph), 3, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = '#22c55e';
+            ctx.fillStyle = liveSample.brakePct > 15 ? '#ef4444' : '#22c55e';
             ctx.beginPath();
-            ctx.arc(curX, yPed(liveSample.throttlePct), 2.4, 0, Math.PI * 2);
+            ctx.arc(curX, yPed(liveSample.brakePct > 15 ? liveSample.brakePct : liveSample.throttlePct), 2.5, 0, Math.PI * 2);
             ctx.fill();
 
-            // Optional Hover Inspection Cursor
-            if (hoverFracRef.current !== null) {
-              const hx = xOfFrac(hoverFracRef.current);
+            if (hFrac !== null) {
+              const hx = xOfFrac(hFrac);
               ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
               ctx.lineWidth = 1;
               ctx.setLineDash([2, 2]);
@@ -734,7 +721,6 @@ export function CarEngineeringModal({
               ctx.setLineDash([]);
             }
 
-            // Distance X-axis Labels
             ctx.fillStyle = '#71717a';
             ctx.font = '7.5px monospace';
             for (const f of [0, 0.25, 0.5, 0.75, 1]) {
@@ -746,7 +732,7 @@ export function CarEngineeringModal({
           }
         }
 
-        // Decoupled 10 Hz React state sync for crisp, smooth, non-blurring tabular numbers
+        // Decoupled 10 Hz numeric HUD update so text reads cleanly without blur
         if (now - lastUiSyncMs >= 100) {
           lastUiSyncMs = now;
           setLivePhys({
@@ -768,20 +754,12 @@ export function CarEngineeringModal({
     return () => window.cancelAnimationFrame(rafId);
   }, [open]);
 
-  const handleSelectSubMode = useCallback((mode: SubsystemOverlayMode) => {
-    setSubMode(mode);
-    if (mode === 'aero') setDrawerTab('aero');
-    else if (mode === 'pu') setDrawerTab('pu');
-    else if (mode === 'tyre') setDrawerTab('tyre');
-  }, []);
-
   if (!open || !car || !baseTelemetry || !livePhys) return null;
 
   const compound = COMPOUND_META[car.tyreCompound];
   const [flBase, frBase, rlBase, rrBase] = baseTelemetry.corners;
   const { FL: fl, FR: fr, RL: rl, RR: rr } = livePhys.corners;
 
-  // Exact physics-based per-element wing Newtons (strictly quadratic in v^2, ZERO fake modulo jitter!)
   const fwHalf = livePhys.fwN * 0.5;
   const rwHalf = livePhys.rwN * 0.5;
   const aeroN = {
@@ -799,409 +777,7 @@ export function CarEngineeringModal({
   const readoutGear = inspectSample ? inspectSample.gear : livePhys.gear;
   const readoutRpm = inspectSample ? inspectSample.rpm : Math.round(livePhys.rpm);
 
-  const xrayStageEl = (
-    <div className="apx-stage" data-testid="car-engineering-cad">
-      <div className="apx-stage-topbar">
-        <div className="apx-view-tabs" role="tablist" aria-label="官方三视图 X-Ray 诊断视角">
-          {([
-            ['front_triptych', '前部三联'],
-            ['front', '正前视图'],
-            ['top', '顶视透视'],
-            ['side', '侧视剖面'],
-          ] as Array<[EngineeringViewMode, string]>).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={viewMode === id}
-              data-testid={`eng-view-${id}`}
-              onClick={() => setViewMode(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Integrated Subsystem Overlay Switcher right inside X-Ray Stage! */}
-        <div className="apx-view-tabs" role="tablist" aria-label="三视图子系统叠加层">
-          {([
-            ['overview', '总览'],
-            ['aero', '空力'],
-            ['pu', '动力'],
-            ['tyre', '胎温'],
-          ] as Array<[SubsystemOverlayMode, string]>).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={subMode === id}
-              data-testid={`eng-sub-${id}`}
-              onClick={() => handleSelectSubMode(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={`apx-viewport-wrap is-${viewMode}`}>
-        {/* OFFICIAL PHOTOREALISTIC X-RAY RENDER LAYER */}
-        {viewMode === 'front_triptych' && (
-          <div className="apx-triptych-imgs">
-            <img src="images/f1-xray-triptych-side.webp" alt="左前轮与前翼侧视 X-Ray" className="apx-xray-img is-trip-side" />
-            <img src="images/f1-xray-triptych-center.webp" alt="前翼与前双叉臂俯视 X-Ray" className="apx-xray-img is-trip-center" />
-            <img src="images/f1-xray-triptych-side.webp" alt="右前轮与前翼侧视 X-Ray" className="apx-xray-img is-trip-side is-mirror" />
-          </div>
-        )}
-        {viewMode === 'front' && (
-          <img src="images/f1-xray-front.webp" alt="2024 F1 正前视官方 X-Ray 渲染" className="apx-xray-img is-front" />
-        )}
-        {viewMode === 'top' && (
-          <img src="images/f1-xray-top.webp" alt="2024 F1 顶视官方 X-Ray 透视蓝图" className="apx-xray-img is-top" />
-        )}
-        {viewMode === 'side' && (
-          <img src="images/f1-xray-side.webp" alt="2024 F1 侧视官方 X-Ray 透视剖面" className="apx-xray-img is-side" />
-        )}
-
-        {/* INTEGRATED SUBSYSTEM OVERLAYS ON THE X-RAY */}
-        <div className="apx-hud-overlay">
-          {subMode === 'aero' ? (
-            <>
-              <div className="apx-callout" style={{ left: '3%', top: '8%' }}>
-                <div className="apx-co-code">FRONT WING ({baseTelemetry.aero.frontWing.integrityPct}%)</div>
-                <div className="apx-co-val">{Math.round(livePhys.fwN)} N</div>
-                <div className="apx-co-lbl">FRH {livePhys.rideHeightFrontMm.toFixed(1)} mm</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', bottom: '8%', textAlign: 'right' }}>
-                <div className="apx-co-code">VENTURI FLOOR ({baseTelemetry.aero.floor.integrityPct}%)</div>
-                <div className="apx-co-val is-warm">{(livePhys.floorN / 1000).toFixed(2)} kN (56%)</div>
-                <div className="apx-co-lbl">总下压力 {livePhys.totalDfKn.toFixed(2)} kN · 平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}%F</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', top: '8%', textAlign: 'right' }}>
-                <div className="apx-co-code">REAR WING · DRS {livePhys.drsOpenFactor > 0.5 ? 'OPEN' : 'CLOSED'}</div>
-                <div className="apx-co-val">{Math.round(livePhys.rwN)} N</div>
-                <div className="apx-co-lbl">RRH {livePhys.rideHeightRearMm.toFixed(1)} mm</div>
-              </div>
-              <div className="apx-callout" style={{ left: '3%', bottom: '8%' }}>
-                <div className="apx-co-lbl">实时车速平方律 F = ½ρCₗAv²</div>
-                <div className="apx-co-val">{Math.round(livePhys.speedKph)} km/h · {livePhys.latG >= 0 ? '+' : ''}{livePhys.latG.toFixed(1)}G</div>
-              </div>
-            </>
-          ) : subMode === 'pu' ? (
-            <>
-              <div className="apx-callout" style={{ left: '3%', top: '8%' }}>
-                <div className="apx-co-code">V6 ICE · {Math.round(livePhys.rpm)} RPM</div>
-                <div className="apx-co-val">G{livePhys.gear} · {baseTelemetry.powerUnit.fuelFlowKgh} kg/h</div>
-                <div className="apx-co-lbl">冷却液 {baseTelemetry.cooling.coolantTempC}°C · 机油 {baseTelemetry.cooling.oilTempC}°C</div>
-              </div>
-              <div className="apx-callout" style={{ left: '50%', top: '8%', transform: 'translateX(-50%)', textAlign: 'center' }}>
-                <div className="apx-co-code">HYBRID ERS · SOC {baseTelemetry.ers.batterySocPct}%</div>
-                <div className="apx-co-val is-warm">MGU-K {livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)} kW</div>
-                <div className="apx-co-lbl">电池 {baseTelemetry.ers.batteryTempC}°C · 涡轮 {baseTelemetry.powerUnit.subsystems[1]!.primaryMetric}</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', top: '8%', textAlign: 'right' }}>
-                <div className="apx-co-code">GEARBOX &amp; FUEL</div>
-                <div className="apx-co-val">{baseTelemetry.gearbox.oilTempC}°C · {baseTelemetry.fuel.remainingKg.toFixed(1)} kg</div>
-                <div className="apx-co-lbl">散热余量 {baseTelemetry.cooling.coolingMarginC >= 0 ? `+${baseTelemetry.cooling.coolingMarginC}` : baseTelemetry.cooling.coolingMarginC}°C</div>
-              </div>
-            </>
-          ) : subMode === 'tyre' || viewMode === 'top' ? (
-            <>
-              <div className="apx-callout" style={{ left: '3%', top: '12%' }}>
-                <div className="apx-co-code">FL · 磨 {flBase.wearPct}%</div>
-                <div className="apx-co-val is-warm">{Math.round(fl.outerC)}/{Math.round(fl.middleC)}/{Math.round(fl.innerC)}°</div>
-                <div className="apx-co-lbl">CORE {fl.coreC.toFixed(1)}° · {fl.pressurePsi.toFixed(1)} psi · 刹 {Math.round(fl.brakeC)}°C</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', top: '12%', textAlign: 'right' }}>
-                <div className="apx-co-code">FR · 磨 {frBase.wearPct}%</div>
-                <div className="apx-co-val is-warm">{Math.round(fr.innerC)}/{Math.round(fr.middleC)}/{Math.round(fr.outerC)}°</div>
-                <div className="apx-co-lbl">CORE {fr.coreC.toFixed(1)}° · {fr.pressurePsi.toFixed(1)} psi · 刹 {Math.round(fr.brakeC)}°C</div>
-              </div>
-              <div className="apx-callout" style={{ left: '3%', bottom: '10%' }}>
-                <div className="apx-co-code">RL · 磨 {rlBase.wearPct}%</div>
-                <div className="apx-co-val is-warm">{Math.round(rl.outerC)}/{Math.round(rl.middleC)}/{Math.round(rl.innerC)}°</div>
-                <div className="apx-co-lbl">CORE {rl.coreC.toFixed(1)}° · {rl.pressurePsi.toFixed(1)} psi · 刹 {Math.round(rl.brakeC)}°C</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', bottom: '10%', textAlign: 'right' }}>
-                <div className="apx-co-code">RR · 磨 {rrBase.wearPct}%</div>
-                <div className="apx-co-val is-warm">{Math.round(rr.innerC)}/{Math.round(rr.middleC)}/{Math.round(rr.outerC)}°</div>
-                <div className="apx-co-lbl">CORE {rr.coreC.toFixed(1)}° · {rr.pressurePsi.toFixed(1)} psi · 刹 {Math.round(rr.brakeC)}°C</div>
-              </div>
-            </>
-          ) : viewMode === 'front_triptych' ? (
-            <>
-              <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
-                <polyline points="118,36 270,36 335,36 420,36 420,145" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-                <polyline points="882,36 730,36 665,36 580,36 580,145" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-                <line x1="82" y1="255" x2="122" y2="255" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-                <line x1="204" y1="255" x2="294" y2="255" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-                <line x1="706" y1="255" x2="796" y2="255" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-                <line x1="878" y1="255" x2="918" y2="255" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
-              </svg>
-
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '12%', top: '24%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '42%', top: '26%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '58%', top: '26%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '88%', top: '24%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
-              <span className={`apx-node ${fl.brakeC > 860 ? 'is-critical' : fl.brakeC > 720 ? 'is-caution' : 'is-ok'}`} style={{ left: '12%', top: '51%' }}>FLB<br />{fl.brakeC > 860 ? 'HOT' : 'OK'}</span>
-              <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '37%', top: '52%' }}>FLT<br />{statusPillLabel(flBase.tyreTone)}</span>
-              <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '63%', top: '52%' }}>FRT<br />{statusPillLabel(frBase.tyreTone)}</span>
-              <span className={`apx-node ${fr.brakeC > 860 ? 'is-critical' : fr.brakeC > 720 ? 'is-caution' : 'is-ok'}`} style={{ left: '88%', top: '51%' }}>FRB<br />{fr.brakeC > 860 ? 'HOT' : 'OK'}</span>
-
-              <div className="apx-callout" style={{ left: '22%', top: '4%' }}>
-                <div className="apx-co-code">FLW</div>
-                <div className="apx-co-lbl">ENDPLATE (N):</div>
-                <div className="apx-co-val">{aeroN.flw.endplate}</div>
-                <div className="apx-co-lbl">FLAPS (N):</div>
-                <div className="apx-co-val">{aeroN.flw.flaps}</div>
-                <div className="apx-co-lbl">MAINPLANE (N):</div>
-                <div className="apx-co-val">{aeroN.flw.mainplane}</div>
-              </div>
-              <div className="apx-callout" style={{ right: '22%', top: '4%', textAlign: 'right' }}>
-                <div className="apx-co-code">FRW</div>
-                <div className="apx-co-lbl">ENDPLATE (N):</div>
-                <div className="apx-co-val">{aeroN.frw.endplate}</div>
-                <div className="apx-co-lbl">FLAPS (N):</div>
-                <div className="apx-co-val">{aeroN.frw.flaps}</div>
-                <div className="apx-co-lbl">MAINPLANE (N):</div>
-                <div className="apx-co-val">{aeroN.frw.mainplane}</div>
-              </div>
-              <div className="apx-callout" style={{ left: '1%', top: '46%' }}>
-                <div className="apx-co-code">FLB</div>
-                <div className="apx-co-val is-hot">{Math.round(fl.brakeC)}°c</div>
-              </div>
-              <div className="apx-callout" style={{ left: '22%', top: '47%' }}>
-                <div className="apx-co-code">FLT</div>
-                <div className="apx-co-val is-warm">{Math.round(fl.middleC)}°c</div>
-                <div className="apx-co-lbl">{fl.pressurePsi.toFixed(1)} psi</div>
-              </div>
-              <div className="apx-callout" style={{ right: '22%', top: '47%', textAlign: 'right' }}>
-                <div className="apx-co-code">FRT</div>
-                <div className="apx-co-val is-warm">{Math.round(fr.middleC)}°c</div>
-                <div className="apx-co-lbl">{fr.pressurePsi.toFixed(1)} psi</div>
-              </div>
-              <div className="apx-callout" style={{ right: '1%', top: '46%', textAlign: 'right' }}>
-                <div className="apx-co-code">FRB</div>
-                <div className="apx-co-val is-hot">{Math.round(fr.brakeC)}°c</div>
-              </div>
-            </>
-          ) : viewMode === 'front' ? (
-            <>
-              <div className="apx-front-toprow">
-                <div className="apx-front-rw-group">
-                  <div><span className="apx-co-lbl">MAINPLANE (N)</span><div className="apx-co-val">{aeroN.rrw.mainplane}</div></div>
-                  <div><span className="apx-co-lbl">FLAPS (N)</span><div className="apx-co-val">{aeroN.rrw.flaps}</div></div>
-                  <div><span className="apx-co-lbl">ENDPLATE (N)</span><div className="apx-co-val">{aeroN.rrw.endplate}</div></div>
-                </div>
-                <div className="apx-front-rw-group">
-                  <div><span className="apx-co-lbl">ENDPLATE (N)</span><div className="apx-co-val">{aeroN.rlw.endplate}</div></div>
-                  <div><span className="apx-co-lbl">FLAPS (N)</span><div className="apx-co-val">{aeroN.rlw.flaps}</div></div>
-                  <div><span className="apx-co-lbl">MAINPLANE (N)</span><div className="apx-co-val">{aeroN.rlw.mainplane}</div></div>
-                </div>
-              </div>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '41%', top: '34%' }}>RRW<br />OK</span>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '59%', top: '34%' }}>RLW<br />OK</span>
-              <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '30%', top: '64%' }}>FRT<br />{Math.round(fr.middleC)}°</span>
-              <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '41%', top: '61%' }}>ERS<br />{baseTelemetry.ers.batterySocPct}%</span>
-              <span className="apx-node is-ok" style={{ left: '59%', top: '61%' }}>FLS<br />OK</span>
-              <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '70%', top: '64%' }}>FLT<br />{Math.round(fl.middleC)}°</span>
-              <div className="apx-front-botrow">
-                <span><span className="apx-ok-pill is-ok">OK</span> <strong>RSP</strong></span>
-                <span><strong>LSP</strong> <span className="apx-ok-pill is-ok">OK</span></span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="apx-callout" style={{ left: '3%', top: '8%' }}>
-                <div className="apx-co-code">FRH {livePhys.rideHeightFrontMm.toFixed(1)} mm</div>
-                <div className="apx-co-lbl">前翼 {Math.round(livePhys.fwN)} N · 平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}%F</div>
-              </div>
-              <div className="apx-callout" style={{ left: '50%', top: '8%', transform: 'translateX(-50%)', textAlign: 'center' }}>
-                <div className="apx-co-code">V6 {Math.round(livePhys.rpm)} RPM · G{livePhys.gear}</div>
-                <div className="apx-co-lbl">文丘里底板 {(livePhys.floorN / 1000).toFixed(2)} kN · ERS {baseTelemetry.ers.batterySocPct}%</div>
-              </div>
-              <div className="apx-callout" style={{ right: '3%', top: '8%', textAlign: 'right' }}>
-                <div className="apx-co-code">RRH {livePhys.rideHeightRearMm.toFixed(1)} mm</div>
-                <div className="apx-co-lbl">尾翼 {Math.round(livePhys.rwN)} N · DRS {livePhys.drsOpenFactor > 0.5 ? 'OPEN' : 'CLOSED'}</div>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-
-  const liveCanvasScopeEl = (
-    <section className="eng-block" data-testid="eng-ers-panel">
-      <div className="eng-block-head">
-        <h3>60fps 逐圈实时遥测（新圈归零绘制 · 悬停查点）</h3>
-        <div className="radar-mini-tools">
-          <button
-            type="button"
-            className="fui-layer-btn"
-            aria-pressed={showGhost}
-            onClick={() => setShowGhost((v) => !v)}
-          >
-            参考虚线
-          </button>
-          <span className={`eng-badge is-${baseTelemetry.ers.tone}`}>
-            ERS {baseTelemetry.ers.batterySocPct}% · {livePhys.mgukKw >= 0 ? `+${Math.round(livePhys.mgukKw)}` : Math.round(livePhys.mgukKw)}kW
-          </span>
-        </div>
-      </div>
-
-      <div className="atlas-lap-wrap">
-        <div className="atlas-lap-readout">
-          <span>
-            {hoverFrac !== null ? '悬停' : '实时'} <strong>{readoutDist}m</strong>/{lapProfile.lengthM}m
-          </span>
-          <span style={{ color: '#f4f4f5' }}><strong>{readoutSpeed}</strong> km/h</span>
-          <span style={{ color: '#22c55e' }}>油 <strong>{readoutThr}%</strong></span>
-          <span style={{ color: '#ef4444' }}>刹 <strong>{readoutBrk > 0 ? `${readoutBrk}%` : '0%'}</strong></span>
-          <span style={{ color: '#38bdf8' }}><strong>G{readoutGear}</strong></span>
-          <span style={{ color: '#f59e0b' }}><strong>{readoutRpm}</strong> RPM</span>
-        </div>
-        <canvas
-          ref={canvasRef}
-          className="atlas-lap-canvas"
-          data-testid="eng-live-telemetry-canvas"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 560;
-            const frac = clamp((relX - 34) / (560 - 42), 0, 1);
-            setHoverFrac(frac);
-          }}
-          onMouseLeave={() => setHoverFrac(null)}
-        />
-      </div>
-    </section>
-  );
-
-  // ONE Compact Collapsible Tabbed Engineering Block (replaces 4 cluttered separate cards!)
-  const compactDrawerEl = (
-    <section className="eng-block" data-testid="eng-compact-drawer">
-      <div className="eng-drawer-head">
-        <div className="apx-view-tabs" role="tablist" aria-label="工程子系统折叠抽屉">
-          <button
-            type="button"
-            role="tab"
-            data-testid="eng-tab-tyre"
-            aria-selected={drawerTab === 'tyre'}
-            onClick={() => {
-              setDrawerTab('tyre');
-              setDrawerOpen(true);
-            }}
-          >
-            红外胎温/制动
-          </button>
-          <button
-            type="button"
-            role="tab"
-            data-testid="eng-tab-aero"
-            aria-selected={drawerTab === 'aero'}
-            onClick={() => {
-              setDrawerTab('aero');
-              setDrawerOpen(true);
-            }}
-          >
-            空力/文丘里
-          </button>
-          <button
-            type="button"
-            role="tab"
-            data-testid="eng-tab-pu"
-            aria-selected={drawerTab === 'pu'}
-            onClick={() => {
-              setDrawerTab('pu');
-              setDrawerOpen(true);
-            }}
-          >
-            动力/ERS/冷却
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="fui-layer-btn"
-          data-testid="eng-drawer-toggle"
-          aria-expanded={drawerOpen}
-          onClick={() => setDrawerOpen((v) => !v)}
-        >
-          {drawerOpen ? '折叠 ▴' : '展开 ▾'}
-        </button>
-      </div>
-
-      {/* Always-on inline summary strip even when collapsed */}
-      <div className="eng-drawer-kpis">
-        <span style={{ color: compound.color }}>{compound.shortLabel}({car.tyreCompound})</span>
-        <span>下压 {livePhys.totalDfKn.toFixed(1)}kN ({livePhys.aeroBalanceFrontPct.toFixed(1)}%F)</span>
-        <span>前刹 {Math.round(fl.brakeC)}°C</span>
-        <span>液/油 {baseTelemetry.cooling.coolantTempC}°/{baseTelemetry.cooling.oilTempC}°</span>
-      </div>
-
-      {drawerOpen && drawerTab === 'tyre' && (
-        <div className="ir-tyre-grid" data-testid="eng-tyre-brake-panel">
-          <RealIRCornerBlock id="FL" corner={fl} wearPct={flBase.wearPct} compound={car.tyreCompound} />
-          <RealIRCornerBlock id="FR" corner={fr} wearPct={frBase.wearPct} compound={car.tyreCompound} />
-          <RealIRCornerBlock id="RL" corner={rl} wearPct={rlBase.wearPct} compound={car.tyreCompound} />
-          <RealIRCornerBlock id="RR" corner={rr} wearPct={rrBase.wearPct} compound={car.tyreCompound} />
-        </div>
-      )}
-
-      {drawerOpen && drawerTab === 'aero' && (
-        <div className="eng-col" data-testid="eng-aero-panel">
-          {[
-            { part: baseTelemetry.aero.frontWing, liveVal: `${Math.round(livePhys.fwN)} N (18%)` },
-            { part: baseTelemetry.aero.floor, liveVal: `${(livePhys.floorN / 1000).toFixed(2)} kN (56%)` },
-            { part: baseTelemetry.aero.rearWing, liveVal: `${Math.round(livePhys.rwN)} N · DRS ${livePhys.drsOpenFactor > 0.5 ? '开' : '关'}` },
-          ].map(({ part, liveVal }) => (
-            <div key={part.code} className={`eng-sub-row is-${part.tone}`}>
-              <div className="eng-sub-top">
-                <strong>{part.code} · {part.label}</strong>
-                <span className="mono">{liveVal} · 完好 {part.integrityPct}%</span>
-              </div>
-              <div className="eng-bar-track">
-                <div className={`eng-bar-fill is-${part.tone}`} style={{ width: `${part.integrityPct}%` }} />
-              </div>
-            </div>
-          ))}
-          <div className="eng-kv-row">
-            <span>实时离地高度（前 / 后）</span>
-            <strong>{livePhys.rideHeightFrontMm.toFixed(1)} mm / {livePhys.rideHeightRearMm.toFixed(1)} mm</strong>
-          </div>
-        </div>
-      )}
-
-      {drawerOpen && drawerTab === 'pu' && (
-        <div className="eng-col" data-testid="eng-pu-panel">
-          <div className="eng-two-col">
-            {baseTelemetry.powerUnit.subsystems.map((sub) => (
-              <div key={sub.code} className={`eng-sub-row is-${sub.tone}`}>
-                <div className="eng-sub-top">
-                  <strong>{sub.code}</strong>
-                  <strong className="mono">
-                    {sub.code === 'ICE'
-                      ? `${Math.round(livePhys.rpm)} RPM`
-                      : sub.code === 'MGU-K'
-                        ? `${livePhys.mgukKw >= 0 ? '+' : ''}${Math.round(livePhys.mgukKw)} kW`
-                        : sub.primaryMetric}
-                  </strong>
-                </div>
-                <div className="eng-kv-row">
-                  <span>寿 {sub.healthPct}%</span>
-                  <strong className={`eng-tone-${sub.tone}`}>{sub.tempC}°C</strong>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="eng-kv-row">
-            <span>变速箱油温 / 冷却液 / 剩油</span>
-            <strong>{baseTelemetry.gearbox.oilTempC}°C · {baseTelemetry.cooling.coolantTempC}°C · {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</strong>
-          </div>
-        </div>
-      )}
-    </section>
-  );
+  const drsLabel = livePhys.drsOpenFactor > 0.5 ? 'OPEN' : 'CLOSED';
 
   return (
     <div
@@ -1218,6 +794,7 @@ export function CarEngineeringModal({
               TELEMETRY X-RAY // {statusPillLabel(baseTelemetry.masterTone)}
             </span>
             <span>#{car.driverNumber} {car.driverCode} P{car.position}</span>
+            <span style={{ color: compound.color }}>{compound.shortLabel}({car.tyreCompound})</span>
             <span>L{observation.leaderLap}/{observation.scheduledLaps} S{car.sectorIndex}</span>
           </div>
           <div className="fui-rail-right">
@@ -1227,9 +804,9 @@ export function CarEngineeringModal({
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>F1 赛车官方三视图 X-Ray 实时诊断</h2>
+            <h2>F1 官方三视图 X-Ray 一体化诊断</h2>
             <span className="fui-overlay-subtitle">
-              下压力 {livePhys.totalDfKn.toFixed(1)} kN ({livePhys.aeroBalanceFrontPct.toFixed(1)}%F) · {baseTelemetry.masterSummary}
+              总下压 {livePhys.totalDfKn.toFixed(1)} kN ({livePhys.aeroBalanceFrontPct.toFixed(1)}%F) · 前碳陶刹车盘 {Math.round(fl.brakeC)}°C · ERS {baseTelemetry.ers.batterySocPct}%
             </span>
           </div>
           <div className="fui-overlay-actions">
@@ -1261,21 +838,350 @@ export function CarEngineeringModal({
         </header>
 
         <div className="fui-overlay-body">
-          {expanded ? (
-            <div className="apx-expanded-grid">
-              <div className="apx-left-col">
-                {xrayStageEl}
-                {liveCanvasScopeEl}
+          <div className="eng-col">
+            {/* ==================== HERO: ALL 4 OFFICIAL APXGP X-RAY BLUEPRINTS WITH INTEGRATED LEADER-LINE TELEMETRY ==================== */}
+            <div className="apx-stage" data-testid="car-engineering-cad">
+              <div className="apx-stage-topbar">
+                <div className="apx-view-tabs" role="tablist" aria-label="官方三视图 X-Ray 诊断视角">
+                  {([
+                    ['front_triptych', '前部三联'],
+                    ['front', '正前视图'],
+                    ['top', '顶视透视 · 全车空力/胎温'],
+                    ['side', '侧视剖面 · 动力/ERS/冷却'],
+                  ] as Array<[EngineeringViewMode, string]>).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={viewMode === id}
+                      data-testid={`eng-view-${id}`}
+                      onClick={() => setViewMode(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="eng-block-meta mono">
+                  {Math.round(livePhys.speedKph)} km/h · {livePhys.latG >= 0 ? '+' : ''}{livePhys.latG.toFixed(1)}G
+                </span>
               </div>
-              <div className="apx-right-col">{compactDrawerEl}</div>
+
+              <div className={`apx-viewport-wrap is-${viewMode}`}>
+                {/* ==================== VIEW 1: FRONT TRIPTYCH (ZERO OVERLAP!) ==================== */}
+                {viewMode === 'front_triptych' && (
+                  <>
+                    <div className="apx-triptych-imgs">
+                      <img src="images/f1-xray-triptych-side.webp" alt="左前轮与前翼侧视 X-Ray" className="apx-xray-img is-trip-side" />
+                      <img src="images/f1-xray-triptych-center.webp" alt="前翼与前双叉臂俯视 X-Ray" className="apx-xray-img is-trip-center" />
+                      <img src="images/f1-xray-triptych-side.webp" alt="右前轮与前翼侧视 X-Ray" className="apx-xray-img is-trip-side is-mirror" />
+                    </div>
+                    <div className="apx-hud-overlay">
+                      <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                        <polyline points="120,38 220,38 420,38 420,132" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <polyline points="880,38 780,38 580,38 580,132" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        {/* Clean downward brake leader lines — ZERO overlap with wheel nodes! */}
+                        <polyline points="120,278 120,352 92,352" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <polyline points="880,278 880,352 908,352" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <line x1="255" y1="260" x2="352" y2="260" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <line x1="648" y1="260" x2="745" y2="260" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      </svg>
+
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '12%', top: '23%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '42%', top: '26%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '58%', top: '26%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '88%', top: '23%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+
+                      <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '12%', top: '51%' }}>FLB<br />{brakeNodeText(fl.brakeC)}</span>
+                      <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '37%', top: '52%' }}>FLT<br />{statusPillLabel(flBase.tyreTone)}</span>
+                      <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '63%', top: '52%' }}>FRT<br />{statusPillLabel(frBase.tyreTone)}</span>
+                      <span className={`apx-node ${brakeNodeClass(fr.brakeC)}`} style={{ left: '88%', top: '51%' }}>FRB<br />{brakeNodeText(fr.brakeC)}</span>
+
+                      <div className="apx-callout" style={{ left: '21%', top: '4%' }}>
+                        <div className="apx-co-code">FLW</div>
+                        <div className="apx-co-lbl">ENDPLATE (N):</div>
+                        <div className="apx-co-val">{aeroN.flw.endplate}</div>
+                        <div className="apx-co-lbl">FLAPS (N):</div>
+                        <div className="apx-co-val">{aeroN.flw.flaps}</div>
+                        <div className="apx-co-lbl">MAINPLANE (N):</div>
+                        <div className="apx-co-val">{aeroN.flw.mainplane}</div>
+                      </div>
+                      <div className="apx-callout" style={{ right: '21%', top: '4%', textAlign: 'right' }}>
+                        <div className="apx-co-code">FRW</div>
+                        <div className="apx-co-lbl">ENDPLATE (N):</div>
+                        <div className="apx-co-val">{aeroN.frw.endplate}</div>
+                        <div className="apx-co-lbl">FLAPS (N):</div>
+                        <div className="apx-co-val">{aeroN.frw.flaps}</div>
+                        <div className="apx-co-lbl">MAINPLANE (N):</div>
+                        <div className="apx-co-val">{aeroN.frw.mainplane}</div>
+                      </div>
+
+                      {/* FLB / FRB Carbon Brake Disc Callouts positioned cleanly BELOW hubs -> ZERO overlap! */}
+                      <div className="apx-callout" style={{ left: '2%', bottom: '8%' }}>
+                        <div className="apx-co-code">FLB · 刹车盘</div>
+                        <div className="apx-co-val is-hot">{Math.round(fl.brakeC)}°C</div>
+                        <div className="apx-co-lbl">碳陶盘 (350–980°C)</div>
+                      </div>
+                      <div className="apx-callout" style={{ left: '19%', top: '48%' }}>
+                        <div className="apx-co-code">FLT</div>
+                        <div className="apx-co-val is-warm">{Math.round(fl.middleC)}°C</div>
+                        <div className="apx-co-lbl">{fl.pressurePsi.toFixed(1)} psi</div>
+                      </div>
+                      <div className="apx-callout" style={{ right: '19%', top: '48%', textAlign: 'right' }}>
+                        <div className="apx-co-code">FRT</div>
+                        <div className="apx-co-val is-warm">{Math.round(fr.middleC)}°C</div>
+                        <div className="apx-co-lbl">{fr.pressurePsi.toFixed(1)} psi</div>
+                      </div>
+                      <div className="apx-callout" style={{ right: '2%', bottom: '8%', textAlign: 'right' }}>
+                        <div className="apx-co-code">FRB · 刹车盘</div>
+                        <div className="apx-co-val is-hot">{Math.round(fr.brakeC)}°C</div>
+                        <div className="apx-co-lbl">碳陶盘 (350–980°C)</div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* ==================== VIEW 2: FRONT ELEVATION ==================== */}
+                {viewMode === 'front' && (
+                  <>
+                    <img src="images/f1-xray-front.webp" alt="2024 F1 正前视官方 X-Ray 渲染" className="apx-xray-img is-front" />
+                    <div className="apx-hud-overlay">
+                      <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                        <polyline points="200,200 225,200 225,402 320,402" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <polyline points="800,200 775,200 775,402 680,402" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <line x1="448" y1="58" x2="448" y2="165" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                        <line x1="552" y1="58" x2="552" y2="165" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      </svg>
+                      <div className="apx-front-toprow">
+                        <div className="apx-front-rw-group">
+                          <div><span className="apx-co-lbl">MAINPLANE (N)</span><div className="apx-co-val">{aeroN.rrw.mainplane}</div></div>
+                          <div><span className="apx-co-lbl">FLAPS (N)</span><div className="apx-co-val">{aeroN.rrw.flaps}</div></div>
+                          <div><span className="apx-co-lbl">ENDPLATE (N)</span><div className="apx-co-val">{aeroN.rrw.endplate}</div></div>
+                        </div>
+                        <div className="apx-front-rw-group">
+                          <div><span className="apx-co-lbl">ENDPLATE (N)</span><div className="apx-co-val">{aeroN.rlw.endplate}</div></div>
+                          <div><span className="apx-co-lbl">FLAPS (N)</span><div className="apx-co-val">{aeroN.rlw.flaps}</div></div>
+                          <div><span className="apx-co-lbl">MAINPLANE (N)</span><div className="apx-co-val">{aeroN.rlw.mainplane}</div></div>
+                        </div>
+                      </div>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '41%', top: '34%' }}>RRW<br />{drsLabel === 'OPEN' ? 'DRS' : 'OK'}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '59%', top: '34%' }}>RLW<br />{drsLabel === 'OPEN' ? 'DRS' : 'OK'}</span>
+                      <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '30%', top: '64%' }}>FRT<br />{Math.round(fr.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '41%', top: '61%' }}>ERS<br />{baseTelemetry.ers.batterySocPct}%</span>
+                      <span className="apx-node is-ok" style={{ left: '59%', top: '61%' }}>FLR<br />{baseTelemetry.aero.floor.integrityPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '70%', top: '64%' }}>FLT<br />{Math.round(fl.middleC)}°</span>
+                      <div className="apx-callout" style={{ left: '2%', top: '30%' }}>
+                        <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`}>{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                        <div className="apx-co-code">FRW · 前翼右</div>
+                        <div className="apx-co-lbl">总下压 {livePhys.totalDfKn.toFixed(1)} kN</div>
+                        <div className="apx-co-val">{Math.round(fwHalf)} N</div>
+                        <div className="apx-co-lbl">前刹 {Math.round(fr.brakeC)}°C</div>
+                      </div>
+                      <div className="apx-callout" style={{ right: '2%', top: '30%', textAlign: 'right' }}>
+                        <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`}>{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                        <div className="apx-co-code">FLW · 前翼左</div>
+                        <div className="apx-co-lbl">平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}% F</div>
+                        <div className="apx-co-val">{Math.round(fwHalf)} N</div>
+                        <div className="apx-co-lbl">前刹 {Math.round(fl.brakeC)}°C</div>
+                      </div>
+                      <div className="apx-front-botrow">
+                        <span><span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.cooling.tone)}`}>OK</span> <strong>RSP {baseTelemetry.cooling.coolantTempC}°C</strong></span>
+                        <span><strong>LSP {baseTelemetry.cooling.oilTempC}°C</strong> <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.cooling.tone)}`}>OK</span></span>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* ==================== VIEW 3: TOP-DOWN X-RAY (FULL AERO + VENTURI + 4-CORNER IR TYRES & CARBON BRAKES!) ==================== */}
+                {viewMode === 'top' && (
+                  <>
+                    <img src="images/f1-xray-top.webp" alt="2024 F1 顶视官方 X-Ray 透视蓝图" className="apx-xray-img is-top" />
+                    <div className="apx-hud-overlay">
+                      <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                        {/* FL & FR wheel leader lines */}
+                        <polyline points="235,105 348,105 426,142" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        <polyline points="765,105 652,105 574,142" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* Front Wing & Venturi Floor leader lines */}
+                        <polyline points="235,250 370,250 462,250" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        <polyline points="765,250 630,250 538,250" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* RL & RR wheel leader lines */}
+                        <polyline points="235,392 348,392 424,376" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        <polyline points="765,392 652,392 576,376" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                      </svg>
+
+                      {/* APXGP Circular Nodes anchored right on Top-Down mechanical components */}
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '50%', top: '12%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '42.5%', top: '28%' }}>FL<br />{Math.round(fl.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '57.5%', top: '28%' }}>FR<br />{Math.round(fr.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.floor.tone)}`} style={{ left: '50%', top: '50%' }}>FLR<br />{baseTelemetry.aero.floor.integrityPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(rlBase.tyreTone)}`} style={{ left: '42.5%', top: '75%' }}>RL<br />{Math.round(rl.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(rrBase.tyreTone)}`} style={{ left: '57.5%', top: '75%' }}>RR<br />{Math.round(rr.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '50%', top: '90%' }}>RW<br />{drsLabel === 'OPEN' ? 'DRS' : 'OK'}</span>
+
+                      {/* Left Rail: FL IR Tyre + Front Wing/Balance + RL IR Tyre */}
+                      <div className="apx-callout" style={{ left: '2%', top: '6%' }}>
+                        <div className="apx-co-code">FL · 磨 {flBase.wearPct}% · {fl.pressurePsi.toFixed(1)}psi</div>
+                        <MiniIrStrip corner={fl} isRight={false} compound={car.tyreCompound} />
+                        <div className="apx-co-val is-warm">{Math.round(fl.outerC)}/{Math.round(fl.middleC)}/{Math.round(fl.innerC)}°C</div>
+                        <div className="apx-co-lbl">CORE {fl.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(fl.brakeC)}°C</strong></div>
+                      </div>
+
+                      <div className="apx-callout" style={{ left: '2%', top: '42%' }}>
+                        <div className="apx-co-code">AERO · 空力平衡</div>
+                        <div className="apx-co-val">{livePhys.totalDfKn.toFixed(2)} kN</div>
+                        <div className="apx-co-lbl">前轴平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}% F</div>
+                        <div className="apx-co-lbl">前翼 {Math.round(livePhys.fwN)} N · 尾翼 {Math.round(livePhys.rwN)} N</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ left: '2%', bottom: '6%' }}>
+                        <div className="apx-co-code">RL · 磨 {rlBase.wearPct}% · {rl.pressurePsi.toFixed(1)}psi</div>
+                        <MiniIrStrip corner={rl} isRight={false} compound={car.tyreCompound} />
+                        <div className="apx-co-val is-warm">{Math.round(rl.outerC)}/{Math.round(rl.middleC)}/{Math.round(rl.innerC)}°C</div>
+                        <div className="apx-co-lbl">CORE {rl.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(rl.brakeC)}°C</strong></div>
+                      </div>
+
+                      {/* Right Rail: FR IR Tyre + Venturi Floor/Diffuser + RR IR Tyre */}
+                      <div className="apx-callout" style={{ right: '2%', top: '6%', textAlign: 'right', alignItems: 'flex-end' }}>
+                        <div className="apx-co-code">FR · 磨 {frBase.wearPct}% · {fr.pressurePsi.toFixed(1)}psi</div>
+                        <MiniIrStrip corner={fr} isRight={true} compound={car.tyreCompound} />
+                        <div className="apx-co-val is-warm">{Math.round(fr.innerC)}/{Math.round(fr.middleC)}/{Math.round(fr.outerC)}°C</div>
+                        <div className="apx-co-lbl">CORE {fr.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(fr.brakeC)}°C</strong></div>
+                      </div>
+
+                      <div className="apx-callout" style={{ right: '2%', top: '42%', textAlign: 'right', alignItems: 'flex-end' }}>
+                        <div className="apx-co-code">FLR · 文丘里通道</div>
+                        <div className="apx-co-val is-warm">{(livePhys.floorN / 1000).toFixed(2)} kN (56%)</div>
+                        <div className="apx-co-lbl">底板完好 {baseTelemetry.aero.floor.integrityPct}% · DRS {drsLabel}</div>
+                        <div className="apx-co-lbl">离地 FRH {livePhys.rideHeightFrontMm.toFixed(1)} / RRH {livePhys.rideHeightRearMm.toFixed(1)}mm</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ right: '2%', bottom: '6%', textAlign: 'right', alignItems: 'flex-end' }}>
+                        <div className="apx-co-code">RR · 磨 {rrBase.wearPct}% · {rr.pressurePsi.toFixed(1)}psi</div>
+                        <MiniIrStrip corner={rr} isRight={true} compound={car.tyreCompound} />
+                        <div className="apx-co-val is-warm">{Math.round(rr.innerC)}/{Math.round(rr.middleC)}/{Math.round(rr.outerC)}°C</div>
+                        <div className="apx-co-lbl">CORE {rr.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(rr.brakeC)}°C</strong></div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* ==================== VIEW 4: SIDE PROFILE CUTAWAY (FULL V6 PU + ERS + GEARBOX + COOLING + FUEL + RIDE HEIGHT!) ==================== */}
+                {viewMode === 'side' && (
+                  <>
+                    <img src="images/f1-xray-side.webp" alt="2024 F1 侧视官方 X-Ray 透视剖面" className="apx-xray-img is-side" />
+                    <div className="apx-hud-overlay">
+                      <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                        {/* Front Nose / FRH leader */}
+                        <polyline points="118,124 118,295 162,295" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* Cockpit / ES / Fuel leader */}
+                        <polyline points="355,112 355,245 415,245" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* V6 ICE / Turbo leader */}
+                        <polyline points="565,112 565,245" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* Rear Wing / RRH leader */}
+                        <polyline points="865,124 865,205 815,205" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* Bottom Cooling / Radiator leader */}
+                        <polyline points="325,392 475,392 475,315" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                        {/* Bottom Gearbox / MGU-K leader */}
+                        <polyline points="695,392 645,392 645,305" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
+                      </svg>
+
+                      {/* Circular Nodes directly on the visible internal X-Ray organs */}
+                      <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '21%', top: '61%' }}>FLB<br />{Math.round(fl.brakeC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '42%', top: '53%' }}>ES<br />{baseTelemetry.ers.batterySocPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.powerUnit.subsystems[0]!.tone)}`} style={{ left: '56.5%', top: '52%' }}>ICE<br />{baseTelemetry.powerUnit.subsystems[0]!.healthPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.gearbox.tone)}`} style={{ left: '66%', top: '58%' }}>GBX<br />G{livePhys.gear}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '82%', top: '41%' }}>RW<br />{drsLabel === 'OPEN' ? 'DRS' : 'OK'}</span>
+
+                      {/* Top Row Callouts: FRH/FW | ES/FUEL | V6 ICE/TC | RRH/RW */}
+                      <div className="apx-callout" style={{ left: '2%', top: '5%' }}>
+                        <div className="apx-co-code">FRH · 前轴空力</div>
+                        <div className="apx-co-val">{livePhys.rideHeightFrontMm.toFixed(1)} mm</div>
+                        <div className="apx-co-lbl">前翼 {Math.round(livePhys.fwN)} N ({baseTelemetry.aero.frontWing.integrityPct}%)</div>
+                        <div className="apx-co-lbl">前刹盘 {Math.round(fl.brakeC)}°C</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ left: '27%', top: '5%' }}>
+                        <div className="apx-co-code">ES · 储能与燃油</div>
+                        <div className="apx-co-val is-warm">SOC {baseTelemetry.ers.batterySocPct}% · {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</div>
+                        <div className="apx-co-lbl">电池 {baseTelemetry.ers.batteryTempC}°C · MGU-K {livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)}kW</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ left: '53%', top: '5%' }}>
+                        <div className="apx-co-code">V6 ICE · 涡轮动力</div>
+                        <div className="apx-co-val">{Math.round(livePhys.rpm)} RPM</div>
+                        <div className="apx-co-lbl">TC {baseTelemetry.powerUnit.subsystems[1]!.primaryMetric} · {baseTelemetry.powerUnit.fuelFlowKgh} kg/h</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ right: '2%', top: '5%', textAlign: 'right' }}>
+                        <div className="apx-co-code">RRH · 尾翼/DRS</div>
+                        <div className="apx-co-val">{livePhys.rideHeightRearMm.toFixed(1)} mm · {drsLabel}</div>
+                        <div className="apx-co-lbl">尾翼 {Math.round(livePhys.rwN)} N · 底板 {(livePhys.floorN / 1000).toFixed(1)} kN</div>
+                      </div>
+
+                      {/* Bottom Row Callouts: Cooling System | Gearbox & MGU-H */}
+                      <div className="apx-callout" style={{ left: '2%', bottom: '5%' }}>
+                        <div className="apx-co-code">COOL · 散热与冷却余量</div>
+                        <div className="apx-co-val">
+                          液 {baseTelemetry.cooling.coolantTempC}°C · 油 {baseTelemetry.cooling.oilTempC}°C · 余量 {baseTelemetry.cooling.coolingMarginC >= 0 ? `+${baseTelemetry.cooling.coolingMarginC}` : baseTelemetry.cooling.coolingMarginC}°C
+                        </div>
+                        <div className="apx-co-lbl">排温 {baseTelemetry.powerUnit.exhaustTempC}°C · 散热负荷 {baseTelemetry.cooling.radiatorLoadPct}%</div>
+                      </div>
+
+                      <div className="apx-callout" style={{ right: '2%', bottom: '5%', textAlign: 'right' }}>
+                        <div className="apx-co-code">GBX · 8速无缝变速箱</div>
+                        <div className="apx-co-val">G{livePhys.gear} · 油温 {baseTelemetry.gearbox.oilTempC}°C · 寿 {baseTelemetry.gearbox.integrityPct}%</div>
+                        <div className="apx-co-lbl">MGU-H {baseTelemetry.powerUnit.subsystems[3]!.primaryMetric} · 后刹盘 {Math.round(rl.brakeC)}°C</div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-          ) : (
-            <div className="eng-col">
-              {xrayStageEl}
-              {liveCanvasScopeEl}
-              {compactDrawerEl}
-            </div>
-          )}
+
+            {/* ==================== 60FPS TRACK-LOCKED PROGRESSIVE LIVE LAP TELEMETRY CANVAS ==================== */}
+            <section className="eng-block" data-testid="eng-ers-panel">
+              <div className="eng-block-head">
+                <h3>60fps 赛道同步逐圈遥测（新圈归零绘制 · 与地图车位完全联动）</h3>
+                <div className="radar-mini-tools">
+                  <button
+                    type="button"
+                    className="fui-layer-btn"
+                    aria-pressed={showGhost}
+                    onClick={() => setShowGhost((v) => !v)}
+                  >
+                    参考虚线
+                  </button>
+                  <span className={`eng-badge is-${baseTelemetry.ers.tone}`}>
+                    ERS {baseTelemetry.ers.batterySocPct}% · {livePhys.mgukKw >= 0 ? `+${Math.round(livePhys.mgukKw)}` : Math.round(livePhys.mgukKw)}kW
+                  </span>
+                </div>
+              </div>
+
+              <div className="atlas-lap-wrap">
+                <div className="atlas-lap-readout">
+                  <span>
+                    {hoverFrac !== null ? '悬停' : '实时'} <strong>{readoutDist}m</strong>/{lapProfile.lengthM}m
+                  </span>
+                  <span style={{ color: '#f4f4f5' }}><strong>{readoutSpeed}</strong> km/h</span>
+                  <span style={{ color: '#22c55e' }}>油 <strong>{readoutThr}%</strong></span>
+                  <span style={{ color: '#ef4444' }}>刹 <strong>{readoutBrk > 0 ? `${readoutBrk}%` : '0%'}</strong></span>
+                  <span style={{ color: '#38bdf8' }}><strong>G{readoutGear}</strong></span>
+                  <span style={{ color: '#f59e0b' }}><strong>{readoutRpm}</strong> RPM</span>
+                </div>
+                <canvas
+                  ref={canvasRef}
+                  className="atlas-lap-canvas"
+                  data-testid="eng-live-telemetry-canvas"
+                  onMouseMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 560;
+                    const frac = clamp((relX - 34) / (560 - 42), 0, 1);
+                    setHoverFrac(frac);
+                  }}
+                  onMouseLeave={() => setHoverFrac(null)}
+                />
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
