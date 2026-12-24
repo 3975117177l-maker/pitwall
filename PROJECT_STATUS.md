@@ -53,15 +53,16 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-24（上一代码检查点 `600b9ca`），已完成「赛车监控」四视图还原融合竖向柱状图及三大战术弹窗按需懒加载拆包，并同步至 `origin/main`：
-  1. **「赛车监控」恢复四视图切换 + 顶视/侧视集成竖向柱状图 + 零滚动单卡与全览双屏**（[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
-     - 完整恢复 `前部三联`、`正前视图`、`顶视透视`、`侧视剖面` 四个 X-Ray 透视视角标签；
-     - `顶视透视` 采用零重叠三列网格，内嵌左/右轮镜像红外胎温、碳陶刹车及 `空力 · 文丘里` / `动力 · ERS` 竖向柱状图；`侧视剖面` 底部内嵌 6 联竖向柱状图（前翼 / 文丘里 / 尾翼·DRS / ERS / 冷却 / 变速箱）与散热/油温/MGU-K 指标；
-     - 保留侧栏停靠四视图严格零滚动（`1440×900` 实测 `scrollH 658 === clientH 658`）、展开全览左右双屏布局（左栏全高四视图 X-Ray，右栏全高 `561×580` 遥测图无变形）、无预设虚线与简洁 `遥测图` 标题。
-  2. **三大战术弹窗按需懒加载拆包**（[App.tsx](apps/web/src/App.tsx)、[main.tsx](apps/web/src/main.tsx)、[track-map.css](apps/web/src/styles/pitwall/track-map.css)）：
-     - 将 `CarEngineeringModal`、`WeatherRadarModal`、`PitStopOverlayModal` 及其专属样式 `fui-overlays.css` 改为 `React.lazy` 按需加载，主入口 CSS 从 `102.2 KB` 降至 **`84.10 KB`**（远低于 `100 KB` 发布门禁），主入口 JS 同步瘦身至 `608.26 KB`。
-  3. **已保留前序体验升级**：`关键暂停` 默认关闭（[userSettings.ts](apps/web/src/app/userSettings.ts)）；`维修区换胎` 保持默认手动、一键手动/自动切换、2.1–2.2s 真实难度、四轮换完后独立放行确认键与精简文案（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）。
+- 日期 2026-12-24（上一代码检查点 `83734eb`），已完成四视图去重与引线联动、真实地形/路网气象雷达底图、以及换胎进度条手感调慢，并同步至 `origin/main`：
+  1. **「赛车监控」四视图严格去重 + 顶视/侧视引线联动**（[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
+     - `前部三联` 专注前翼分段下压力、前双轮温/胎压与前刹车盘温；`正前视图` 去掉重复前翼/前轮/前刹，专注尾翼分段、整车下压力/气动平衡/乱流损失、离地间隙与冷却液/机油；
+     - `顶视透视` 专注四轮三区红外胎面、后刹车盘温、前轮载荷及空力/动力竖柱，并用 1px SVG 引线把车体圆形节点直连至左右数据卡片；
+     - `侧视剖面` 专注内部动力总成与纵向空力流道，用 1px SVG 工程引线把 `FW / FLR / ES / ICE / GBX / RW(DRS)` 节点直接连到下方 6 联实时柱状图。
+  2. **「气象雷达」接入真实地形与路网底图**（[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：
+     - 按 4 条赛道精确 WGS84 坐标与缩放倍率（15/35/65km）加载真实 Web Mercator 地图瓦片（Esri `World_Dark_Gray_Base` 暗色路网/水系 + `World_Shaded_Relief` 真实三维山脉地形 + `World_Dark_Gray_Reference` 真实城市与地名标注，零 API 水印），叠加动态多普勒降水雨带与云图，离线时自动回退至本地矢量地形底图。
+  3. **「维修区换胎」调慢进度条节奏**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：
+     - 刹停推进速率降为 `0.36`、气动风枪爬升速率由 `215%/s` 降为 `118%/s`（绿区 `17%`），保证清晰可读与舒适反应窗口，同时维持真实 F1 2.1–2.2s 平均成绩曲线。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、主 CSS `84.10 KB` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
-  - 2x Retina Playwright Chromium 真实验证（`0 consoleErrors`、`0 pageErrors`）：4 个视角（`front_triptych` / `front` / `top` / `side`）侧栏停靠与全览均零滚动（`658 === 658`），5 张 2x Retina 截图逐张目检通过。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、主 CSS `84.10 KB`、4 站 `scenarios:validate` 全通过）。
+  - 2x Retina Playwright Chromium 真实验证（`0 consoleErrors`、`0 pageErrors`）：四视图去重/引线零重叠零滚动，气象雷达真实地形图与多普勒雨带配准正常，4 张 2x Retina 截图已逐张目检通过。
 - **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步按你的试玩体验继续微调细节或扩展新赛事。

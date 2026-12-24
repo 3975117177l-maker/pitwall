@@ -65,8 +65,8 @@ const BOX_CENTER_X = 370;
 const BOX_CENTER_Y = 128;
 const FAST_LANE_Y = 248;
 
-// Challenging brisk F1 air-gun charge rate (215%/s) + tighter 15% random green zone with 5% inner bullseye!
-const GUN_CHARGE_PCT_PER_SEC = 215;
+// Comfortable readable F1 air-gun charge rate (118%/s) + 17% random green zone with 5% inner bullseye
+const GUN_CHARGE_PCT_PER_SEC = 118;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -108,13 +108,13 @@ function rollRandomWheelZones(): Record<WheelId, SweetZone> {
       start = prev > 55 ? 34 + Math.floor(Math.random() * 14) : 62 + Math.floor(Math.random() * 16);
     }
     prev = start;
-    return { start, width: 15 };
+    return { start, width: 17 };
   };
   return { FL: pick(), FR: pick(), RR: pick(), RL: pick() };
 }
 
 function rollBrakeZone(): SweetZone {
-  return { start: 64 + Math.floor(Math.random() * 14), width: 16 }; // 64..77 -> 80..93
+  return { start: 64 + Math.floor(Math.random() * 14), width: 18 };
 }
 
 function playPitSfx(kind: 'brake' | 'gun_start' | 'gun_lock' | 'gun_over' | 'drop' | 'go' | 'unsafe'): void {
@@ -588,7 +588,7 @@ export function PitStopOverlayModal({
       const cur = phaseRef.current;
 
       if (cur === 'approach') {
-        const approachRate = isInteractive ? 0.50 : 0.65;
+        const approachRate = isInteractive ? 0.36 : 0.65;
         setApproachU((u) => {
           const next = u + dt * approachRate;
           if (!isInteractive && next >= (brakeZoneRef.current.start + 8) / 100) {

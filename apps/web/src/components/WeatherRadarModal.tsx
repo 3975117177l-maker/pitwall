@@ -211,6 +211,116 @@ function sampleDynamicMeteoField(
   return { dbz: clamp(dbz, 0, 68), cloud };
 }
 
+/**
+ * Real-world Web Mercator Topographic + Dark Road/City Map Tile Loader
+ * Combines Esri Elevation/World_Hillshade_Dark (real 3D terrain relief) +
+ * CARTO dark_all@2x (real coastlines, rivers, highways & cities),
+ * with instant seamless fallback to local WGS84 vector basemap if offline.
+ */
+interface TileCacheEntry {
+  img: HTMLImageElement;
+  loaded: boolean;
+  failed: boolean;
+}
+const REAL_MAP_TILE_CACHE = new Map<string, TileCacheEntry>();
+
+function requestTile(url: string): TileCacheEntry {
+  const existing = REAL_MAP_TILE_CACHE.get(url);
+  if (existing) return existing;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  const entry: TileCacheEntry = { img, loaded: false, failed: false };
+  img.onload = () => {
+    entry.loaded = true;
+  };
+  img.onerror = () => {
+    entry.failed = true;
+  };
+  img.src = url;
+  REAL_MAP_TILE_CACHE.set(url, entry);
+  return entry;
+}
+
+function drawRealTopographicTiles(
+  ctx: CanvasRenderingContext2D,
+  geo: CircuitRadarGeography,
+  zoomKm: ZoomRangeKm,
+  cx: number,
+  cy: number,
+  pxPerKm: number,
+): boolean {
+  const z = zoomKm === 15 ? 11 : zoomKm === 35 ? 10 : 9;
+  const n = 2 ** z;
+  const latRad = (geo.lat * Math.PI) / 180;
+  const txCenter = ((geo.lon + 180) / 360) * n;
+  const tyCenter = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  const kmPerTile = (40075.016686 * Math.cos(latRad)) / n;
+  const tilePx = kmPerTile * pxPerKm;
+
+  const minTx = Math.floor(txCenter - cx / tilePx) - 1;
+  const maxTx = Math.ceil(txCenter + (CANVAS_W - cx) / tilePx);
+  const minTy = Math.floor(tyCenter - cy / tilePx) - 1;
+  const maxTy = Math.ceil(tyCenter + (CANVAS_H - cy) / tilePx);
+
+  let anyBaseLoaded = false;
+
+  // Pass 1: Real Dark Road/Water/Border Basemap (Esri World_Dark_Gray_Base — zero API key / watermark)
+  for (let ty = minTy; ty <= maxTy; ty += 1) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = minTx; tx <= maxTx; tx += 1) {
+      const wx = ((tx % n) + n) % n;
+      const baseUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${ty}/${wx}`;
+      const tile = requestTile(baseUrl);
+      if (tile.loaded && tile.img.naturalWidth > 0) {
+        anyBaseLoaded = true;
+        const dx = cx + (tx - txCenter) * tilePx;
+        const dy = cy + (ty - tyCenter) * tilePx;
+        ctx.drawImage(tile.img, dx, dy, tilePx + 0.6, tilePx + 0.6);
+      }
+    }
+  }
+
+  // Pass 2: Real 3D Topographic Mountain & Valley Relief (Esri World_Shaded_Relief multiplied onto dark base)
+  ctx.save();
+  ctx.globalCompositeOperation = anyBaseLoaded ? 'multiply' : 'source-over';
+  ctx.globalAlpha = anyBaseLoaded ? 0.78 : 0.36;
+  for (let ty = minTy; ty <= maxTy; ty += 1) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = minTx; tx <= maxTx; tx += 1) {
+      const wx = ((tx % n) + n) % n;
+      const reliefUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${z}/${ty}/${wx}`;
+      const tile = requestTile(reliefUrl);
+      if (tile.loaded && tile.img.naturalWidth > 0) {
+        anyBaseLoaded = true;
+        const dx = cx + (tx - txCenter) * tilePx;
+        const dy = cy + (ty - tyCenter) * tilePx;
+        ctx.drawImage(tile.img, dx, dy, tilePx + 0.6, tilePx + 0.6);
+      }
+    }
+  }
+  ctx.restore();
+
+  // Pass 3: Real Geographic City & River Labels (Esri World_Dark_Gray_Reference)
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  for (let ty = minTy; ty <= maxTy; ty += 1) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = minTx; tx <= maxTx; tx += 1) {
+      const wx = ((tx % n) + n) % n;
+      const refUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${z}/${ty}/${wx}`;
+      const tile = requestTile(refUrl);
+      if (tile.loaded && tile.img.naturalWidth > 0) {
+        const dx = cx + (tx - txCenter) * tilePx;
+        const dy = cy + (ty - tyCenter) * tilePx;
+        ctx.drawImage(tile.img, dx, dy, tilePx + 0.6, tilePx + 0.6);
+      }
+    }
+  }
+  ctx.restore();
+
+  return anyBaseLoaded;
+}
+
 /** Pre-bake Layer 0 + Layer 1 at HiDPI Retina Resolution for razor-sharp cartography */
 function renderStaticBasemap(
   geo: CircuitRadarGeography,
@@ -729,12 +839,13 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       const toX = (dxKm: number) => cx + dxKm * pxPerKm;
       const toY = (dyKm: number) => cy - dyKm * pxPerKm;
 
-      // L0 + L1: Cached Retina Dark WGS84 Topographic Basemap
+      // L0 + L1: Real-World Topographic Relief + Dark Road/City Map Tiles (fallback to cached WGS84 vector basemap)
       const baseKey = `${geo.id}:${zoomKm}:${dpr}`;
       if (!basemapRef.current || basemapRef.current.key !== baseKey) {
         basemapRef.current = { key: baseKey, canvas: renderStaticBasemap(geo, zoomKm, dpr) };
       }
       ctx.drawImage(basemapRef.current.canvas, 0, 0, CANVAS_W, CANVAS_H);
+      drawRealTopographicTiles(ctx, geo, zoomKm, cx, cy, pxPerKm);
 
       // L2 + L3: Dynamic Morphing IR Cloud Deck + Serrated Doppler Rain Bands (re-synthesized ~6 Hz for silky organic evolution!)
       const timeBucket = Math.round(forecastMin * 2.5) / 2.5;
