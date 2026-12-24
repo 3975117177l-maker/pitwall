@@ -35,42 +35,6 @@
   font-weight: 600;
 }
 
-.rejoin-kpi-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.rejoin-kpi {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 4px 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 12px;
-}
-
-.kpi-big {
-  font-size: 13px;
-}
-
-.rejoin-note {
-  font-size: 11px;
-  padding: 4px 7px;
-  border-radius: 3px;
-  background: var(--panel-well);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-
-.rejoin-note.is-warning {
-  background: rgba(244, 203, 89, 0.14);
-  border-color: rgba(244, 203, 89, 0.45);
-  color: var(--warn);
-}
-
 .deg-svg {
   width: 100%;
   height: 98px;
@@ -82,14 +46,6 @@
 .deg-svg-trace {
   width: 100%;
   height: 132px;
-  background: var(--panel-well);
-  border: 0;
-  border-radius: var(--radius-control);
-}
-
-.deg-svg-tall {
-  width: 100%;
-  height: 98px;
   background: var(--panel-well);
   border: 0;
   border-radius: var(--radius-control);
@@ -280,20 +236,6 @@
 .tyre-impact-line.is-hot {
   color: var(--danger-text);
   font-weight: 700;
-}
-
-.cmd-thermal-impact {
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.cmd-thermal-impact.is-cold {
-  color: #7dd3fc;
-}
-
-.cmd-thermal-impact.is-hot {
-  color: var(--danger-text);
 }
 
 .chart-detail-drawer {
@@ -1005,11 +947,6 @@ tr.is-exhausted-comp {
 
 .crossover-explain {
   line-height: 1.35;
-}
-
-.radio-card {
-  flex: 1;
-  min-height: 0;
 }
 
 .radio-filter-row {
