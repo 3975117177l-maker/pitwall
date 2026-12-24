@@ -1,7 +1,4 @@
-/* ============================================================================
-   FUI Tactical Layered Architecture (Unified Flat Solid Palette — Zero Gradients)
-   Shares exact Pitwall main UI tokens (--bg, --panel, --panel-well, --panel-elev)
-   ============================================================================ */
+/* FUI Layered Architecture (Pure Neutral Carbon Palette — Zero Gradients) */
 
 /* L1 Subtle corner ticks on Pitwall Panels */
 .pitwall-shell .panel {
@@ -80,9 +77,7 @@
   background: var(--ers);
 }
 
-/* ============================================================================
-   L2 Non-Blocking Side-Docked Tactical Drawer (Zero Main-Map Obstruction!)
-   ============================================================================ */
+/* L2 Non-Blocking Side-Docked Drawer */
 .fui-dock-host {
   position: fixed;
   top: 54px;
@@ -463,9 +458,60 @@
   height: 390px;
 }
 
-.apx-webgl-canvas {
+.apx-triptych-imgs {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2%;
+}
+
+.apx-xray-img {
+  display: block;
+  mix-blend-mode: screen;
+  user-select: none;
+  pointer-events: none;
+}
+
+.apx-xray-img.is-trip-side {
+  width: 24%;
+  height: 96%;
+  object-fit: contain;
+}
+
+.apx-xray-img.is-mirror {
+  transform: scaleX(-1);
+}
+
+.apx-xray-img.is-trip-center {
+  width: 44%;
+  height: 96%;
+  object-fit: contain;
+}
+
+.apx-xray-img.is-front {
+  position: absolute;
+  inset: 10% 10% 4% 10%;
+  width: 80%;
+  height: 86%;
+  object-fit: contain;
+}
+
+.apx-xray-img.is-top {
+  position: absolute;
+  inset: 3% 0;
+  width: 100%;
+  height: 94%;
+  object-fit: contain;
+}
+
+.apx-xray-img.is-side {
+  position: absolute;
+  inset: 14% 2% 4% 2%;
+  width: 96%;
+  height: 82%;
+  object-fit: contain;
 }
 
 .apx-hud-overlay {
@@ -597,12 +643,29 @@
   flex-shrink: 0;
 }
 
-.apx-scope-svg {
+.atlas-lap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.atlas-lap-readout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.atlas-lap-svg {
   width: 100%;
-  height: 86px;
+  height: auto;
   display: block;
   background: var(--panel-well);
   border: 1px solid var(--border-subtle);
+  cursor: crosshair;
 }
 
 .eng-two-col {
@@ -631,9 +694,7 @@
   font-size: 11px;
 }
 
-/* ============================================================================
-   MODULE 2: Official NEXRAD / FIA Doppler Weather Radar
-   ============================================================================ */
+/* MODULE 2: NEXRAD Doppler Weather Radar */
 .radar-stack {
   display: flex;
   flex-direction: column;
@@ -777,9 +838,7 @@
   color: var(--muted);
 }
 
-/* ============================================================================
-   MODULE 3: Continuous 60fps Pit Box Spline Animation & Interactive Manual Pit
-   ============================================================================ */
+/* MODULE 3: Photorealistic Broadcast Pit Box */
 .pitbox-stack {
   display: flex;
   flex-direction: column;
@@ -800,23 +859,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.pitbox-svg {
-  width: 100%;
-  height: auto;
-  max-height: 215px;
-  display: block;
-}
-
-.fui-dock-host.is-expanded .pitbox-svg {
-  max-height: none;
-}
-
-.pitbox-telemetry-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
 }
 
 .pit-start-btn {
@@ -862,18 +904,12 @@
   border: 1px solid var(--border-subtle);
 }
 
-.pit3d-bg-svg,
-.pit3d-webgl-layer,
-.pit3d-fg-svg {
+.pit3d-bg-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.pit3d-fg-svg {
-  pointer-events: none;
 }
 
 .pit-compound-picker {
