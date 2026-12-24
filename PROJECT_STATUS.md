@@ -53,16 +53,13 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-24（上一代码检查点 `83734eb`），已完成四视图去重与引线联动、真实地形/路网气象雷达底图、以及换胎进度条手感调慢，并同步至 `origin/main`：
-  1. **「赛车监控」四视图严格去重 + 顶视/侧视引线联动**（[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
-     - `前部三联` 专注前翼分段下压力、前双轮温/胎压与前刹车盘温；`正前视图` 去掉重复前翼/前轮/前刹，专注尾翼分段、整车下压力/气动平衡/乱流损失、离地间隙与冷却液/机油；
-     - `顶视透视` 专注四轮三区红外胎面、后刹车盘温、前轮载荷及空力/动力竖柱，并用 1px SVG 引线把车体圆形节点直连至左右数据卡片；
-     - `侧视剖面` 专注内部动力总成与纵向空力流道，用 1px SVG 工程引线把 `FW / FLR / ES / ICE / GBX / RW(DRS)` 节点直接连到下方 6 联实时柱状图。
-  2. **「气象雷达」接入真实地形与路网底图**（[WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx)）：
-     - 按 4 条赛道精确 WGS84 坐标与缩放倍率（15/35/65km）加载真实 Web Mercator 地图瓦片（Esri `World_Dark_Gray_Base` 暗色路网/水系 + `World_Shaded_Relief` 真实三维山脉地形 + `World_Dark_Gray_Reference` 真实城市与地名标注，零 API 水印），叠加动态多普勒降水雨带与云图，离线时自动回退至本地矢量地形底图。
-  3. **「维修区换胎」调慢进度条节奏**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：
-     - 刹停推进速率降为 `0.36`、气动风枪爬升速率由 `215%/s` 降为 `118%/s`（绿区 `17%`），保证清晰可读与舒适反应窗口，同时维持真实 F1 2.1–2.2s 平均成绩曲线。
+- 日期 2026-12-24（上一代码检查点 `903461b`），已接入 2019 德国站实拍封面并正式部署上线至公开站 `https://pitwall.47-84-122-212.sslip.io/`，同步推送至 `origin/main`：
+  1. **2019 德国站实拍封面接入**（[raceEntry.ts](apps/web/src/app/raceEntry.ts)、`apps/web/public/images/germany-hero.jpg`）：
+     - 接入项目方提供的 2019 霍根海姆雨战汉密尔顿 #44 实拍封面（`1320×785`），大厅卡片与赛前简报自动展示。
+  2. **线上公开站正式发布（`pitwall-sg` / `https://pitwall.47-84-122-212.sslip.io/`）**：
+     - 同步全量构建产物（4 站公开关卡含 2019 德国站、四视图去重引线「赛车监控」+ 零滚动双屏遥测图、真实 Esri 地形/路网「气象雷达」、手/自动可控与手动放行「维修区换胎」、默认关闭关键暂停、按需懒加载主 CSS `84.10 KB`）至 `/var/www/pitwall`，保留旧入口备份至 `/var/backups/pitwall/`；
+     - 线上实测主入口 HTML、主 JS/CSS、三弹窗懒加载块、德国站封面 `germany-hero.jpg` 与全部 X-Ray/换胎图像均返回 HTTPS `200`。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、主 CSS `84.10 KB`、4 站 `scenarios:validate` 全通过）。
-  - 2x Retina Playwright Chromium 真实验证（`0 consoleErrors`、`0 pageErrors`）：四视图去重/引线零重叠零滚动，气象雷达真实地形图与多普勒雨带配准正常，4 张 2x Retina 截图已逐张目检通过。
-- **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步按你的试玩体验继续微调细节或扩展新赛事。
+  - `npm run typecheck`、`npm run check:boundaries`、`VITE_ENABLE_PENDING_SCENARIOS=false npm run build`、`npm run scenarios:validate` 全通过；前序 `npm test` 14 文件 **127/127** 全通过。
+  - 线上实站 HTTPS 校验与 2x Retina Chromium 截图目检通过。
+- **未运行/下一步**：实体手机/Safari 真机手测未运行。后续按公开站试玩反馈继续迭代。

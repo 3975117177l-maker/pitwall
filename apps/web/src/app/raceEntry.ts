@@ -10,6 +10,7 @@ interface RacePresentation {
 
 const racePresentation: Partial<Record<string, RacePresentation>> = {
   'hist-2019-germany-01': {
+    image: 'germany-hero.jpg',
     category: '反复降雨 · 双车领先',
     turningPoint: '干胎窗口稍纵即逝，你会先赌哪台车？',
     briefing: '汉密尔顿领先博塔斯 8.111 秒，两车使用半雨胎。已有对手押注软胎，何时切换胎种、提前通知车组与错开双车进站，将决定你能否守住领先。',
