@@ -539,12 +539,13 @@ export function CarEngineeringModal({
           curCar.tyreTemperatureNorm,
         );
 
-        // Draw PURE LIVE 60fps Progressive Telemetry Canvas (NO pre-drawn ghost line ahead!)
+        // Draw crisp Retina live telemetry canvas sized dynamically to its true DOM box (zero stretching!)
         const canvas = canvasRef.current;
         if (canvas) {
           const dpr = Math.min(2, window.devicePixelRatio || 1);
-          const W = 560;
-          const H = 186;
+          const rect = canvas.getBoundingClientRect();
+          const W = Math.max(260, Math.round(rect.width || 460));
+          const H = Math.max(145, Math.round(rect.height || 200));
           if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
             canvas.width = Math.round(W * dpr);
             canvas.height = Math.round(H * dpr);
@@ -554,17 +555,24 @@ export function CarEngineeringModal({
             ctx.save();
             ctx.scale(dpr, dpr);
 
-            const padL = 34;
+            const isTall = H >= 340;
+            const padL = isTall ? 38 : 32;
             const padR = 8;
+            const padTop = 6;
+            const padBot = isTall ? 18 : 14;
+            const gap = isTall ? 12 : 6;
             const plotW = W - padL - padR;
-            const speedTop = 8;
-            const speedH = 65;
-            const pedTop = 81;
-            const pedH = 34;
-            const rpmTop = 123;
-            const rpmH = 33;
-            const drsTop = 161;
-            const drsH = 10;
+            const usableH = Math.max(100, H - padTop - padBot - gap * 3);
+            const drsH = clamp(Math.round(usableH * 0.06), 10, 18);
+            const remH = usableH - drsH;
+            const speedH = Math.round(remH * 0.44);
+            const pedH = Math.round(remH * 0.28);
+            const rpmH = Math.max(24, remH - speedH - pedH);
+            const speedTop = padTop;
+            const pedTop = speedTop + speedH + gap;
+            const rpmTop = pedTop + pedH + gap;
+            const drsTop = rpmTop + rpmH + gap;
+            const lblFont = isTall ? '9.5px monospace' : '8px monospace';
 
             ctx.fillStyle = '#09090b';
             ctx.fillRect(0, 0, W, H);
@@ -577,7 +585,7 @@ export function CarEngineeringModal({
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
             ctx.lineWidth = 0.8;
             ctx.setLineDash([3, 3]);
-            ctx.font = '8px monospace';
+            ctx.font = lblFont;
             ctx.fillStyle = '#71717a';
             curProf.sectorFracs.forEach((sf, idx) => {
               const sx = padL + sf * plotW;
@@ -585,7 +593,7 @@ export function CarEngineeringModal({
               ctx.moveTo(sx, speedTop);
               ctx.lineTo(sx, drsTop + drsH);
               ctx.stroke();
-              ctx.fillText(`S${idx + 2}`, sx + 3, speedTop + 9);
+              ctx.fillText(`S${idx + 2}`, sx + 3, speedTop + (isTall ? 11 : 9));
             });
             ctx.setLineDash([]);
 
@@ -597,7 +605,7 @@ export function CarEngineeringModal({
             ctx.strokeRect(padL, drsTop, plotW, drsH);
 
             ctx.textAlign = 'right';
-            for (const spd of [100, 200, 300]) {
+            for (const spd of isTall ? [100, 150, 200, 250, 300] : [100, 200, 300]) {
               const y = speedTop + speedH - ((spd - 40) / 310) * speedH;
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
               ctx.beginPath();
@@ -607,17 +615,18 @@ export function CarEngineeringModal({
               ctx.fillStyle = '#71717a';
               ctx.fillText(`${spd}`, padL - 4, y + 3);
             }
-            ctx.fillText('100', padL - 4, pedTop + 8);
+            ctx.fillText('100', padL - 4, pedTop + 9);
             ctx.fillText('0%', padL - 4, pedTop + pedH);
-            ctx.fillText('12k', padL - 4, rpmTop + 8);
+            ctx.fillText('12k', padL - 4, rpmTop + 9);
             ctx.fillText('G1', padL - 4, rpmTop + rpmH);
-            ctx.fillText('DRS', padL - 4, drsTop + 8);
+            ctx.fillText('DRS', padL - 4, drsTop + drsH - 2);
 
             ctx.textAlign = 'left';
             ctx.fillStyle = '#a1a1aa';
-            ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · L${curObs.leaderLap} LIVE 60FPS`, padL + 4, speedTop + 9);
-            ctx.fillText('THROTTLE / HYDRAULIC BRAKE (%)', padL + 4, pedTop + 9);
-            ctx.fillText('RPM SAWTOOTH & GEAR (1–8)', padL + 4, rpmTop + 9);
+            const chYOff = isTall ? 12 : 9;
+            ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · L${curObs.leaderLap}`, padL + 5, speedTop + chYOff);
+            ctx.fillText('THROTTLE / BRAKE (%)', padL + 5, pedTop + chYOff);
+            ctx.fillText('RPM & GEAR (1–8)', padL + 5, rpmTop + chYOff);
 
             const samples = curProf.samples;
             const n = samples.length;
@@ -837,9 +846,9 @@ export function CarEngineeringModal({
           </div>
         </header>
 
-        <div className="fui-overlay-body">
-          <div className="eng-col">
-            {/* ==================== SINGLE MASTER 3-COLUMN FULL-CAR X-RAY BLUEPRINT (MATHEMATICALLY ZERO OVERLAP!) ==================== */}
+        <div className="fui-overlay-body is-fit-card">
+          <div className="eng-layout">
+            {/* Master 3-Column Full-Car X-Ray Blueprint */}
             <div className="apx-stage" data-testid="car-engineering-cad">
               <div className="apx-master-grid">
                 {/* LEFT TELEMETRY RAIL: FL IR/Brake | AERO + VENTURI Vertical Bars | RL IR/Brake */}
@@ -886,7 +895,7 @@ export function CarEngineeringModal({
 
                   <div className="apx-rail-card is-right">
                     <div className="apx-rc-head">
-                      <strong>动力 · ERS · 冷却</strong>
+                      <strong>动力 · ERS</strong>
                       <span>G{livePhys.gear} · {Math.round(livePhys.rpm / 100) / 10}k</span>
                     </div>
                     <div className="apx-vbar-group">
@@ -905,10 +914,10 @@ export function CarEngineeringModal({
               </div>
             </div>
 
-            {/* ==================== PURE 60FPS LIVE PROGRESSIVE TELEMETRY CANVAS (NO GHOST LINE!) ==================== */}
-            <section className="eng-block" data-testid="eng-ers-panel">
+            {/* Live Telemetry Chart */}
+            <section className="eng-block eng-telemetry-block" data-testid="eng-ers-panel">
               <div className="eng-block-head">
-                <h3>60fps 逐圈实时遥测（新圈从 0m 实时绘制 · 无预设虚线）</h3>
+                <h3>遥测图</h3>
                 <span className={`eng-badge is-${baseTelemetry.ers.tone}`}>
                   ERS {baseTelemetry.ers.batterySocPct}% · {livePhys.mgukKw >= 0 ? `+${Math.round(livePhys.mgukKw)}` : Math.round(livePhys.mgukKw)}kW
                 </span>
@@ -931,8 +940,9 @@ export function CarEngineeringModal({
                   data-testid="eng-live-telemetry-canvas"
                   onMouseMove={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
-                    const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 560;
-                    const frac = clamp((relX - 34) / (560 - 42), 0, 1);
+                    const padL = rect.height >= 340 ? 38 : 32;
+                    const relX = e.clientX - rect.left;
+                    const frac = clamp((relX - padL) / Math.max(1, rect.width - padL - 8), 0, 1);
                     setHoverFrac(frac);
                   }}
                   onMouseLeave={() => setHoverFrac(null)}

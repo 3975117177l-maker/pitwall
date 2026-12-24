@@ -10,12 +10,13 @@ export interface UserSettings {
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   defaultDifficulty: 'casual',
-  autoPauseOnCritical: true,
+  autoPauseOnCritical: false,
   defaultSpeed: 2,
   soundEnabled: true,
 };
 
-const SETTINGS_STORAGE_KEY = 'pitwall_user_settings_v1';
+const SETTINGS_STORAGE_KEY = 'pitwall_user_settings_v2';
+const LEGACY_SETTINGS_KEY = 'pitwall_user_settings_v1';
 const ALLOWED_SPEEDS: PlaybackSpeed[] = [1, 2, 5, 10, 20];
 
 export function sanitizeUserSettings(
@@ -50,9 +51,24 @@ export function loadUserSettings(allow20x: boolean = true): UserSettings {
   }
   try {
     const text = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!text) return sanitizeUserSettings(DEFAULT_USER_SETTINGS, allow20x);
-    const parsed = JSON.parse(text) as Partial<UserSettings>;
-    return sanitizeUserSettings(parsed, allow20x);
+    if (text) {
+      const parsed = JSON.parse(text) as Partial<UserSettings>;
+      return sanitizeUserSettings(parsed, allow20x);
+    }
+    const legacyText = localStorage.getItem(LEGACY_SETTINGS_KEY);
+    if (legacyText) {
+      const legacy = JSON.parse(legacyText) as Partial<UserSettings>;
+      return sanitizeUserSettings(
+        {
+          defaultDifficulty: legacy.defaultDifficulty,
+          defaultSpeed: legacy.defaultSpeed,
+          soundEnabled: legacy.soundEnabled,
+          autoPauseOnCritical: false,
+        },
+        allow20x,
+      );
+    }
+    return sanitizeUserSettings(DEFAULT_USER_SETTINGS, allow20x);
   } catch {
     return sanitizeUserSettings(DEFAULT_USER_SETTINGS, allow20x);
   }

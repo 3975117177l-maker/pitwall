@@ -267,9 +267,18 @@
 
 .fui-overlay-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 10px 12px 12px;
   background: var(--bg);
+}
+
+.fui-overlay-body.is-fit-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 7px 9px;
 }
 
 /* Shared Telemetry Cards — exact match to Pitwall main panels */
@@ -359,28 +368,47 @@
 .eng-bar-fill.is-caution { background: var(--warn); }
 .eng-bar-fill.is-critical { background: var(--red); }
 
-/* APXGP F1 Movie 3D X-Ray Telemetry Stage */
-.apx-expanded-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) 310px;
-  gap: 12px;
-  align-items: start;
-}
-
-.apx-left-col,
-.apx-right-col {
+/* APXGP Master Telemetry Layout — Zero Scroll Docked + True Side-by-Side Twin-Screen Expanded */
+.eng-layout {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 7px;
+}
+
+.is-expanded .eng-layout {
+  display: grid;
+  grid-template-columns: minmax(490px, 1.04fr) minmax(420px, 1fr);
   gap: 10px;
-  min-width: 0;
+  align-items: stretch;
+}
+
+.eng-telemetry-block {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.is-expanded .eng-telemetry-block {
+  height: 100%;
+  padding: 8px 10px;
+  gap: 6px;
 }
 
 .apx-stage {
+  flex: 0 0 auto;
   background: var(--panel-well);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.is-expanded .apx-stage {
+  height: 100%;
+  min-height: 0;
 }
 
 .apx-stage-topbar {
@@ -419,37 +447,48 @@
 
 .apx-master-grid {
   display: grid;
-  grid-template-columns: minmax(146px, 1fr) minmax(136px, 210px) minmax(146px, 1fr);
-  gap: 8px;
-  padding: 8px;
+  grid-template-columns: minmax(146px, 1fr) minmax(126px, 168px) minmax(146px, 1fr);
+  gap: 6px;
+  padding: 6px;
   background: #09090b;
   align-items: stretch;
 }
 
 .is-expanded .apx-master-grid {
-  grid-template-columns: minmax(240px, 1fr) 260px minmax(240px, 1fr);
-  gap: 14px;
-  padding: 12px 16px;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(170px, 1fr) minmax(176px, 224px) minmax(170px, 1fr);
+  gap: 10px;
+  padding: 12px;
 }
 
 .apx-rail-col {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+}
+
+.is-expanded .apx-rail-col {
+  gap: 10px;
 }
 
 .apx-rail-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 2px;
+  padding: 4px 6px;
   background: var(--panel);
   border: 1px solid var(--border-subtle);
   border-left: 2px solid var(--border-strong);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.is-expanded .apx-rail-card {
+  gap: 5px;
+  padding: 9px 10px;
 }
 
 .apx-rail-card.is-right {
@@ -475,7 +514,8 @@
 
 .apx-center-car {
   position: relative;
-  min-height: 292px;
+  height: 256px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -483,7 +523,8 @@
 }
 
 .is-expanded .apx-center-car {
-  min-height: 326px;
+  height: 100%;
+  min-height: 0;
 }
 
 .apx-xray-img {
@@ -496,8 +537,12 @@
 .apx-xray-img.is-center-full {
   width: 100%;
   height: 100%;
-  max-height: 324px;
+  max-height: 254px;
   object-fit: contain;
+}
+
+.is-expanded .apx-xray-img.is-center-full {
+  max-height: 100%;
 }
 
 .apx-hud-overlay {
@@ -510,19 +555,25 @@
 .apx-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 800;
   line-height: 1.05;
   color: #ffffff;
   background: rgba(34, 197, 94, 0.56);
   border: 1px solid rgba(134, 239, 172, 0.72);
+}
+
+.is-expanded .apx-node {
+  width: 32px;
+  height: 32px;
+  font-size: 8.5px;
 }
 
 .apx-node.is-caution { background: rgba(234, 179, 8, 0.62); border-color: #fde047; }
@@ -531,7 +582,6 @@
 .apx-mini-ir {
   display: inline-flex;
   gap: 2px;
-  margin-top: 2px;
 }
 
 .apx-mini-ir span {
@@ -548,8 +598,9 @@
 .apx-vbar-group {
   display: inline-flex;
   align-items: flex-end;
-  gap: 7px;
-  margin-top: 3px;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .apx-vbar-item {
@@ -557,7 +608,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 34px;
+  min-width: 32px;
 }
 
 .apx-vbar-val {
@@ -569,12 +620,17 @@
 
 .apx-vbar-track {
   width: 11px;
-  height: 36px;
+  height: 26px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.22);
   display: flex;
   align-items: flex-end;
   overflow: hidden;
+}
+
+.is-expanded .apx-vbar-track {
+  width: 13px;
+  height: 54px;
 }
 
 .apx-vbar-fill {
@@ -589,9 +645,11 @@
 }
 
 .atlas-lap-wrap {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .atlas-lap-readout {
@@ -603,12 +661,14 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+  flex-shrink: 0;
 }
 
 .atlas-lap-canvas {
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  aspect-ratio: 560 / 188;
-  max-height: 210px;
+  height: 100%;
   display: block;
   background: var(--panel-well);
   border: 1px solid var(--border-subtle);
@@ -1077,7 +1137,7 @@
     bottom: 8px;
     width: auto;
   }
-  .apx-expanded-grid,
+  .is-expanded .eng-layout,
   .is-expanded .radar-stack,
   .is-expanded .pitbox-stack,
   .eng-two-col {

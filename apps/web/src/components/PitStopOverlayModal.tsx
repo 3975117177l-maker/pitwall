@@ -242,7 +242,7 @@ export function PitStopOverlayModal({
   const [wheels, setWheels] = useState<Record<WheelId, WheelRecord>>(makeFreshWheels);
   const [torquePct, setTorquePct] = useState(0);
   const [holdingGun, setHoldingGun] = useState(false);
-  const [statusNotice, setStatusNotice] = useState('默认手动操控（F1 平均换胎 2.1–2.2s），右上角可随时切为「自动换胎」');
+  const [statusNotice, setStatusNotice] = useState('点击开始或等赛车进站开始换胎');
   const [crewEstSec, setCrewEstSec] = useState(0);
   const [result, setResult] = useState<PitResultSummary | null>(null);
   const [pbSec, setPbSec] = useState<number | null>(() => readPbSec());
@@ -297,8 +297,8 @@ export function PitStopOverlayModal({
     wheelTimesRef.current = { FL: 2.15, FR: 2.15, RR: 2.15, RL: 2.15 };
     setStatusNotice(
       manualPitMode
-        ? `步骤 1/3 · 赛车进站：指针进窄绿区（${bz.start}%–${bz.start + bz.width}%）立即点按刹停`
-        : '自动换胎模式：AI 车组正在接管进站作业…',
+        ? `步骤 1/3 · 指针进入绿区（${bz.start}%–${bz.start + bz.width}%）点击刹停`
+        : '自动换胎中…',
     );
     setPhase('approach');
   }, [manualPitMode]);
@@ -345,8 +345,8 @@ export function PitStopOverlayModal({
         setCrewEstSec(0);
         setStatusNotice(
           manualPitMode
-            ? `赛车驶入维修通道！指针进绿区（${bz.start}%–${bz.start + bz.width}%）点按压线刹停`
-            : '自动换胎模式：赛车驶入维修通道，车组准备换胎…',
+            ? `赛车进入维修通道 · 指针进绿区（${bz.start}%–${bz.start + bz.width}%）点击刹停`
+            : '自动换胎中…',
         );
         setPhase('approach');
       }
@@ -602,7 +602,7 @@ export function PitStopOverlayModal({
             wheelsRef.current = fresh;
             setActiveWheelIdx(0);
             setTorquePct(0);
-            setStatusNotice('自动换胎模式：AI 车组正在同步拧紧四轮…');
+            setStatusNotice('自动换胎中…');
             setPhase('torque');
             return 1;
           }
@@ -808,19 +808,19 @@ export function PitStopOverlayModal({
         <div className="fui-overlay-rail">
           <div className="fui-rail-left">
             <span className={`fui-rail-tag ${isLiveStop || inBox ? 'is-critical' : ''}`}>
-              PIT BOX // {manualPitMode ? '手动操控' : '自动换胎'}
+              PIT BOX // {manualPitMode ? '手动' : '自动'}
             </span>
             <span>#{displayCar.driverNumber} {displayCar.driverCode} ({oldCompound} → {newCompound})</span>
             {pbSec !== null && <span style={{ color: '#22c55e' }}>PB {pbSec.toFixed(2)}s</span>}
           </div>
           <div className="fui-rail-right">
-            <span>{floating ? '入站自动弹出' : '同步车组'} · {crewEstSec.toFixed(2)}s</span>
+            <span>{crewEstSec.toFixed(2)}s</span>
           </div>
         </div>
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>F1 维修区换胎控制台</h2>
+            <h2>维修区换胎</h2>
             <span className="fui-overlay-subtitle">{statusNotice}</span>
           </div>
           <div className="fui-overlay-actions">
@@ -873,7 +873,7 @@ export function PitStopOverlayModal({
                   <line x1="0" y1="52" x2="740" y2="52" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
 
                   <text x="14" y="20" fill="#71717a" fontSize="9" fontFamily="var(--font-mono)" fontWeight={700}>
-                    GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound}) · AVG 2.15s / WR 1.80s
+                    {displayCar.teamShortName.toUpperCase()} PIT BOX · {newMeta.shortLabel} ({newCompound})
                   </text>
 
                   <path
@@ -984,7 +984,7 @@ export function PitStopOverlayModal({
                         {result.totalSec.toFixed(2)}s · {result.grade}
                       </text>
                       <text x="234" y="58" fill="#e4e4e7" fontSize="10.5" fontFamily="var(--font-mono)" textAnchor="middle">
-                        同步最慢 {result.bottleneckWheel} ({result.crewMaxSec.toFixed(2)}s) · {result.brakeLabel} · 放行 {result.releaseReactMs}ms
+                        最慢轮 {result.bottleneckWheel} ({result.crewMaxSec.toFixed(2)}s) · {result.brakeLabel} · 放行 {result.releaseReactMs}ms
                       </text>
                       <text x="234" y="82" fill="#a1a1aa" fontSize="10.5" fontFamily="var(--font-mono)" textAnchor="middle">
                         FL {result.wheelTimes.FL.toFixed(2)}s · FR {result.wheelTimes.FR.toFixed(2)}s · RR {result.wheelTimes.RR.toFixed(2)}s · RL {result.wheelTimes.RL.toFixed(2)}s {result.isNewPb ? '· ★ 新纪录!' : ''}
@@ -998,7 +998,7 @@ export function PitStopOverlayModal({
             <div className="eng-col">
               <section className="eng-block">
                 <div className="eng-block-head">
-                  <h3>{manualPitMode ? '玩家手动操控（F1 平均 2.1–2.2s · 靶心破 1.9s）' : '自动换胎模式（AI 车组接管）'}</h3>
+                  <h3>{manualPitMode ? '手动换胎' : '自动换胎'}</h3>
                   {!isLiveStop && (
                     <div className="pit-compound-picker" role="group" aria-label="练习目标配方">
                       {(['S', 'M', 'H', 'I', 'W'] as TyreCompound[]).map((c) => (
@@ -1038,14 +1038,14 @@ export function PitStopOverlayModal({
                   <div className="pit-gauge-head">
                     <span>
                       {phase === 'approach'
-                        ? `压线刹停（窄绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}%）`
+                        ? `压线刹停 · 目标区 ${activeZone.start}%–${activeZone.start + activeZone.width}%`
                         : phase === 'torque'
-                          ? `风炮 ${WHEEL_LABELS[activeWheelId]} · 绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}%（中心亮条为靶心）`
+                          ? `${WHEEL_LABELS[activeWheelId]} · 目标区 ${activeZone.start}%–${activeZone.start + activeZone.width}%`
                           : phase === 'release'
                             ? trafficConflict
-                              ? '⚠ 快车道有对手疾驰经过！请自主判断放行时机'
-                              : '✓ 四轮换完且快车道空档，点击下方按钮驶出维修区'
-                            : '同步车组风炮与刹停仪（平均 2.15s / 靶心 <1.90s）'}
+                              ? '⚠ 快车道有来车，注意避让'
+                              : '✓ 快车道安全，点击下方按钮驶出'
+                            : '换胎进度'}
                     </span>
                     <strong className="mono">
                       {phase === 'torque' ? `${Math.round(torquePct * 12)} Nm` : `${crewEstSec.toFixed(2)}s`}
@@ -1068,14 +1068,14 @@ export function PitStopOverlayModal({
                   </div>
                 </div>
 
-                {/* Primary Control Button — Dedicated Unmistakable Release Decision Button in Step 3! */}
+                {/* Primary Control Button */}
                 {phase === 'idle' || phase === 'done' ? (
                   <button type="button" className="pit-primary-trigger is-go" data-testid="pit-main-trigger-btn" onClick={startChallenge}>
-                    {phase === 'done' ? '再来一局 · 挑战 2.0s 以内' : '开始 F1 换胎挑战'}
+                    {phase === 'done' ? '再来一次' : '开始换胎'}
                   </button>
                 ) : !isInteractive ? (
                   <button type="button" className="pit-primary-trigger" data-testid="pit-main-trigger-btn" disabled>
-                    自动换胎模式 · AI 车组作业中…（右上角可随时切回手动）
+                    自动换胎中…
                   </button>
                 ) : phase === 'approach' ? (
                   <button
@@ -1084,7 +1084,7 @@ export function PitStopOverlayModal({
                     data-testid="pit-main-trigger-btn"
                     onClick={triggerBrake}
                   >
-                    点击压线刹停 · 立即切换左前轮 [Space]
+                    点击压线刹停 [Space]
                   </button>
                 ) : phase === 'torque' ? (
                   <button
@@ -1100,9 +1100,9 @@ export function PitStopOverlayModal({
                   >
                     {holdingGun
                       ? inSweetSpot
-                        ? `★ 命中绿区！立即松手锁紧 ${WHEEL_LABELS[activeWheelId]}`
-                        : `风炮充能中 ${Math.round(torquePct)}%…（绿区 ${activeZone.start}%–${activeZone.start + activeZone.width}% 松手）`
-                      : `按住拧紧 ${WHEEL_LABELS[activeWheelId]} · 绿区松手 [按住 Space]`}
+                        ? `松手锁紧 ${WHEEL_LABELS[activeWheelId]}`
+                        : `拧紧中 ${Math.round(torquePct)}%`
+                      : `按住拧紧 ${WHEEL_LABELS[activeWheelId]} [Space]`}
                   </button>
                 ) : phase === 'release' ? (
                   <button
@@ -1112,12 +1112,12 @@ export function PitStopOverlayModal({
                     onClick={triggerRelease}
                   >
                     {trafficConflict
-                      ? '⚠ 快车道有来车 · 强行放行驶出（将受 +5s 罚时）'
-                      : '✓ 确认放行 · 驶出维修区 RELEASE GO [Space]'}
+                      ? '⚠ 快车道有来车 · 强行放行 (+5s)'
+                      : '✓ 确认放行 · 驶出维修区 [Space]'}
                   </button>
                 ) : (
                   <button type="button" className="pit-primary-trigger" data-testid="pit-main-trigger-btn" disabled>
-                    赛车加速驶离维修区…
+                    驶离维修区…
                   </button>
                 )}
               </section>
