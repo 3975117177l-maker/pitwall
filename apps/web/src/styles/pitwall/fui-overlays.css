@@ -364,22 +364,6 @@
   line-height: 1.45;
 }
 
-/* ============================================================================
-   MODULE 1: Real F1 Orthographic CAD & McLaren ATLAS Telemetry
-   ============================================================================ */
-.eng-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.is-expanded .eng-stack {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
-  gap: 12px;
-  align-items: start;
-}
-
 /* APXGP F1 Movie 3D X-Ray Telemetry Stage */
 .apx-expanded-grid {
   display: grid;
@@ -872,29 +856,6 @@
   white-space: nowrap;
 }
 
-.pit-beats-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.pit-beat-pill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.pit-beat-pill strong { font-family: var(--font-mono); color: var(--text); }
-.pit-beat-pill.is-active { border-color: var(--warn); background: #261e0c; color: #fde68a; }
-.pit-beat-pill.is-done { border-color: var(--ok); background: #0d251d; color: #86efac; }
-.pit-beat-pill.is-go { border-color: #22c55e; background: #14532d; color: #bbf7d0; }
-.pit-beat-pill.is-danger { border-color: var(--brand); background: var(--danger-well); color: var(--danger-text); }
-
 .pit3d-stage-wrap {
   position: relative;
   width: 100%;
@@ -932,85 +893,154 @@
   background: var(--control-selected);
 }
 
-.pitbox-wheel-grid {
+.pit-wheel-strip {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
 }
 
-.pitbox-wheel-btn {
-  padding: 6px 6px;
-  border: 1px solid var(--border);
-  background: var(--panel-well);
-  color: var(--text);
+.pit-ws-item {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 2px;
+  padding: 5px 6px;
+  background: var(--panel-well);
+  border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: 11px;
-  transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
+  font-size: 10px;
+  color: var(--subtle);
 }
 
-.pitbox-wheel-btn:active:not(:disabled) {
-  transform: scale(0.97);
+.pit-ws-item span,
+.pit-ws-item strong {
+  height: 15px;
+  line-height: 15px;
+  white-space: nowrap;
 }
 
-.pitbox-wheel-btn.is-ready-unlock {
-  border-color: var(--border-strong);
+.pit-ws-item strong {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.pit-ws-item.is-active {
+  border-color: var(--text);
   background: var(--panel-elev);
   color: var(--text);
 }
 
-.pitbox-wheel-btn.is-ready-fit {
-  border-color: #22c55e;
-  background: #14532d;
+.pit-ws-item.is-active strong {
+  color: var(--warn);
+}
+
+.pit-ws-item.is-done {
+  border-color: var(--ok);
+  background: #0d251d;
   color: #bbf7d0;
 }
 
-.pitbox-wheel-btn.is-jammed {
-  border-color: var(--brand);
-  background: var(--danger-well);
-  color: var(--danger-text);
+.pit-ws-item.is-done strong {
+  color: #4ade80;
 }
 
-.pitbox-wheel-btn.is-locked {
-  border-color: var(--ok);
-  background: #0d251d;
-  color: #86efac;
+.pit-single-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel-well);
+  border: 1px solid var(--border);
 }
 
-.pitbox-action-btn {
+.pit-gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  line-height: 18px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pit-gauge-head strong {
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pit-gauge-track {
+  position: relative;
   width: 100%;
-  min-height: 36px;
-  border: 1px solid var(--warn);
+  height: 18px;
+  background: #09090b;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.pit-gauge-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(34, 197, 94, 0.28);
+  border-left: 1.5px solid #22c55e;
+  border-right: 1.5px solid #22c55e;
+}
+
+.pit-gauge-fill {
+  position: relative;
+  height: 100%;
+  background: #d4d4d8;
+}
+
+.pit-gauge-fill.is-sweet {
+  background: #22c55e;
+}
+
+.pit-gauge-fill.is-over {
+  background: #ef4444;
+}
+
+.pit-primary-trigger {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-elev);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  user-select: none;
+  touch-action: none;
+}
+
+.pit-primary-trigger.is-brake,
+.pit-primary-trigger.is-brake:hover:not(:disabled) {
+  border-color: var(--warn);
   background: #b45309;
   color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
 }
 
-.pitbox-release-btn {
-  width: 100%;
-  min-height: 36px;
-  border: 1px solid var(--ok);
+.pit-primary-trigger.is-go,
+.pit-primary-trigger.is-go:hover:not(:disabled) {
+  border-color: #22c55e;
   background: #15803d;
   color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
 }
 
-.pitbox-release-btn.is-traffic-warn {
-  border-color: var(--red);
+.pit-primary-trigger.is-danger,
+.pit-primary-trigger.is-danger:hover:not(:disabled) {
+  border-color: var(--brand);
   background: var(--brand);
+  color: #ffffff;
 }
 
-.pitbox-release-btn:disabled {
-  border-color: var(--border);
-  background: var(--panel-elev);
-  color: var(--subtle);
+.pit-primary-trigger:disabled {
+  opacity: 0.72;
+  cursor: default;
 }
 
 /* Responsive mobile fallback */
@@ -1024,14 +1054,9 @@
     width: auto;
   }
   .apx-expanded-grid,
-  .is-expanded .eng-stack,
   .is-expanded .radar-stack,
   .is-expanded .pitbox-stack,
   .eng-two-col {
     grid-template-columns: 1fr;
-  }
-  .eng-live-kpis,
-  .pitbox-telemetry-strip {
-    grid-template-columns: 1fr 1fr;
   }
 }
