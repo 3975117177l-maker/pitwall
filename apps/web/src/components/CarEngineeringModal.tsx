@@ -296,6 +296,30 @@ function MiniIrStrip({
   );
 }
 
+/** APXGP F1-Movie Style Vertical Segmented Telemetry Column Bar (竖向柱状图) */
+function VerticalTelemetryBar({
+  label,
+  valueText,
+  pct,
+  color,
+}: {
+  label: string;
+  valueText: string;
+  pct: number;
+  color: string;
+}) {
+  const fillPct = clamp(Math.round(pct), 4, 100);
+  return (
+    <div className="apx-vbar-item">
+      <div className="apx-vbar-val">{valueText}</div>
+      <div className="apx-vbar-track">
+        <div className="apx-vbar-fill" style={{ height: `${fillPct}%`, background: color }} />
+      </div>
+      <div className="apx-vbar-lbl">{label}</div>
+    </div>
+  );
+}
+
 export function CarEngineeringModal({
   open,
   observation,
@@ -1025,21 +1049,39 @@ export function CarEngineeringModal({
                         <div className="apx-co-lbl">CORE {fl.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(fl.brakeC)}°C</strong></div>
                       </div>
 
-                      <div className="apx-callout" style={{ left: '2%', top: '42%' }}>
-                        <div className="apx-co-code">AERO · 空力平衡</div>
-                        <div className="apx-co-val">{livePhys.totalDfKn.toFixed(2)} kN</div>
-                        <div className="apx-co-lbl">前轴平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}% F</div>
-                        <div className="apx-co-lbl">前翼 {Math.round(livePhys.fwN)} N · 尾翼 {Math.round(livePhys.rwN)} N</div>
+                      {/* Mid-Left Vertical Bar Bank: Front Wing Endplate + Venturi Floor + Rear Wing */}
+                      <div className="apx-callout" style={{ left: '2%', top: '34%' }}>
+                        <div className="apx-co-code">AERO · 空力/文丘里 ({livePhys.aeroBalanceFrontPct.toFixed(1)}%F)</div>
+                        <div className="apx-vbar-group">
+                          <VerticalTelemetryBar
+                            label="前翼端板"
+                            valueText={`${(livePhys.fwN / 1000).toFixed(1)}k`}
+                            pct={(livePhys.fwN / 5200) * 100}
+                            color="#e4e4e7"
+                          />
+                          <VerticalTelemetryBar
+                            label="文丘里"
+                            valueText={`${(livePhys.floorN / 1000).toFixed(1)}k`}
+                            pct={(livePhys.floorN / 16000) * 100}
+                            color="#facc15"
+                          />
+                          <VerticalTelemetryBar
+                            label={drsLabel === 'OPEN' ? '尾翼DRS' : '尾翼RW'}
+                            valueText={`${(livePhys.rwN / 1000).toFixed(1)}k`}
+                            pct={(livePhys.rwN / 7500) * 100}
+                            color={drsLabel === 'OPEN' ? '#22c55e' : '#a1a1aa'}
+                          />
+                        </div>
                       </div>
 
-                      <div className="apx-callout" style={{ left: '2%', bottom: '6%' }}>
+                      <div className="apx-callout" style={{ left: '2%', bottom: '5%' }}>
                         <div className="apx-co-code">RL · 磨 {rlBase.wearPct}% · {rl.pressurePsi.toFixed(1)}psi</div>
                         <MiniIrStrip corner={rl} isRight={false} compound={car.tyreCompound} />
                         <div className="apx-co-val is-warm">{Math.round(rl.outerC)}/{Math.round(rl.middleC)}/{Math.round(rl.innerC)}°C</div>
                         <div className="apx-co-lbl">CORE {rl.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(rl.brakeC)}°C</strong></div>
                       </div>
 
-                      {/* Right Rail: FR IR Tyre + Venturi Floor/Diffuser + RR IR Tyre */}
+                      {/* Right Rail: FR IR Tyre + ERS/Cooling Vertical Bars + RR IR Tyre */}
                       <div className="apx-callout" style={{ right: '2%', top: '6%', textAlign: 'right', alignItems: 'flex-end' }}>
                         <div className="apx-co-code">FR · 磨 {frBase.wearPct}% · {fr.pressurePsi.toFixed(1)}psi</div>
                         <MiniIrStrip corner={fr} isRight={true} compound={car.tyreCompound} />
@@ -1047,11 +1089,29 @@ export function CarEngineeringModal({
                         <div className="apx-co-lbl">CORE {fr.coreC.toFixed(0)}° · 刹车盘 <strong className="is-hot">{Math.round(fr.brakeC)}°C</strong></div>
                       </div>
 
-                      <div className="apx-callout" style={{ right: '2%', top: '42%', textAlign: 'right', alignItems: 'flex-end' }}>
-                        <div className="apx-co-code">FLR · 文丘里通道</div>
-                        <div className="apx-co-val is-warm">{(livePhys.floorN / 1000).toFixed(2)} kN (56%)</div>
-                        <div className="apx-co-lbl">底板完好 {baseTelemetry.aero.floor.integrityPct}% · DRS {drsLabel}</div>
-                        <div className="apx-co-lbl">离地 FRH {livePhys.rideHeightFrontMm.toFixed(1)} / RRH {livePhys.rideHeightRearMm.toFixed(1)}mm</div>
+                      {/* Mid-Right Vertical Bar Bank: ERS SOC + Cooling + Ride Height */}
+                      <div className="apx-callout" style={{ right: '2%', top: '34%', textAlign: 'right', alignItems: 'flex-end' }}>
+                        <div className="apx-co-code">ERS · 冷却与动力 ({baseTelemetry.cooling.coolantTempC}°/{baseTelemetry.cooling.oilTempC}°)</div>
+                        <div className="apx-vbar-group">
+                          <VerticalTelemetryBar
+                            label="ERS电量"
+                            valueText={`${baseTelemetry.ers.batterySocPct}%`}
+                            pct={baseTelemetry.ers.batterySocPct}
+                            color={baseTelemetry.ers.batterySocPct < 22 ? '#ef4444' : '#38bdf8'}
+                          />
+                          <VerticalTelemetryBar
+                            label="冷却负荷"
+                            valueText={`${baseTelemetry.cooling.radiatorLoadPct}%`}
+                            pct={baseTelemetry.cooling.radiatorLoadPct}
+                            color={baseTelemetry.cooling.coolingMarginC < 8 ? '#ef4444' : '#22c55e'}
+                          />
+                          <VerticalTelemetryBar
+                            label="总下压"
+                            valueText={`${livePhys.totalDfKn.toFixed(1)}k`}
+                            pct={(livePhys.totalDfKn / 28) * 100}
+                            color="#f4f4f5"
+                          />
+                        </div>
                       </div>
 
                       <div className="apx-callout" style={{ right: '2%', bottom: '6%', textAlign: 'right', alignItems: 'flex-end' }}>
@@ -1084,52 +1144,57 @@ export function CarEngineeringModal({
                         <polyline points="695,392 645,392 645,305" fill="none" stroke="rgba(255,255,255,0.44)" strokeWidth="1.1" />
                       </svg>
 
-                      {/* Circular Nodes directly on the visible internal X-Ray organs */}
-                      <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '21%', top: '61%' }}>FLB<br />{Math.round(fl.brakeC)}°</span>
-                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '42%', top: '53%' }}>ES<br />{baseTelemetry.ers.batterySocPct}%</span>
-                      <span className={`apx-node ${statusCircleClass(baseTelemetry.powerUnit.subsystems[0]!.tone)}`} style={{ left: '56.5%', top: '52%' }}>ICE<br />{baseTelemetry.powerUnit.subsystems[0]!.healthPct}%</span>
-                      <span className={`apx-node ${statusCircleClass(baseTelemetry.gearbox.tone)}`} style={{ left: '66%', top: '58%' }}>GBX<br />G{livePhys.gear}</span>
+                      {/* Circular Nodes directly on visible internal organs including Venturi Floor & Front Wing */}
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '12%', top: '64%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
+                      <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '22%', top: '61%' }}>FLB<br />{Math.round(fl.brakeC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '41%', top: '53%' }}>ES<br />{baseTelemetry.ers.batterySocPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.floor.tone)}`} style={{ left: '49%', top: '71%' }}>FLR<br />56%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.powerUnit.subsystems[0]!.tone)}`} style={{ left: '56.5%', top: '50%' }}>ICE<br />{baseTelemetry.powerUnit.subsystems[0]!.healthPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.gearbox.tone)}`} style={{ left: '66%', top: '57%' }}>GBX<br />G{livePhys.gear}</span>
                       <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '82%', top: '41%' }}>RW<br />{drsLabel === 'OPEN' ? 'DRS' : 'OK'}</span>
 
-                      {/* Top Row Callouts: FRH/FW | ES/FUEL | V6 ICE/TC | RRH/RW */}
-                      <div className="apx-callout" style={{ left: '2%', top: '5%' }}>
-                        <div className="apx-co-code">FRH · 前轴空力</div>
-                        <div className="apx-co-val">{livePhys.rideHeightFrontMm.toFixed(1)} mm</div>
-                        <div className="apx-co-lbl">前翼 {Math.round(livePhys.fwN)} N ({baseTelemetry.aero.frontWing.integrityPct}%)</div>
-                        <div className="apx-co-lbl">前刹盘 {Math.round(fl.brakeC)}°C</div>
+                      {/* Top Row Callouts: Front Wing Endplate | ES/Fuel | V6 ICE | Rear Wing/DRS */}
+                      <div className="apx-callout" style={{ left: '2%', top: '4%' }}>
+                        <div className="apx-co-code">FW · 前翼端板 / FRH</div>
+                        <div className="apx-co-val">{Math.round(livePhys.fwN)} N · {livePhys.rideHeightFrontMm.toFixed(1)}mm</div>
+                        <div className="apx-co-lbl">完好 {baseTelemetry.aero.frontWing.integrityPct}% · 前刹盘 {Math.round(fl.brakeC)}°C</div>
                       </div>
 
-                      <div className="apx-callout" style={{ left: '27%', top: '5%' }}>
+                      <div className="apx-callout" style={{ left: '27%', top: '4%' }}>
                         <div className="apx-co-code">ES · 储能与燃油</div>
                         <div className="apx-co-val is-warm">SOC {baseTelemetry.ers.batterySocPct}% · {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</div>
                         <div className="apx-co-lbl">电池 {baseTelemetry.ers.batteryTempC}°C · MGU-K {livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)}kW</div>
                       </div>
 
-                      <div className="apx-callout" style={{ left: '53%', top: '5%' }}>
+                      <div className="apx-callout" style={{ left: '53%', top: '4%' }}>
                         <div className="apx-co-code">V6 ICE · 涡轮动力</div>
                         <div className="apx-co-val">{Math.round(livePhys.rpm)} RPM</div>
                         <div className="apx-co-lbl">TC {baseTelemetry.powerUnit.subsystems[1]!.primaryMetric} · {baseTelemetry.powerUnit.fuelFlowKgh} kg/h</div>
                       </div>
 
-                      <div className="apx-callout" style={{ right: '2%', top: '5%', textAlign: 'right' }}>
-                        <div className="apx-co-code">RRH · 尾翼/DRS</div>
-                        <div className="apx-co-val">{livePhys.rideHeightRearMm.toFixed(1)} mm · {drsLabel}</div>
-                        <div className="apx-co-lbl">尾翼 {Math.round(livePhys.rwN)} N · 底板 {(livePhys.floorN / 1000).toFixed(1)} kN</div>
+                      <div className="apx-callout" style={{ right: '2%', top: '4%', textAlign: 'right' }}>
+                        <div className="apx-co-code">RW · 尾翼/DRS / RRH</div>
+                        <div className="apx-co-val">{Math.round(livePhys.rwN)} N · {drsLabel}</div>
+                        <div className="apx-co-lbl">后离地 {livePhys.rideHeightRearMm.toFixed(1)}mm · 完好 {baseTelemetry.aero.rearWing.integrityPct}%</div>
                       </div>
 
-                      {/* Bottom Row Callouts: Cooling System | Gearbox & MGU-H */}
-                      <div className="apx-callout" style={{ left: '2%', bottom: '5%' }}>
-                        <div className="apx-co-code">COOL · 散热与冷却余量</div>
-                        <div className="apx-co-val">
-                          液 {baseTelemetry.cooling.coolantTempC}°C · 油 {baseTelemetry.cooling.oilTempC}°C · 余量 {baseTelemetry.cooling.coolingMarginC >= 0 ? `+${baseTelemetry.cooling.coolingMarginC}` : baseTelemetry.cooling.coolingMarginC}°C
+                      {/* Bottom Row with Vertical Bar Columns: Aero (FW/Venturi/RW) + Cooling/ERS/GBX */}
+                      <div className="apx-callout" style={{ left: '2%', bottom: '2%' }}>
+                        <div className="apx-vbar-group" style={{ gap: '5px' }}>
+                          <VerticalTelemetryBar label="前翼" valueText={`${(livePhys.fwN / 1000).toFixed(1)}k`} pct={(livePhys.fwN / 5200) * 100} color="#e4e4e7" />
+                          <VerticalTelemetryBar label="文丘里" valueText={`${(livePhys.floorN / 1000).toFixed(1)}k`} pct={(livePhys.floorN / 16000) * 100} color="#facc15" />
+                          <VerticalTelemetryBar label="尾翼" valueText={`${(livePhys.rwN / 1000).toFixed(1)}k`} pct={(livePhys.rwN / 7500) * 100} color={drsLabel === 'OPEN' ? '#22c55e' : '#a1a1aa'} />
+                          <VerticalTelemetryBar label="ERS" valueText={`${baseTelemetry.ers.batterySocPct}%`} pct={baseTelemetry.ers.batterySocPct} color="#38bdf8" />
+                          <VerticalTelemetryBar label="冷却" valueText={`${baseTelemetry.cooling.coolantTempC}°`} pct={baseTelemetry.cooling.radiatorLoadPct} color={baseTelemetry.cooling.coolingMarginC < 8 ? '#ef4444' : '#22c55e'} />
                         </div>
-                        <div className="apx-co-lbl">排温 {baseTelemetry.powerUnit.exhaustTempC}°C · 散热负荷 {baseTelemetry.cooling.radiatorLoadPct}%</div>
                       </div>
 
-                      <div className="apx-callout" style={{ right: '2%', bottom: '5%', textAlign: 'right' }}>
-                        <div className="apx-co-code">GBX · 8速无缝变速箱</div>
-                        <div className="apx-co-val">G{livePhys.gear} · 油温 {baseTelemetry.gearbox.oilTempC}°C · 寿 {baseTelemetry.gearbox.integrityPct}%</div>
-                        <div className="apx-co-lbl">MGU-H {baseTelemetry.powerUnit.subsystems[3]!.primaryMetric} · 后刹盘 {Math.round(rl.brakeC)}°C</div>
+                      <div className="apx-callout" style={{ right: '2%', bottom: '4%', textAlign: 'right' }}>
+                        <div className="apx-co-code">COOL &amp; GBX · 散热与变速箱</div>
+                        <div className="apx-co-val">
+                          液 {baseTelemetry.cooling.coolantTempC}° / 油 {baseTelemetry.cooling.oilTempC}° · 变 {baseTelemetry.gearbox.oilTempC}°C (G{livePhys.gear})
+                        </div>
+                        <div className="apx-co-lbl">散热余量 {baseTelemetry.cooling.coolingMarginC >= 0 ? `+${baseTelemetry.cooling.coolingMarginC}` : baseTelemetry.cooling.coolingMarginC}°C · MGU-H {baseTelemetry.powerUnit.subsystems[3]!.primaryMetric}</div>
                       </div>
                     </div>
                   </>

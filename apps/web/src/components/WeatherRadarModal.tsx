@@ -21,20 +21,25 @@ interface WeatherRadarModalProps {
 type RadarProduct = 'reflectivity' | 'precip_rate' | 'ir_satellite';
 type ZoomRangeKm = 15 | 35 | 65;
 
-interface MesoscaleCell {
+/** Dynamic mesoscale convective system (ribbon/band that morphs, shears, intensifies & decays over time!) */
+interface RainBandSpec {
   id: string;
-  /** World offset from circuit at t = 0 (NOW), km (+x East, +y North) */
+  /** Center offset at t=0 (km) */
   x0Km: number;
   y0Km: number;
-  /** Major / minor semi-axes in km */
-  rxKm: number;
-  ryKm: number;
-  rotRad: number;
+  /** Elongated frontal axis length & thickness (km) */
+  lenKm: number;
+  widthKm: number;
+  /** Orientation angle (rad) — tilted along front, not parallel circles */
+  angleRad: number;
   peakDbz: number;
   cloudTopKm: number;
-  /** Motion speed multiplier relative to synoptic wind */
+  /** Differential advection speed (shear between upper/lower atmosphere!) */
   speedMul: number;
-  /** Show SCIT tracking badge & forecast cone */
+  /** Cross-wind propagation drift (right-moving supercell/frontal shear!) */
+  crossDriftMul: number;
+  /** Lifecycle phase offset so cells continuously bloom, peak & decay asynchronously */
+  lifePhase: number;
   tracked: boolean;
 }
 
@@ -67,15 +72,14 @@ interface WindParticle {
 
 const CANVAS_W = 680;
 const CANVAS_H = 390;
-const FIELD_W = 226;
-const FIELD_H = 130;
+const FIELD_W = 228;
+const FIELD_H = 132;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
 function compassDirFromMathDeg(deg: number): string {
-  // Math deg (0=E, 90=N) -> compass bearing (0=N, 90=E)
   const bearing = ((90 - deg) % 360 + 360) % 360;
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return dirs[Math.round(bearing / 45) % 8] ?? 'NE';
@@ -87,83 +91,114 @@ function bearingLabelFromDelta(dxKm: number, dyKm: number): string {
 }
 
 /**
- * Evaluate continuous IR 10.8µm cloud cover (0..1) and mesoscale Doppler
- * reflectivity (dBZ) at world coordinate (xKm, yKm) and forecast time (min).
- * Uses domain-warped 4-octave fBM + ridged convective cellular cores (NEVER smooth ovals).
+ * Evaluate continuously-morphing Meteosat IR 10.8µm cloud deck & dynamic mesoscale
+ * Doppler rain bands. Uses two differentially-sheared atmospheric flow layers + temporal
+ * domain-warping so rain bands continuously curl, stretch, bloom, split & decay organically
+ * instead of sliding rigidly like frozen ovals!
  */
-function sampleMeteoField(
+function sampleDynamicMeteoField(
   xKm: number,
   yKm: number,
   timeMin: number,
+  morphPhase: number,
   ux: number,
   uy: number,
   speedKmPerMin: number,
-  cells: MesoscaleCell[],
+  bands: RainBandSpec[],
   cloudBias: number,
   circuitDryGuard: boolean,
 ): { dbz: number; cloud: number } {
-  const advX = ux * speedKmPerMin * timeMin;
-  const advY = uy * speedKmPerMin * timeMin;
-  const evolve = timeMin * 0.018;
+  // Perpendicular vector for realistic wind shear & cross-frontal propagation
+  const px = -uy;
+  const py = ux;
 
-  // 1. Domain-warped geostationary IR satellite cloud deck (always alive across region!)
-  const cx = (xKm - advX * 0.72) * 0.052;
-  const cy = (yKm - advY * 0.72) * 0.052;
-  const warpX = fbm4(cx + 3.1 + evolve, cy - 1.7) - 0.5;
-  const warpY = fbm4(cx - 5.4, cy + 4.2 - evolve) - 0.5;
-  const baseCloud = fbm4(cx + warpX * 1.45, cy + warpY * 1.45);
-  const fineWisp = fbm4(cx * 2.4 - warpY * 0.8 + 11.2, cy * 2.4 + warpX * 0.8);
-  let cloud = clamp((baseCloud * 0.74 + fineWisp * 0.26 - 0.34 + cloudBias) * 2.15, 0, 1);
+  // Dual-layer sheared advection: upper jet moves faster & ~18° clockwise of lower inflow
+  const upperAdvX = (ux * 0.95 + px * 0.30) * speedKmPerMin * (timeMin * 1.18 + morphPhase * 0.45);
+  const upperAdvY = (uy * 0.95 + py * 0.30) * speedKmPerMin * (timeMin * 1.18 + morphPhase * 0.45);
+  const lowAdvX = ux * speedKmPerMin * timeMin;
+  const lowAdvY = uy * speedKmPerMin * timeMin;
 
-  // 2. Mesoscale Stratiform + Embedded Convective Radar Reflectivity (dBZ)
+  // Continuous temporal evolution term (drives organic cloud/cell churning even at LIVE NOW!)
+  const tMorph = timeMin * 0.055 + morphPhase * 0.14;
+
+  // 1. Dynamic 2-layer sheared IR 10.8µm satellite cloud field (continuously curling & morphing)
+  const cx1 = (xKm - upperAdvX) * 0.046;
+  const cy1 = (yKm - upperAdvY) * 0.046;
+  const warp1X = fbm4(cx1 + 2.4 + tMorph * 0.65, cy1 - 1.9 - tMorph * 0.42) - 0.5;
+  const warp1Y = fbm4(cx1 - 4.7 - tMorph * 0.48, cy1 + 3.6 + tMorph * 0.58) - 0.5;
+  const highDeck = fbm4(cx1 + warp1X * 1.75, cy1 + warp1Y * 1.75);
+
+  const cx2 = (xKm - lowAdvX * 0.78) * 0.088;
+  const cy2 = (yKm - lowAdvY * 0.78) * 0.088;
+  const lowCumulus = fbm4(cx2 - warp1Y * 1.15 + tMorph * 0.38, cy2 + warp1X * 1.15 - tMorph * 0.32);
+
+  let cloud = clamp((highDeck * 0.64 + lowCumulus * 0.36 - 0.34 + cloudBias) * 2.15, 0, 1);
+
+  // 2. Mesoscale Squall-Band & Convective Streamer Reflectivity (ZERO rigid circular blobs!)
   let dbz = 0;
-  for (let i = 0; i < cells.length; i += 1) {
-    const c = cells[i]!;
-    const cellX = c.x0Km + advX * c.speedMul;
-    const cellY = c.y0Km + advY * c.speedMul;
-    const dx = xKm - cellX;
-    const dy = yKm - cellY;
-    // Quick bounding cull
-    const maxR = Math.max(c.rxKm, c.ryKm) * 2.35;
+
+  // Subtle regional moisture streamer filaments so rain connects organically across the front
+  const fx = (xKm - lowAdvX * 0.85) * 0.068;
+  const fy = (yKm - lowAdvY * 0.85) * 0.068;
+  const curlX = (fbm4(fx + 6.2 + tMorph * 0.85, fy - 3.1 + tMorph * 0.45) - 0.5) * 14.5;
+  const curlY = (fbm4(fx - 2.8 - tMorph * 0.55, fy + 5.4 - tMorph * 0.75) - 0.5) * 14.5;
+
+  for (let i = 0; i < bands.length; i += 1) {
+    const b = bands[i]!;
+    // Curved/sheared storm-band motion + breathing lifecycle pulse (cells grow, peak & decay!)
+    const lifeWave = 0.84 + 0.24 * Math.sin(tMorph * 2.1 + b.lifePhase);
+    const bandShiftX = (ux * b.speedMul + px * b.crossDriftMul) * speedKmPerMin * timeMin;
+    const bandShiftY = (uy * b.speedMul + py * b.crossDriftMul) * speedKmPerMin * timeMin;
+    const bx = b.x0Km + bandShiftX;
+    const by = b.y0Km + bandShiftY;
+
+    // Apply local turbulent curl warp to distance -> bends straight bands into organic hooks & bow echoes!
+    const dx = xKm - bx + curlX * 0.72;
+    const dy = yKm - by + curlY * 0.72;
+    const maxR = Math.max(b.lenKm, b.widthKm) * 2.2;
     if (Math.abs(dx) > maxR || Math.abs(dy) > maxR) continue;
 
-    // Rotate into frontal alignment
-    const cosR = Math.cos(-c.rotRad);
-    const sinR = Math.sin(-c.rotRad);
-    const rx = dx * cosR - dy * sinR;
-    const ry = dx * sinR + dy * cosR;
+    // Rotate into elongated frontal band frame + gentle bow curvature along band length
+    const cosA = Math.cos(-b.angleRad);
+    const sinA = Math.sin(-b.angleRad);
+    const along = dx * cosA - dy * sinA;
+    const bowBend = (along * along) / (b.lenKm * b.lenKm * 2.8) * b.widthKm * 0.65;
+    const across = dx * sinA + dy * cosA - bowBend;
 
-    // Domain warp perimeter so rain bands have jagged, feathery, torn edges (zero oval look!)
-    const sx = (xKm - advX * c.speedMul) * 0.11;
-    const sy = (yKm - advY * c.speedMul) * 0.11;
-    const dwX = (fbm4(sx + i * 5.7, sy - i * 3.1) - 0.5) * c.rxKm * 0.78;
-    const dwY = (fbm4(sx - i * 2.9 + 8.3, sy + i * 4.7) - 0.5) * c.ryKm * 0.78;
+    // Asymmetric leading convective wall vs broad trailing stratiform rain shield
+    const nx = along / b.lenKm;
+    const ny = (across > 0 ? across * 1.32 : across * 0.78) / b.widthKm;
+    const dist2 = nx * nx + ny * ny;
 
-    const nx = (rx + dwX) / c.rxKm;
-    const ny = (ry + dwY) / c.ryKm;
-    // Asymmetric leading edge: steeper convective wall downwind (nx > 0), broader trailing stratiform tail (nx < 0)
-    const asymNx = nx > 0 ? nx * 1.24 : nx * 0.86;
-    const dist2 = asymNx * asymNx + ny * ny;
+    if (dist2 < 2.65) {
+      // Multi-scale evolving internal texture (continuously breaks up & reforms!)
+      const sx = (xKm - bandShiftX) * 0.095;
+      const sy = (yKm - bandShiftY) * 0.095;
+      const sheetNoise = fbm4(sx + i * 4.3 + tMorph * 0.9, sy - i * 2.7 - tMorph * 0.65);
+      const breakups = fbm4(sx * 2.2 - tMorph * 1.15 + 9.1, sy * 2.2 + tMorph * 0.85);
+      // Ridged convective updraft cells blooming & fading inside the frontal ribbon!
+      const cellRigA = ridgedNoise3(sx * 1.9 + tMorph * 0.95 + i * 2.1, sy * 1.9 - tMorph * 0.7);
+      const cellRigB = ridgedNoise3(sx * 2.5 - tMorph * 0.8 + 5.3, sy * 2.5 + tMorph * 1.05);
+      const corePulse = Math.pow(Math.max(cellRigA, cellRigB * 0.92), 2.05);
 
-    if (dist2 < 2.8) {
-      const stratiformEnv = Math.exp(-dist2 * 1.08);
-      const texture = fbm4(sx * 1.85 + 2.1, sy * 1.85 - 1.4);
-      const convectiveCore = Math.pow(ridgedNoise3(sx * 2.1 + i * 3.3, sy * 2.1 + 1.9), 2.1);
+      const env = Math.exp(-dist2 * 0.96);
+      // Tear ragged gaps & feathery streamers into the outer stratiform shield
+      const raggedMask = clamp((sheetNoise * 0.68 + breakups * 0.32 - 0.24) * 1.95, 0, 1.25);
+      const stratDbz = b.peakDbz * 0.72 * env * raggedMask * lifeWave;
 
-      // Broad 10-34 dBZ stratiform shield + vivid 40-60 dBZ embedded convective cores (yellow/orange/red!)
-      const stratDbz = c.peakDbz * 0.72 * stratiformEnv * (0.62 + texture * 0.65);
-      const coreEnv = Math.exp(-dist2 * 1.95);
-      const coreDbz = c.peakDbz * coreEnv * (0.86 + convectiveCore * 0.44);
+      // Sharp embedded yellow/orange/red convective cores aligned near the leading front
+      const coreEnv = Math.exp(-(nx * nx * 1.15 + (ny - 0.12) * (ny - 0.12) * 2.4));
+      const coreDbz = b.peakDbz * 1.08 * coreEnv * (0.48 + corePulse * 0.82) * lifeWave;
+
       const cellDbz = Math.max(stratDbz, coreDbz);
       if (cellDbz > dbz) dbz = cellDbz;
 
-      // Dense storm anvil thickens IR cloud deck right above rain cells
-      const anvilCloud = clamp(stratiformEnv * 0.95 + coreEnv * 0.45, 0, 1);
-      if (anvilCloud > cloud) cloud = anvilCloud;
+      const anvil = clamp(env * raggedMask * 0.92 + coreEnv * 0.45, 0, 1);
+      if (anvil > cloud) cloud = anvil;
     }
   }
 
-  // Keep circuit center honestly clear (0 dBZ) when live track rain is 0% at NOW
+  // Keep circuit center honestly clear (0 dBZ) when live track rain is 0% around NOW
   if (circuitDryGuard && Math.abs(timeMin) < 4) {
     const rTrack = Math.hypot(xKm, yKm);
     if (rTrack < 7.5) {
@@ -175,16 +210,19 @@ function sampleMeteoField(
   return { dbz: clamp(dbz, 0, 68), cloud };
 }
 
-/** Pre-bake Layer 0 + Layer 1: Authentic WGS84 Dark GIS Topographic Basemap */
+/** Pre-bake Layer 0 + Layer 1 at HiDPI Retina Resolution for razor-sharp cartography */
 function renderStaticBasemap(
   geo: CircuitRadarGeography,
   zoomKm: ZoomRangeKm,
+  dpr: number,
 ): HTMLCanvasElement {
   const off = document.createElement('canvas');
-  off.width = CANVAS_W;
-  off.height = CANVAS_H;
+  off.width = Math.round(CANVAS_W * dpr);
+  off.height = Math.round(CANVAS_H * dpr);
   const ctx = off.getContext('2d');
   if (!ctx) return off;
+
+  ctx.scale(dpr, dpr);
 
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
@@ -192,7 +230,7 @@ function renderStaticBasemap(
   const toX = (dxKm: number) => cx + dxKm * pxPerKm;
   const toY = (dyKm: number) => cy - dyKm * pxPerKm;
 
-  // 1. Neutral dark charcoal landmass base + subtle NW-lit elevation hillshade
+  // 1. Dark neutral terrain + NW directional hillshade
   const hw = 170;
   const hh = 98;
   const hillCanvas = document.createElement('canvas');
@@ -226,7 +264,6 @@ function renderStaticBasemap(
         const e0 = evalElev(dxKm, dyKm);
         const ex = evalElev(dxKm + eps, dyKm);
         const ey = evalElev(dxKm, dyKm + eps);
-        // Subtle NW directional hillshade
         const slope = ((ey - e0) - (ex - e0)) * 2.2;
         const shade = clamp(18 + e0 * 11 + slope * 14, 11, 36);
         const idx = (py * hw + px) * 4;
@@ -243,7 +280,6 @@ function renderStaticBasemap(
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 
-  // 2. Subtle Urban Area Footprints around major cities
   for (const city of geo.cities) {
     if (!city.major) continue;
     const ux = toX(city.dxKm);
@@ -258,7 +294,6 @@ function renderStaticBasemap(
     ctx.fill();
   }
 
-  // 3. Sea / Ocean Water Polygon (Monaco Mediterranean Sea)
   if (geo.seaPolygon && geo.seaPolygon.length > 2) {
     ctx.save();
     ctx.beginPath();
@@ -272,7 +307,6 @@ function renderStaticBasemap(
     ctx.restore();
   }
 
-  // 4. Coastline crisp stroke
   if (geo.coastline && geo.coastline.length > 1) {
     ctx.save();
     ctx.beginPath();
@@ -286,7 +320,6 @@ function renderStaticBasemap(
     ctx.restore();
   }
 
-  // 5. Major Rivers (Rhine, Neckar, Danube, Great Ouse, Var)
   for (const river of geo.rivers) {
     ctx.save();
     ctx.beginPath();
@@ -305,7 +338,6 @@ function renderStaticBasemap(
     ctx.restore();
   }
 
-  // 6. Motorways / Autobahns + subtle route shields
   for (const road of geo.highways) {
     ctx.save();
     ctx.beginPath();
@@ -313,22 +345,22 @@ function renderStaticBasemap(
       if (idx === 0) ctx.moveTo(toX(dx), toY(dy));
       else ctx.lineTo(toX(dx), toY(dy));
     });
-    ctx.strokeStyle = 'rgba(120, 113, 108, 0.36)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(120, 113, 108, 0.38)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
     if (road.label && road.points.length >= 3) {
       const mid = road.points[Math.floor(road.points.length / 2)]!;
       const mx = toX(mid[0]);
       const my = toY(mid[1]);
-      if (mx > 30 && mx < CANVAS_W - 30 && my > 30 && my < CANVAS_H - 30) {
+      if (mx > 32 && mx < CANVAS_W - 32 && my > 44 && my < CANVAS_H - 34) {
         ctx.fillStyle = '#18181b';
-        ctx.strokeStyle = 'rgba(161, 161, 170, 0.38)';
+        ctx.strokeStyle = 'rgba(161, 161, 170, 0.42)';
         ctx.lineWidth = 0.9;
-        ctx.fillRect(mx - 11, my - 6, 22, 12);
-        ctx.strokeRect(mx - 11, my - 6, 22, 12);
-        ctx.fillStyle = '#a1a1aa';
-        ctx.font = 'bold 8px monospace';
+        ctx.fillRect(mx - 12, my - 6.5, 24, 13);
+        ctx.strokeRect(mx - 12, my - 6.5, 24, 13);
+        ctx.fillStyle = '#d4d4d8';
+        ctx.font = 'bold 8.5px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(road.label, mx, my + 3);
       }
@@ -336,22 +368,21 @@ function renderStaticBasemap(
     ctx.restore();
   }
 
-  // 7. WGS84 Lat/Lon Graticule Grid
   const stepDeg = zoomKm <= 15 ? 0.05 : zoomKm <= 35 ? 0.1 : 0.25;
   const cosLat = Math.cos((geo.lat * Math.PI) / 180);
   const halfLatSpan = (CANVAS_H / 2 / pxPerKm) / 110.574;
   const halfLonSpan = (CANVAS_W / 2 / pxPerKm) / (111.32 * cosLat);
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)';
   ctx.lineWidth = 0.8;
-  ctx.font = '8.5px monospace';
-  ctx.fillStyle = 'rgba(161, 161, 170, 0.55)';
+  ctx.font = '9px monospace';
+  ctx.fillStyle = 'rgba(161, 161, 170, 0.62)';
 
   const minLat = Math.floor((geo.lat - halfLatSpan) / stepDeg) * stepDeg;
   for (let lat = minLat; lat <= geo.lat + halfLatSpan; lat += stepDeg) {
     const py = toY((lat - geo.lat) * 110.574);
-    if (py < 18 || py > CANVAS_H - 18) continue;
+    if (py < 42 || py > CANVAS_H - 30) continue;
     ctx.beginPath();
     ctx.moveTo(0, py);
     ctx.lineTo(CANVAS_W, py);
@@ -362,13 +393,13 @@ function renderStaticBasemap(
   const minLon = Math.floor((geo.lon - halfLonSpan) / stepDeg) * stepDeg;
   for (let lon = minLon; lon <= geo.lon + halfLonSpan; lon += stepDeg) {
     const px = toX((lon - geo.lon) * 111.32 * cosLat);
-    if (px < 40 || px > CANVAS_W - 40) continue;
+    if (px < 48 || px > CANVAS_W - 48) continue;
     ctx.beginPath();
     ctx.moveTo(px, 0);
     ctx.lineTo(px, CANVAS_H);
     ctx.stroke();
     const h = lon >= 0 ? 'E' : 'W';
-    ctx.fillText(`${Math.abs(lon).toFixed(2)}°${h}`, px + 3, CANVAS_H - 6);
+    ctx.fillText(`${Math.abs(lon).toFixed(2)}°${h}`, px + 3, CANVAS_H - 28);
   }
   ctx.restore();
 
@@ -383,11 +414,12 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
   const [showWind, setShowWind] = useState(true);
   const [showTracks, setShowTracks] = useState(true);
   const [forecastMin, setForecastMin] = useState(0); // -15m .. +30m (0 = LIVE NOW)
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true); // Live dynamic radar evolution on by default!
   const [probe, setProbe] = useState<CursorProbe | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sweepRef = useRef(0);
+  const morphPhaseRef = useRef(0);
   const windParticlesRef = useRef<WindParticle[]>([]);
   const basemapRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
   const meteoLayerRef = useRef<{ key: string; cloudCanvas: HTMLCanvasElement; radarCanvas: HTMLCanvasElement } | null>(null);
@@ -419,10 +451,10 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     const pressureHpa = Math.round(1017 - weather.rainIntensity * 11 - (weatherForecast.rainTrend === 'wetting' ? 4 : 0));
     const vcpMode =
       weather.rainIntensity > 0.35
-        ? 'VCP 12 · CONVECTIVE'
+        ? 'VCP 12 · 强对流模式'
         : weather.rainIntensity > 0.05 || weatherForecast.rainTrend === 'wetting'
-          ? 'VCP 215 · PRECIP'
-          : 'VCP 35 · REGIONAL';
+          ? 'VCP 215 · 降水扫描'
+          : 'VCP 35 · 区域监测';
     return {
       motionDeg,
       motionRad,
@@ -438,7 +470,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     };
   }, [geo, track.avgWetness, weather.rainIntensity, weather.airTempC, weatherForecast.rainTrend]);
 
-  // 6-slot forecast strictly derived from observation (zero hidden schedule leak)
   const forecastSlots = useMemo<RadarForecastSlot[]>(() => {
     const [minPct, maxPct] = weatherForecast.rainRangePct;
     const midPct = (minPct + maxPct) / 2;
@@ -463,200 +494,181 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     });
   }, [weather.rainIntensity, weatherForecast]);
 
-  // Regional Mesoscale Storm Cells (ALWAYS authentic & physically honest!)
-  // - Wet/wetting: primary convective front directly over or approaching circuit
-  // - Dry/drying window (e.g. Hockenheim L25): departing rain band downwind + upwind peripheral cells 18-36km away,
-  //   keeping the circuit center accurately clear (0 dBZ) while showing genuine regional weather!
-  const mesoscaleCells = useMemo<MesoscaleCell[]>(() => {
+  // Elongated Frontal Rain Bands & Embedded Convective Streamers (NOT isolated circles!)
+  const rainBands = useMemo<RainBandSpec[]>(() => {
     const { ux, uy, motionRad } = meteo;
-    const px = -uy; // perpendicular left vector
+    const px = -uy;
     const py = ux;
     const rainNow = weather.rainIntensity;
     const wetting = weatherForecast.rainTrend === 'wetting';
     const drying = weatherForecast.rainTrend === 'drying' || (rainNow < 0.05 && track.avgWetness > 0.08);
+    // Frontal ribbon lies roughly 65° across wind direction (true baroclinic front orientation!)
+    const frontAngle = motionRad + 1.12;
 
     if (rainNow >= 0.05) {
-      // Active rain over circuit!
-      const peakMain = Math.round(clamp(38 + rainNow * 24, 38, 62));
+      const peakMain = Math.round(clamp(40 + rainNow * 22, 40, 62));
       return [
         {
           id: 'H1',
-          x0Km: -ux * 2.5 + px * 1.5,
-          y0Km: -uy * 2.5 + py * 1.5,
-          rxKm: 13.5,
-          ryKm: 7.5,
-          rotRad: motionRad - 0.18,
+          x0Km: -ux * 2 + px * 2,
+          y0Km: -uy * 2 + py * 2,
+          lenKm: 28,
+          widthKm: 9.5,
+          angleRad: frontAngle,
           peakDbz: peakMain,
-          cloudTopKm: Number((7.5 + rainNow * 4.8).toFixed(1)),
-          speedMul: 1.0,
+          cloudTopKm: Number((8.2 + rainNow * 4.2).toFixed(1)),
+          speedMul: 0.95,
+          crossDriftMul: 0.14,
+          lifePhase: 0.4,
           tracked: true,
         },
         {
           id: 'M2',
-          x0Km: -ux * 19 + px * 9.5,
-          y0Km: -uy * 19 + py * 9.5,
-          rxKm: 15.0,
-          ryKm: 8.5,
-          rotRad: motionRad + 0.12,
-          peakDbz: Math.max(28, peakMain - 6),
-          cloudTopKm: Number((6.8 + rainNow * 3.8).toFixed(1)),
-          speedMul: 0.92,
+          x0Km: -ux * 18 + px * 11,
+          y0Km: -uy * 18 + py * 11,
+          lenKm: 24,
+          widthKm: 8.5,
+          angleRad: frontAngle - 0.25,
+          peakDbz: Math.max(34, peakMain - 5),
+          cloudTopKm: 9.1,
+          speedMul: 0.82,
+          crossDriftMul: -0.18,
+          lifePhase: 2.1,
           tracked: true,
         },
         {
           id: 'C4',
-          x0Km: ux * 18 - px * 12,
-          y0Km: uy * 18 - py * 12,
-          rxKm: 12.0,
-          ryKm: 7.0,
-          rotRad: motionRad - 0.1,
-          peakDbz: Math.max(26, peakMain - 10),
-          cloudTopKm: 7.2,
+          x0Km: ux * 16 - px * 14,
+          y0Km: uy * 16 - py * 14,
+          lenKm: 22,
+          widthKm: 7.8,
+          angleRad: frontAngle + 0.18,
+          peakDbz: Math.max(32, peakMain - 8),
+          cloudTopKm: 7.8,
           speedMul: 1.08,
+          crossDriftMul: 0.12,
+          lifePhase: 4.0,
           tracked: true,
-        },
-        {
-          id: 'S7',
-          x0Km: -ux * 29 - px * 14,
-          y0Km: -uy * 29 - py * 14,
-          rxKm: 16.0,
-          ryKm: 9.0,
-          rotRad: motionRad,
-          peakDbz: Math.max(24, peakMain - 12),
-          cloudTopKm: 6.4,
-          speedMul: 0.88,
-          tracked: false,
         },
       ];
     }
 
     if (wetting) {
-      // Approaching rain front upwind heading straight toward the circuit!
-      const leadDist = Math.max(10, Math.min(22, weatherForecast.horizonMin * 1.1));
-      const peakLead = Math.round(clamp(36 + (weatherForecast.rainRangePct[1] / 100) * 22, 36, 58));
+      const leadDist = Math.max(10, Math.min(22, weatherForecast.horizonMin * 1.05));
+      const peakLead = Math.round(clamp(40 + (weatherForecast.rainRangePct[1] / 100) * 20, 40, 58));
       return [
         {
           id: 'H1',
-          x0Km: -ux * leadDist - px * 1.5,
-          y0Km: -uy * leadDist - py * 1.5,
-          rxKm: 14.5,
-          ryKm: 8.5,
-          rotRad: motionRad - 0.25,
+          x0Km: -ux * leadDist,
+          y0Km: -uy * leadDist,
+          lenKm: 32,
+          widthKm: 10.5,
+          angleRad: frontAngle,
           peakDbz: peakLead,
-          cloudTopKm: 10.6,
-          speedMul: 1.05,
+          cloudTopKm: 10.8,
+          speedMul: 1.02,
+          crossDriftMul: 0.10,
+          lifePhase: 0.6,
           tracked: true,
         },
         {
           id: 'M2',
-          x0Km: -ux * (leadDist + 16) + px * 11,
-          y0Km: -uy * (leadDist + 16) + py * 11,
-          rxKm: 17.0,
-          ryKm: 10.0,
-          rotRad: motionRad + 0.15,
-          peakDbz: Math.max(30, peakLead - 6),
-          cloudTopKm: 9.4,
-          speedMul: 0.96,
-          tracked: true,
-        },
-        {
-          id: 'C4',
-          x0Km: -ux * (leadDist - 3) + px * 18,
-          y0Km: -uy * (leadDist - 3) + py * 18,
-          rxKm: 11.0,
-          ryKm: 6.5,
-          rotRad: motionRad - 0.12,
-          peakDbz: 38,
-          cloudTopKm: 8.2,
-          speedMul: 1.0,
+          x0Km: -ux * (leadDist + 16) + px * 10,
+          y0Km: -uy * (leadDist + 16) + py * 10,
+          lenKm: 26,
+          widthKm: 9.0,
+          angleRad: frontAngle - 0.2,
+          peakDbz: Math.max(36, peakLead - 5),
+          cloudTopKm: 9.5,
+          speedMul: 0.88,
+          crossDriftMul: -0.15,
+          lifePhase: 2.8,
           tracked: true,
         },
       ];
     }
 
-    // Dry or drying window (e.g. Hockenheim L25 brief dry break):
-    // Departing shower band downwind + regional convective cells upwind/flanking across 16-36km radius!
-    const departBoost = drying ? 10 : 4;
+    // Dry / drying interlude (e.g. Hockenheim L25): elongated departing frontal band downwind + approaching ragged squall band upwind!
+    const boost = drying ? 8 : 3;
     return [
       {
         id: 'D1',
-        x0Km: ux * 16.5 + px * 4.5,
-        y0Km: uy * 16.5 + py * 4.5,
-        rxKm: 13.5,
-        ryKm: 7.8,
-        rotRad: motionRad - 0.2,
-        peakDbz: 42 + departBoost,
-        cloudTopKm: 9.4,
-        speedMul: 1.04,
+        x0Km: ux * 17.5 + px * 5.0,
+        y0Km: uy * 17.5 + py * 5.0,
+        lenKm: 29,
+        widthKm: 9.0,
+        angleRad: frontAngle - 0.18,
+        peakDbz: 44 + boost,
+        cloudTopKm: 9.6,
+        speedMul: 0.96,
+        crossDriftMul: 0.16,
+        lifePhase: 0.8,
         tracked: true,
       },
       {
         id: 'W3',
-        x0Km: -ux * 25.0 - px * 12.0,
-        y0Km: -uy * 25.0 - py * 12.0,
-        rxKm: 14.0,
-        ryKm: 8.2,
-        rotRad: motionRad + 0.16,
-        peakDbz: 46 + Math.round(departBoost * 0.6),
-        cloudTopKm: 10.2,
-        speedMul: 0.9,
+        x0Km: -ux * 23.0 - px * 8.5,
+        y0Km: -uy * 23.0 - py * 8.5,
+        lenKm: 26,
+        widthKm: 8.8,
+        angleRad: frontAngle + 0.14,
+        peakDbz: 46 + Math.round(boost * 0.6),
+        cloudTopKm: 10.4,
+        speedMul: 0.84,
+        crossDriftMul: -0.18,
+        lifePhase: 2.5,
         tracked: true,
       },
       {
         id: 'N5',
-        x0Km: ux * 7.5 + px * 21.5,
-        y0Km: uy * 7.5 + py * 21.5,
-        rxKm: 11.5,
-        ryKm: 6.5,
-        rotRad: motionRad - 0.1,
-        peakDbz: 34,
-        cloudTopKm: 7.1,
-        speedMul: 0.96,
+        x0Km: -ux * 6.0 + px * 22.0,
+        y0Km: -uy * 6.0 + py * 22.0,
+        lenKm: 22,
+        widthKm: 7.4,
+        angleRad: frontAngle - 0.3,
+        peakDbz: 38,
+        cloudTopKm: 7.6,
+        speedMul: 1.05,
+        crossDriftMul: -0.12,
+        lifePhase: 4.4,
         tracked: true,
-      },
-      {
-        id: 'S8',
-        x0Km: -ux * 18.0 + px * 19.0,
-        y0Km: -uy * 18.0 + py * 19.0,
-        rxKm: 12.0,
-        ryKm: 6.8,
-        rotRad: motionRad + 0.22,
-        peakDbz: 31,
-        cloudTopKm: 6.5,
-        speedMul: 0.85,
-        tracked: false,
       },
     ];
   }, [meteo, weather.rainIntensity, track.avgWetness, weatherForecast]);
 
   const circuitDryGuard = weather.rainIntensity < 0.04;
-  const cloudBias = clamp(track.avgWetness * 0.18 + weather.rainIntensity * 0.28 + (weatherForecast.rainTrend === 'wetting' ? 0.14 : 0.06), 0.04, 0.36);
-
-  // Sample track center at current scrubber time for live HUD readout
-  const trackCenterSample = useMemo(() => {
-    return sampleMeteoField(
-      0,
-      0,
-      forecastMin,
-      meteo.ux,
-      meteo.uy,
-      meteo.speedKmPerMin,
-      mesoscaleCells,
-      cloudBias,
-      circuitDryGuard,
-    );
-  }, [forecastMin, meteo, mesoscaleCells, cloudBias, circuitDryGuard]);
-
-  const regionalMaxDbz = useMemo(
-    () => Math.max(Math.round(trackCenterSample.dbz), ...mesoscaleCells.map((c) => c.peakDbz)),
-    [trackCenterSample.dbz, mesoscaleCells],
+  const cloudBias = clamp(
+    track.avgWetness * 0.18 + weather.rainIntensity * 0.28 + (weatherForecast.rainTrend === 'wetting' ? 0.14 : 0.07),
+    0.06,
+    0.36,
   );
 
-  // Initialize wind particles once
+  const trackCenterSample = useMemo(
+    () =>
+      sampleDynamicMeteoField(
+        0,
+        0,
+        forecastMin,
+        morphPhaseRef.current,
+        meteo.ux,
+        meteo.uy,
+        meteo.speedKmPerMin,
+        rainBands,
+        cloudBias,
+        circuitDryGuard,
+      ),
+    [forecastMin, meteo, rainBands, cloudBias, circuitDryGuard],
+  );
+
+  const regionalMaxDbz = useMemo(
+    () => Math.max(Math.round(trackCenterSample.dbz), ...rainBands.map((b) => b.peakDbz)),
+    [trackCenterSample.dbz, rainBands],
+  );
+
   useEffect(() => {
     if (windParticlesRef.current.length === 0) {
       const arr: WindParticle[] = [];
-      for (let i = 0; i < 125; i += 1) {
+      for (let i = 0; i < 120; i += 1) {
         arr.push({
           x: Math.random() * CANVAS_W,
           y: Math.random() * CANVAS_H,
@@ -668,7 +680,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
     }
   }, []);
 
-  // Main 60fps animation loop (lightweight composite over cached basemap + cached meteorological field!)
+  // HiDPI 60fps Composite Loop with Continuously Morphing Clouds & Rain Bands!
   useEffect(() => {
     if (!open) return;
     let rafId = 0;
@@ -678,10 +690,12 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       const dt = Math.min(0.08, (now - last) / 1000);
       last = now;
       sweepRef.current = (sweepRef.current + dt * 34) % 360;
+      // Continuous organic atmospheric morphing (always alive, never frozen stickers!)
+      morphPhaseRef.current += dt * (playing ? 1.15 : 0.38);
 
       if (playing) {
         setForecastMin((prev) => {
-          const next = prev + dt * 4.5;
+          const next = prev + dt * 2.6;
           return next > 30 ? -15 : next;
         });
       }
@@ -696,10 +710,17 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         rafId = window.requestAnimationFrame(frame);
         return;
       }
-      if (canvas.width !== CANVAS_W || canvas.height !== CANVAS_H) {
-        canvas.width = CANVAS_W;
-        canvas.height = CANVAS_H;
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.round(CANVAS_W * dpr);
+      const targetH = Math.round(CANVAS_H * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
 
       const cx = CANVAS_W / 2;
       const cy = CANVAS_H / 2;
@@ -707,22 +728,23 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       const toX = (dxKm: number) => cx + dxKm * pxPerKm;
       const toY = (dyKm: number) => cy - dyKm * pxPerKm;
 
-      // L0 + L1: Cached Dark WGS84 Topographic Basemap
-      const baseKey = `${geo.id}:${zoomKm}`;
+      // L0 + L1: Cached Retina Dark WGS84 Topographic Basemap
+      const baseKey = `${geo.id}:${zoomKm}:${dpr}`;
       if (!basemapRef.current || basemapRef.current.key !== baseKey) {
-        basemapRef.current = { key: baseKey, canvas: renderStaticBasemap(geo, zoomKm) };
+        basemapRef.current = { key: baseKey, canvas: renderStaticBasemap(geo, zoomKm, dpr) };
       }
-      ctx.drawImage(basemapRef.current.canvas, 0, 0);
+      ctx.drawImage(basemapRef.current.canvas, 0, 0, CANVAS_W, CANVAS_H);
 
-      // L2 + L3: Cached IR Satellite Cloud Deck + Serrated Polar/Mosaic Doppler Reflectivity
-      const timeStep = Math.round(forecastMin * 2) / 2;
-      const cellSig = mesoscaleCells.map((c) => `${c.id}:${c.peakDbz}:${c.x0Km.toFixed(0)}`).join('|');
-      const meteoKey = `${geo.id}:${zoomKm}:${timeStep}:${product}:${cloudBias.toFixed(2)}:${circuitDryGuard}:${cellSig}`;
+      // L2 + L3: Dynamic Morphing IR Cloud Deck + Serrated Doppler Rain Bands (re-synthesized ~6 Hz for silky organic evolution!)
+      const timeBucket = Math.round(forecastMin * 2.5) / 2.5;
+      const morphBucket = Math.floor(morphPhaseRef.current * 4) / 4;
+      const bandSig = rainBands.map((b) => `${b.id}:${b.peakDbz}`).join('|');
+      const meteoKey = `${geo.id}:${zoomKm}:${timeBucket}:${morphBucket}:${product}:${cloudBias.toFixed(2)}:${circuitDryGuard}:${bandSig}`;
 
       if (!meteoLayerRef.current || meteoLayerRef.current.key !== meteoKey) {
         const cloudCanvas = document.createElement('canvas');
-        cloudCanvas.width = 170;
-        cloudCanvas.height = 98;
+        cloudCanvas.width = 168;
+        cloudCanvas.height = 96;
         const cctx = cloudCanvas.getContext('2d');
 
         const radarCanvas = document.createElement('canvas');
@@ -731,20 +753,20 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         const rctx = radarCanvas.getContext('2d');
 
         if (cctx && rctx) {
-          // L2: Smooth geostationary IR 10.8um cloud layer
           const cImg = cctx.createImageData(cloudCanvas.width, cloudCanvas.height);
           for (let py = 0; py < cloudCanvas.height; py += 1) {
             const dyKm = (cy - ((py + 0.5) / cloudCanvas.height) * CANVAS_H) / pxPerKm;
             for (let px = 0; px < cloudCanvas.width; px += 1) {
               const dxKm = (((px + 0.5) / cloudCanvas.width) * CANVAS_W - cx) / pxPerKm;
-              const { cloud } = sampleMeteoField(
+              const { cloud } = sampleDynamicMeteoField(
                 dxKm,
                 dyKm,
-                timeStep,
+                timeBucket,
+                morphBucket,
                 meteo.ux,
                 meteo.uy,
                 meteo.speedKmPerMin,
-                mesoscaleCells,
+                rainBands,
                 cloudBias,
                 circuitDryGuard,
               );
@@ -753,7 +775,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
                 const lum = Math.round(115 + cloud * 135);
                 const alpha = product === 'ir_satellite'
                   ? Math.round(clamp(cloud * 235, 0, 240))
-                  : Math.round(clamp(cloud * 112, 0, 118));
+                  : Math.round(clamp(cloud * 108, 0, 114));
                 cImg.data[idx] = lum;
                 cImg.data[idx + 1] = Math.min(255, lum + 4);
                 cImg.data[idx + 2] = Math.min(255, lum + 10);
@@ -763,26 +785,26 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           }
           cctx.putImageData(cImg, 0, 0);
 
-          // L3: High-resolution serrated Doppler Radar Echo Mosaic (250m-500m bins)
           const rImg = rctx.createImageData(FIELD_W, FIELD_H);
           for (let py = 0; py < FIELD_H; py += 1) {
             const dyKm = (cy - ((py + 0.5) / FIELD_H) * CANVAS_H) / pxPerKm;
             for (let px = 0; px < FIELD_W; px += 1) {
               const dxKm = (((px + 0.5) / FIELD_W) * CANVAS_W - cx) / pxPerKm;
-              const { dbz } = sampleMeteoField(
+              const { dbz } = sampleDynamicMeteoField(
                 dxKm,
                 dyKm,
-                timeStep,
+                timeBucket,
+                morphBucket,
                 meteo.ux,
                 meteo.uy,
                 meteo.speedKmPerMin,
-                mesoscaleCells,
+                rainBands,
                 cloudBias,
                 circuitDryGuard,
               );
               const effDbz =
                 product === 'ir_satellite'
-                  ? (dbz >= 36 ? dbz : 0) // Highlight only intense convective cores on IR mode
+                  ? (dbz >= 36 ? dbz : 0)
                   : product === 'precip_rate'
                     ? (dbz >= 20 ? dbz * 1.05 : 0)
                     : dbz;
@@ -806,17 +828,16 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         ctx.restore();
       }
 
-      // Crisp serrated meteorological grid cells (NO blurry Gaussian smear!)
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(meteoLayerRef.current.radarCanvas, 0, 0, CANVAS_W, CANVAS_H);
       ctx.restore();
 
-      // L4: Animated Windy-Style Wind Streamlines
+      // L4: Animated Wind Streamlines
       if (showWind) {
         ctx.save();
         const vx = meteo.ux * (22 + meteo.speedKph * 0.9);
-        const vy = -meteo.uy * (22 + meteo.speedKph * 0.9); // canvas +y is South
+        const vy = -meteo.uy * (22 + meteo.speedKph * 0.9);
         ctx.lineWidth = 1.1;
         for (const p of windParticlesRef.current) {
           p.age += dt * 32;
@@ -825,7 +846,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
             p.y = Math.random() * CANVAS_H;
             p.age = 0;
           }
-          const curl = Math.sin(p.x * 0.015 + p.y * 0.015) * 6;
+          const curl = Math.sin(p.x * 0.015 + p.y * 0.015 + morphPhaseRef.current) * 8;
           const nx = p.x + (vx + curl) * dt;
           const ny = p.y + (vy - curl * 0.6) * dt;
           const lifeAlpha = Math.sin((p.age / p.maxAge) * Math.PI) * 0.42;
@@ -840,7 +861,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         ctx.restore();
       }
 
-      // L5: True Linear Metric Range Rings + Subtle Live Doppler Scan Arm
+      // L5: Linear Range Rings + Subtle Doppler Scan Arm
       const ringSet: number[] = zoomKm === 15 ? [5, 10, 15] : zoomKm === 35 ? [10, 20, 30] : [15, 30, 50];
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.17)';
@@ -850,14 +871,11 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         ctx.beginPath();
         ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(212, 212, 216, 0.78)';
-        ctx.font = 'bold 8.5px monospace';
-        const lx = cx + rPx * 0.707 + 3;
-        const ly = cy - rPx * 0.707 - 2;
-        ctx.fillText(`${rKm}km`, lx, ly);
+        ctx.fillStyle = 'rgba(228, 228, 231, 0.82)';
+        ctx.font = 'bold 9.5px monospace';
+        ctx.fillText(`${rKm}km`, cx + rPx * 0.707 + 3, cy - rPx * 0.707 - 2);
       }
 
-      // Subtle 1px scan arm + faint 14° trailing glow (RadarScope / FIA authentic!)
       const maxRingPx = ringSet[ringSet.length - 1]! * pxPerKm;
       const sweepRad = ((sweepRef.current - 90) * Math.PI) / 180;
       const grad = ctx.createConicGradient(sweepRad - 0.25, cx, cy);
@@ -876,7 +894,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       ctx.stroke();
       ctx.restore();
 
-      // L6: Real F1 Circuit Outline (ALWAYS ABOVE RAIN!) + Sector Wetness Probes
+      // L6: Crisp Circuit Outline
       const pts = track.trackPoints;
       if (pts.length > 2) {
         let minX = Infinity;
@@ -889,7 +907,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           if (pt.y < minY) minY = pt.y;
           if (pt.y > maxY) maxY = pt.y;
         }
-        // Scale track cleanly: recognizable close-up in 15km, tactical footprint in 35km/65km
         const targetSpanPx = zoomKm === 15 ? 118 : zoomKm === 35 ? 64 : 38;
         const scale = targetSpanPx / Math.max(1, Math.max(maxX - minX, maxY - minY));
         const midX = (minX + maxX) / 2;
@@ -897,7 +914,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         const rot = geo.trackNorthRotRad ?? 0;
         const cosT = Math.cos(rot);
         const sinT = Math.sin(rot);
-
         const mapPt = (p: { x: number; y: number }): [number, number] => {
           const lx = (p.x - midX) * scale;
           const ly = (p.y - midY) * scale;
@@ -920,7 +936,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         ctx.lineWidth = 2.1;
         ctx.stroke();
 
-        // Circuit center red crosshair marker
         ctx.strokeStyle = '#e10600';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -934,39 +949,44 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
             ctx.fillStyle = 'rgba(9, 9, 11, 0.9)';
             ctx.strokeStyle = wetPct >= 30 ? '#38bdf8' : 'rgba(255,255,255,0.45)';
             ctx.lineWidth = 1;
-            ctx.fillRect(sx - 20, sy - 8, 40, 14);
-            ctx.strokeRect(sx - 20, sy - 8, 40, 14);
+            ctx.fillRect(sx - 21, sy - 8, 42, 15);
+            ctx.strokeRect(sx - 21, sy - 8, 42, 15);
             ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 8.5px monospace';
+            ctx.font = 'bold 9.5px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText(`S${sIdx + 1} ${wetPct}%`, sx, sy + 2);
+            ctx.fillText(`S${sIdx + 1} ${wetPct}%`, sx, sy + 2.5);
           });
         }
         ctx.restore();
       }
 
-      // L7: SCIT Storm Cell Centroids, Forecast Cones (+10m/+20m/+30m) & Tags
+      // L7: SCIT Storm Band Centroids & Curved Forecast Cones (track tag boxes so city labels never overlap!)
+      const occupied: Array<[number, number, number, number]> = [
+        [cx - 34, cy - 24, cx + 34, cy + 24],
+      ];
       if (showTracks) {
-        const advX = meteo.ux * meteo.speedKmPerMin * forecastMin;
-        const advY = meteo.uy * meteo.speedKmPerMin * forecastMin;
-        for (const c of mesoscaleCells) {
-          if (!c.tracked) continue;
-          const cxKm = c.x0Km + advX * c.speedMul;
-          const cyKm = c.y0Km + advY * c.speedMul;
+        const pxV = -meteo.uy;
+        const pyV = meteo.ux;
+        for (const b of rainBands) {
+          if (!b.tracked) continue;
+          const vxKm = (meteo.ux * b.speedMul + pxV * b.crossDriftMul) * meteo.speedKmPerMin;
+          const vyKm = (meteo.uy * b.speedMul + pyV * b.crossDriftMul) * meteo.speedKmPerMin;
+          const cxKm = b.x0Km + vxKm * forecastMin;
+          const cyKm = b.y0Km + vyKm * forecastMin;
           const sx = toX(cxKm);
           const sy = toY(cyKm);
-          if (sx < 14 || sx > CANVAS_W - 14 || sy < 14 || sy > CANVAS_H - 14) continue;
+          if (sx < 16 || sx > CANVAS_W - 16 || sy < 44 || sy > CANVAS_H - 34) continue;
 
-          const dist30Km = meteo.speedKmPerMin * 30 * c.speedMul;
-          const endX = toX(cxKm + meteo.ux * dist30Km);
-          const endY = toY(cyKm + meteo.uy * dist30Km);
+          const moveAngle = Math.atan2(vyKm, vxKm);
+          const dist30Km = Math.hypot(vxKm, vyKm) * 30;
+          const endX = toX(cxKm + vxKm * 30);
+          const endY = toY(cyKm + vyKm * 30);
 
-          // Expanding uncertainty cone (±13°)
           const coneSpread = 0.22;
-          const ex1 = toX(cxKm + Math.cos(meteo.motionRad + coneSpread) * dist30Km);
-          const ey1 = toY(cyKm + Math.sin(meteo.motionRad + coneSpread) * dist30Km);
-          const ex2 = toX(cxKm + Math.cos(meteo.motionRad - coneSpread) * dist30Km);
-          const ey2 = toY(cyKm + Math.sin(meteo.motionRad - coneSpread) * dist30Km);
+          const ex1 = toX(cxKm + Math.cos(moveAngle + coneSpread) * dist30Km);
+          const ey1 = toY(cyKm + Math.sin(moveAngle + coneSpread) * dist30Km);
+          const ex2 = toX(cxKm + Math.cos(moveAngle - coneSpread) * dist30Km);
+          const ey2 = toY(cyKm + Math.sin(moveAngle - coneSpread) * dist30Km);
 
           ctx.save();
           ctx.fillStyle = 'rgba(250, 204, 21, 0.11)';
@@ -977,8 +997,8 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           ctx.closePath();
           ctx.fill();
 
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
-          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+          ctx.lineWidth = 1.2;
           ctx.setLineDash([4, 3]);
           ctx.beginPath();
           ctx.moveTo(sx, sy);
@@ -986,18 +1006,15 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // +10m / +20m / +30m forecast dots
           for (const mStep of [10, 20, 30]) {
-            const dk = meteo.speedKmPerMin * mStep * c.speedMul;
-            const mx = toX(cxKm + meteo.ux * dk);
-            const my = toY(cyKm + meteo.uy * dk);
+            const mx = toX(cxKm + vxKm * mStep);
+            const my = toY(cyKm + vyKm * mStep);
             ctx.fillStyle = '#fde047';
             ctx.beginPath();
             ctx.arc(mx, my, 2.3, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // SCIT White Diamond Centroid
           ctx.fillStyle = '#09090b';
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
@@ -1010,67 +1027,60 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           ctx.fill();
           ctx.stroke();
 
-          // High-contrast SCIT Tag
-          const tagW = 94;
+          const tagW = 104;
           const tagX = clamp(sx + 8, 8, CANVAS_W - tagW - 8);
-          const tagY = clamp(sy - 18, 34, CANVAS_H - 24);
-          ctx.fillStyle = 'rgba(9, 9, 11, 0.9)';
-          ctx.fillRect(tagX, tagY, tagW, 16);
-          ctx.strokeStyle = c.peakDbz >= 45 ? '#fd9500' : c.peakDbz >= 35 ? '#facc15' : '#22c55e';
+          const tagY = clamp(sy - 18, 42, CANVAS_H - 36);
+          ctx.fillStyle = 'rgba(9, 9, 11, 0.92)';
+          ctx.fillRect(tagX, tagY, tagW, 17);
+          ctx.strokeStyle = b.peakDbz >= 45 ? '#fd9500' : b.peakDbz >= 35 ? '#facc15' : '#22c55e';
           ctx.lineWidth = 1;
-          ctx.strokeRect(tagX, tagY, tagW, 16);
+          ctx.strokeRect(tagX, tagY, tagW, 17);
           ctx.fillStyle = '#f4f4f5';
-          ctx.font = 'bold 8.5px monospace';
+          ctx.font = 'bold 9.5px monospace';
           ctx.textAlign = 'left';
-          ctx.fillText(`${c.id} ${c.peakDbz}dBZ · ${c.cloudTopKm}k`, tagX + 4, tagY + 11);
+          ctx.fillText(`${b.id} ${b.peakDbz}dBZ · ${b.cloudTopKm}k`, tagX + 4, tagY + 12);
+          occupied.push([tagX - 4, tagY - 3, tagX + tagW + 4, tagY + 20]);
           ctx.restore();
         }
       }
 
-      // L8: Real City Labels & Nearby Official Radar Dish (RENDERED ABOVE RAIN with collision culling!)
+      // L8: Crisp Retina City Labels & Official Radar Dish (with collision culling!)
       ctx.save();
       ctx.textAlign = 'left';
-      const occupied: Array<[number, number, number, number]> = [
-        [cx - 34, cy - 24, cx + 34, cy + 24], // Keep circuit footprint uncluttered
-      ];
       const sortedCities = [...geo.cities].sort((a, b) => Number(Boolean(b.major)) - Number(Boolean(a.major)));
       for (const city of sortedCities) {
         if (zoomKm === 65 && !city.major) continue;
         const sx = toX(city.dxKm);
         const sy = toY(city.dyKm);
-        if (sx < 14 || sx > CANVAS_W - 68 || sy < 42 || sy > CANVAS_H - 28) continue;
+        if (sx < 14 || sx > CANVAS_W - 72 || sy < 46 || sy > CANVAS_H - 32) continue;
 
-        const labelW = city.name.length * 6.2 + 12;
+        const labelW = city.name.length * 6.8 + 12;
         const box: [number, number, number, number] = [sx - 3, sy - 8, sx + labelW, sy + 7];
-        const collides = occupied.some(
-          ([x1, y1, x2, y2]) => box[0] < x2 && box[2] > x1 && box[1] < y2 && box[3] > y1,
-        );
-        if (collides) continue;
+        if (occupied.some(([x1, y1, x2, y2]) => box[0] < x2 && box[2] > x1 && box[1] < y2 && box[3] > y1)) continue;
         occupied.push(box);
 
-        ctx.fillStyle = city.major ? '#f4f4f5' : '#a1a1aa';
+        ctx.fillStyle = city.major ? '#f4f4f5' : '#d4d4d8';
         ctx.strokeStyle = '#09090b';
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(sx, sy, city.major ? 2.6 : 1.9, 0, Math.PI * 2);
+        ctx.arc(sx, sy, city.major ? 2.7 : 2.0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.fill();
 
-        ctx.font = city.major ? 'bold 9.5px sans-serif' : '8.5px sans-serif';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(9, 9, 11, 0.92)';
-        ctx.strokeText(city.name, sx + 5, sy + 3);
-        ctx.fillStyle = city.major ? '#e4e4e7' : '#a1a1aa';
-        ctx.fillText(city.name, sx + 5, sy + 3);
+        ctx.font = city.major ? 'bold 10.5px sans-serif' : '9.5px sans-serif';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(9, 9, 11, 0.94)';
+        ctx.strokeText(city.name, sx + 5.5, sy + 3.5);
+        ctx.fillStyle = city.major ? '#f4f4f5' : '#d4d4d8';
+        ctx.fillText(city.name, sx + 5.5, sy + 3.5);
       }
 
-      // Plot real Doppler Radar Dish if within viewport (e.g. OMSZ HUBUD in Hungary, MF FRMVI in Monaco!)
       if (geo.stationOffsetKm) {
         const rx = toX(geo.stationOffsetKm[0]);
         const ry = toY(geo.stationOffsetKm[1]);
-        if (rx > 16 && rx < CANVAS_W - 70 && ry > 30 && ry < CANVAS_H - 20) {
+        if (rx > 16 && rx < CANVAS_W - 76 && ry > 42 && ry < CANVAS_H - 32) {
           ctx.strokeStyle = '#22c55e';
-          ctx.lineWidth = 1.4;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(rx, ry, 5, 0, Math.PI * 2);
           ctx.stroke();
@@ -1078,20 +1088,19 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
           ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
           ctx.fillStyle = '#22c55e';
           ctx.fill();
-          ctx.font = 'bold 8.5px monospace';
-          ctx.lineWidth = 3;
+          ctx.font = 'bold 9.5px monospace';
+          ctx.lineWidth = 3.2;
           ctx.strokeStyle = '#09090b';
-          ctx.strokeText(`RADAR ${geo.stationCode.split(' ')[1] ?? ''}`, rx + 7, ry + 3);
+          ctx.strokeText(`RADAR ${geo.stationCode.split(' ')[1] ?? ''}`, rx + 7, ry + 3.5);
           ctx.fillStyle = '#86efac';
-          ctx.fillText(`RADAR ${geo.stationCode.split(' ')[1] ?? ''}`, rx + 7, ry + 3);
+          ctx.fillText(`RADAR ${geo.stationCode.split(' ')[1] ?? ''}`, rx + 7, ry + 3.5);
         }
       }
       ctx.restore();
 
-      // Interactive Mouse Crosshair Probe
       if (probe) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
         ctx.lineWidth = 0.9;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -1104,51 +1113,13 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         ctx.restore();
       }
 
-      // L9 Top-Left Station / Product / Time Stamp HUD
-      ctx.save();
-      const prodLabel =
-        product === 'reflectivity' ? 'BASE REFL (dBZ)' : product === 'precip_rate' ? 'PRECIP (mm/h)' : 'METEOSAT IR 10.8µm';
-      const timeTag = Math.abs(forecastMin) < 0.4 ? 'LIVE NOW' : forecastMin > 0 ? `NOWCAST +${Math.round(forecastMin)}m` : `HIST ${Math.round(forecastMin)}m`;
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
-      ctx.fillRect(8, 8, 294, 30);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(8, 8, 294, 30);
-      ctx.fillStyle = '#f4f4f5';
-      ctx.font = 'bold 9.5px monospace';
-      ctx.fillText(`${geo.stationCode} · ${prodLabel}`, 14, 20);
-      ctx.fillStyle = Math.abs(forecastMin) < 0.4 ? '#4ade80' : '#facc15';
-      ctx.font = '8.5px monospace';
-      ctx.fillText(`${meteo.vcpMode} · TILT 0.5° · ${timeTag}`, 14, 32);
-
-      // Top-Right Region Stamp
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.84)';
-      ctx.fillRect(CANVAS_W - 188, 8, 180, 20);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.strokeRect(CANVAS_W - 188, 8, 180, 20);
-      ctx.fillStyle = '#d4d4d8';
-      ctx.font = 'bold 8.5px monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(geo.regionName, CANVAS_W - 14, 21);
-
-      // Bottom-Left Live Cursor Probe OR Circuit Coordinate Bar
-      const infoText = probe
-        ? `${formatLatLon(probe.lat, probe.lon)} | ${probe.distKm.toFixed(1)}km ${probe.bearingLabel} | ${probe.dbz}dBZ (${probe.mmh.toFixed(1)}mm/h) | IR ${probe.cloudTempC}°C`
-        : `${formatLatLon(geo.lat, geo.lon)} · 悬停雷达任意位置读取经纬度与回波强度`;
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
-      ctx.fillRect(8, CANVAS_H - 24, CANVAS_W - 16, 18);
-      ctx.fillStyle = probe ? '#f4f4f5' : '#a1a1aa';
-      ctx.font = '9px monospace';
-      ctx.fillText(infoText, 14, CANVAS_H - 12);
       ctx.restore();
-
       rafId = window.requestAnimationFrame(frame);
     };
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, geo, zoomKm, product, showClouds, showWind, showTracks, forecastMin, playing, meteo, mesoscaleCells, cloudBias, circuitDryGuard, track, probe]);
+  }, [open, geo, zoomKm, product, showClouds, showWind, showTracks, forecastMin, playing, meteo, rainBands, cloudBias, circuitDryGuard, track, probe]);
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1163,14 +1134,15 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
       const cosLat = Math.cos((geo.lat * Math.PI) / 180);
       const lat = geo.lat + dyKm / 110.574;
       const lon = geo.lon + dxKm / (111.32 * cosLat);
-      const sample = sampleMeteoField(
+      const sample = sampleDynamicMeteoField(
         dxKm,
         dyKm,
         forecastMin,
+        morphPhaseRef.current,
         meteo.ux,
         meteo.uy,
         meteo.speedKmPerMin,
-        mesoscaleCells,
+        rainBands,
         cloudBias,
         circuitDryGuard,
       );
@@ -1188,7 +1160,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         cloudTempC,
       });
     },
-    [geo, zoomKm, forecastMin, meteo, mesoscaleCells, cloudBias, circuitDryGuard],
+    [geo, zoomKm, forecastMin, meteo, rainBands, cloudBias, circuitDryGuard],
   );
 
   if (!open) return null;
@@ -1196,12 +1168,20 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
   const avgWetPct = Math.round(track.avgWetness * 100);
   const trackDbzNow = Math.round(trackCenterSample.dbz);
   const trackMmhNow = dbzToMmH(trackDbzNow);
+  const prodLabel =
+    product === 'reflectivity' ? '多普勒回波 (dBZ)' : product === 'precip_rate' ? '降水强度 (mm/h)' : '红外卫星云图 (IR 10.8µm)';
+  const timeTag =
+    Math.abs(forecastMin) < 0.4
+      ? '实况 LIVE'
+      : forecastMin > 0
+        ? `短临预报 +${Math.round(forecastMin)}分钟`
+        : `实况回放 ${Math.round(forecastMin)}分钟`;
   const etaText =
     weather.rainIntensity > 0.05
       ? `赛道降水覆盖中 · 峰值 ${regionalMaxDbz} dBZ`
       : weatherForecast.rainTrend === 'wetting'
-        ? `上游雨团逼近 · 预计 ${Math.max(2, Math.round(weatherForecast.horizonMin * 0.6))} 分钟抵达`
-        : `赛道当前干窗口 · 周边 16–35km 有过境雨带 (${regionalMaxDbz} dBZ)`;
+        ? `上游雨带逼近 · 预计 ${Math.max(2, Math.round(weatherForecast.horizonMin * 0.6))} 分钟抵达`
+        : `赛道当前干窗口 · 周边 16–35km 过境雨带演变中 (${regionalMaxDbz} dBZ)`;
 
   return (
     <div
@@ -1247,7 +1227,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         <div className="fui-overlay-body">
           <div className="radar-stack">
             <div className="radar-canvas-shell">
-              {/* Top Interactive Layer / Product / Zoom Bar */}
               <div className="apx-stage-topbar">
                 <div className="apx-view-tabs" role="tablist" aria-label="气象雷达产品切换">
                   <button type="button" role="tab" aria-selected={product === 'reflectivity'} onClick={() => setProduct('reflectivity')}>dBZ 回波</button>
@@ -1282,6 +1261,26 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
                   onMouseMove={handleMouseMove}
                   onMouseLeave={() => setProbe(null)}
                 />
+
+                {/* CRISP RETINA DOM HUD OVERLAYS (Zero Blurry Canvas Stamps!) */}
+                <div className="radar-hud-tl">
+                  <strong>{geo.stationCode} · {prodLabel}</strong>
+                  <span style={{ color: Math.abs(forecastMin) < 0.4 ? '#4ade80' : '#facc15' }}>
+                    {meteo.vcpMode} · 仰角 0.5° · {timeTag}
+                  </span>
+                </div>
+                <div className="radar-hud-tr">{geo.regionName}</div>
+                <div className="radar-hud-bottom">
+                  {probe ? (
+                    <span>
+                      坐标 <strong>{formatLatLon(probe.lat, probe.lon)}</strong> · 距赛道 <strong>{probe.distKm.toFixed(1)}km {probe.bearingLabel}</strong> · 回波 <strong>{probe.dbz} dBZ</strong> ({probe.mmh.toFixed(1)} mm/h) · 云顶 <strong>{probe.cloudTempC}°C</strong>
+                    </span>
+                  ) : (
+                    <span>
+                      赛道中心 <strong>{formatLatLon(geo.lat, geo.lon)}</strong> · 移动鼠标至雷达任意位置读取精确经纬度、回波强度与云顶温度
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Official 12-band NEXRAD dBZ + Marshall-Palmer mm/h Scale */}
@@ -1298,7 +1297,6 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
                 </div>
               </div>
 
-              {/* Apple Weather / FIA Scrubber (-15m Replay -> NOW -> +30m Nowcast) */}
               <div className="radar-scrubber-bar">
                 <button
                   type="button"
@@ -1306,7 +1304,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
                   data-testid="radar-play-toggle"
                   onClick={() => setPlaying((p) => !p)}
                 >
-                  {playing ? '暂停预报' : '播放云图'}
+                  {playing ? '暂停演变' : '播放演变'}
                 </button>
                 <div className="radar-slider-wrap">
                   <input
