@@ -13,7 +13,7 @@ import {
   SCENARIO_IDS,
 } from '@pitwall/scenarios/web';
 import { computeRivalStrategyAnalysis } from '@pitwall/strategy-analysis';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   GameController,
   type GameControllerSnapshot,
@@ -33,9 +33,7 @@ import { useRaceSave, type SavedSlotEntry } from './app/useRaceSave.js';
 import { useRaceLoop } from './app/useRaceLoop.js';
 import { loadUserSettings, saveUserSettings, type UserSettings } from './app/userSettings.js';
 import { BriefingScreen } from './components/BriefingScreen.js';
-import { CarEngineeringModal } from './components/CarEngineeringModal.js';
 import { DualCarCommands } from './components/DualCarCommands.js';
-import { PitStopOverlayModal } from './components/PitStopOverlayModal.js';
 import { RaceEntryHeader } from './components/RaceEntryShared.js';
 import { RaceLaunchOverlay, type RaceLaunchMode } from './components/RaceLaunchOverlay.js';
 import { RaceLobby } from './components/RaceLobby.js';
@@ -49,7 +47,16 @@ import { StrategySuite } from './components/StrategySuite.js';
 import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
-import { WeatherRadarModal } from './components/WeatherRadarModal.js';
+
+const CarEngineeringModal = lazy(() =>
+  import('./components/CarEngineeringModal.js').then((m) => ({ default: m.CarEngineeringModal })),
+);
+const WeatherRadarModal = lazy(() =>
+  import('./components/WeatherRadarModal.js').then((m) => ({ default: m.WeatherRadarModal })),
+);
+const PitStopOverlayModal = lazy(() =>
+  import('./components/PitStopOverlayModal.js').then((m) => ({ default: m.PitStopOverlayModal })),
+);
 
 type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
@@ -1134,64 +1141,71 @@ export function App() {
         />
         {settingsModalEl}
       </div>
-      <CarEngineeringModal
-        open={activeFuiLayer === 'engineering'}
-        observation={snapshot.observation}
-        prevObservation={snapshot.prevObservation}
-        lastTickWallMs={snapshot.lastTickWallMs}
-        tickIntervalMs={snapshot.tickIntervalMs}
-        paused={snapshot.paused}
-        playerDriverIds={bundle.scenario.playerDriverIds}
-        selectedDriverId={selectedDriverId}
-        onSelectDriver={setSelectedDriverId}
-        onClose={() => setActiveFuiLayer('none')}
-      />
-      <WeatherRadarModal
-        open={activeFuiLayer === 'radar'}
-        observation={snapshot.observation}
-        onClose={() => setActiveFuiLayer('none')}
-      />
-      <PitStopOverlayModal
-        open={activeFuiLayer === 'pitstop'}
-        floating={pitFloatingMode && !waitingManualRelease}
-        observation={snapshot.observation}
-        playerDriverIds={bundle.scenario.playerDriverIds}
-        selectedDriverId={selectedDriverId}
-        selectedCompounds={selectedCompounds}
-        autoPopupEnabled={pitAutoPopup}
-        manualPitMode={manualPitMode}
-        waitingManualRelease={waitingManualRelease}
-        onToggleAutoPopup={() => setPitAutoPopup((v) => !v)}
-        onToggleManualPitMode={() => {
-          setManualPitMode((prev) => {
-            const next = !prev;
-            // If user switches to Auto mid-pit-stop while paused, immediately hand off & resume!
-            if (!next && waitingManualRelease) {
+      <Suspense fallback={null}>
+        {activeFuiLayer === 'engineering' && (
+          <CarEngineeringModal
+            open
+            observation={snapshot.observation}
+            prevObservation={snapshot.prevObservation}
+            lastTickWallMs={snapshot.lastTickWallMs}
+            tickIntervalMs={snapshot.tickIntervalMs}
+            paused={snapshot.paused}
+            playerDriverIds={bundle.scenario.playerDriverIds}
+            selectedDriverId={selectedDriverId}
+            onSelectDriver={setSelectedDriverId}
+            onClose={() => setActiveFuiLayer('none')}
+          />
+        )}
+        {activeFuiLayer === 'radar' && (
+          <WeatherRadarModal
+            open
+            observation={snapshot.observation}
+            onClose={() => setActiveFuiLayer('none')}
+          />
+        )}
+        {activeFuiLayer === 'pitstop' && (
+          <PitStopOverlayModal
+            open
+            floating={pitFloatingMode && !waitingManualRelease}
+            observation={snapshot.observation}
+            playerDriverIds={bundle.scenario.playerDriverIds}
+            selectedDriverId={selectedDriverId}
+            selectedCompounds={selectedCompounds}
+            autoPopupEnabled={pitAutoPopup}
+            manualPitMode={manualPitMode}
+            waitingManualRelease={waitingManualRelease}
+            onToggleAutoPopup={() => setPitAutoPopup((v) => !v)}
+            onToggleManualPitMode={() => {
+              setManualPitMode((prev) => {
+                const next = !prev;
+                if (!next && waitingManualRelease) {
+                  setWaitingManualRelease(false);
+                  if (controllerRef.current && snapshot?.paused) {
+                    setSnapshot(controllerRef.current.setPaused(false));
+                  }
+                }
+                return next;
+              });
+            }}
+            onManualRelease={() => {
               setWaitingManualRelease(false);
-              if (controllerRef.current && snapshot?.paused) {
+              if (controllerRef.current && snapshot.observation.phase !== 'finished') {
                 setSnapshot(controllerRef.current.setPaused(false));
               }
-            }
-            return next;
-          });
-        }}
-        onManualRelease={() => {
-          setWaitingManualRelease(false);
-          if (controllerRef.current && snapshot.observation.phase !== 'finished') {
-            setSnapshot(controllerRef.current.setPaused(false));
-          }
-        }}
-        onClose={() => {
-          pitWasAutoOpenedRef.current = false;
-          setActiveFuiLayer('none');
-          if (waitingManualRelease) {
-            setWaitingManualRelease(false);
-            if (controllerRef.current && snapshot.observation.phase !== 'finished') {
-              setSnapshot(controllerRef.current.setPaused(false));
-            }
-          }
-        }}
-      />
+            }}
+            onClose={() => {
+              pitWasAutoOpenedRef.current = false;
+              setActiveFuiLayer('none');
+              if (waitingManualRelease) {
+                setWaitingManualRelease(false);
+                if (controllerRef.current && snapshot.observation.phase !== 'finished') {
+                  setSnapshot(controllerRef.current.setPaused(false));
+                }
+              }
+            }}
+          />
+        )}
+      </Suspense>
       {supportDialogEl}
       {launch && (
         <RaceLaunchOverlay

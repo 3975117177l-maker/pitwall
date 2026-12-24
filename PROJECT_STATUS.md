@@ -53,16 +53,15 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-24（上一代码检查点 `365ff88`），已完成界面精简与自适应排版升级，并同步至 `origin/main`：
-  1. **「赛车监控」单卡零滚动 + 展开全览左右双屏适配**（[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
-     - 侧栏停靠模式下压缩三列 X-Ray 总览高度并让遥测区自适应剩余高度，整张卡片严格零上下滚动、零左右滚动（`1440×900` 实测 `scrollH 658 === clientH 658`、`scrollW 504 === clientW 504`）；
-     - 展开全览模式改为专业 F1 指挥台**左右双栏并排布局**（左栏全高三列 X-Ray 透视图，右栏全高 `561×580` 遥测图），遥测画布按真实容器尺寸动态 2x Retina 绘制，彻底解决展开后画布被横向拉扁变形的问题；
-     - 标题精简为 `遥测图`，清理所有工程实现说明文字与单行卡片标题换行。
-  2. **「关键暂停」默认关闭**（[userSettings.ts](apps/web/src/app/userSettings.ts)）：
-     - `DEFAULT_USER_SETTINGS.autoPauseOnCritical` 改为 `false`，并平滑升级设置存储键（`pitwall_user_settings_v2`）确保现有浏览器会话也默认关闭关键暂停（玩家可随时手动开启）。
-  3. **「维修区换胎」文案去冗余**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：
-     - 删除“同步车组”“平均换胎 2.1–2.2s”“风炮与刹停仪”等说明性废话，标题精简为 `维修区换胎` / `手动换胎` / `换胎进度`，保留默认手动、一键手动/自动切换、真实难度与手动放行确认按钮。
+- 日期 2026-12-24（上一代码检查点 `600b9ca`），已完成「赛车监控」四视图还原融合竖向柱状图及三大战术弹窗按需懒加载拆包，并同步至 `origin/main`：
+  1. **「赛车监控」恢复四视图切换 + 顶视/侧视集成竖向柱状图 + 零滚动单卡与全览双屏**（[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[fui-overlays.css](apps/web/src/styles/pitwall/fui-overlays.css)）：
+     - 完整恢复 `前部三联`、`正前视图`、`顶视透视`、`侧视剖面` 四个 X-Ray 透视视角标签；
+     - `顶视透视` 采用零重叠三列网格，内嵌左/右轮镜像红外胎温、碳陶刹车及 `空力 · 文丘里` / `动力 · ERS` 竖向柱状图；`侧视剖面` 底部内嵌 6 联竖向柱状图（前翼 / 文丘里 / 尾翼·DRS / ERS / 冷却 / 变速箱）与散热/油温/MGU-K 指标；
+     - 保留侧栏停靠四视图严格零滚动（`1440×900` 实测 `scrollH 658 === clientH 658`）、展开全览左右双屏布局（左栏全高四视图 X-Ray，右栏全高 `561×580` 遥测图无变形）、无预设虚线与简洁 `遥测图` 标题。
+  2. **三大战术弹窗按需懒加载拆包**（[App.tsx](apps/web/src/App.tsx)、[main.tsx](apps/web/src/main.tsx)、[track-map.css](apps/web/src/styles/pitwall/track-map.css)）：
+     - 将 `CarEngineeringModal`、`WeatherRadarModal`、`PitStopOverlayModal` 及其专属样式 `fui-overlays.css` 改为 `React.lazy` 按需加载，主入口 CSS 从 `102.2 KB` 降至 **`84.10 KB`**（远低于 `100 KB` 发布门禁），主入口 JS 同步瘦身至 `608.26 KB`。
+  3. **已保留前序体验升级**：`关键暂停` 默认关闭（[userSettings.ts](apps/web/src/app/userSettings.ts)）；`维修区换胎` 保持默认手动、一键手动/自动切换、2.1–2.2s 真实难度、四轮换完后独立放行确认键与精简文案（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）。
 - **实际验证结果（全量通过）**：
-  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、CSS `99.98 KB` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
-  - 2x Retina Playwright Chromium 真实验证（`0 consoleErrors`、`0 pageErrors`）：`关键暂停` 默认 `aria-pressed="false"`（关）；赛车监控侧栏与全览均零滚动且全览右栏遥测图 `561×580`（纵横比 `0.97`）；换胎面板无冗余文案，3 张 2x Retina 截图已逐张目检通过。
+  - `npm run verify`：通过（`tsc -b` 0 错、`check:boundaries` 通过、Vitest 14 文件 / **127/127 测试**全通过、`vite build` 通过、主 CSS `84.10 KB` 符合 `<= 100 KB` 预算、4 站 `scenarios:validate` 全通过）。
+  - 2x Retina Playwright Chromium 真实验证（`0 consoleErrors`、`0 pageErrors`）：4 个视角（`front_triptych` / `front` / `top` / `side`）侧栏停靠与全览均零滚动（`658 === 658`），5 张 2x Retina 截图逐张目检通过。
 - **未运行/下一步**：实体手机/Safari 真机手测未运行。下一步按你的试玩体验继续微调细节或扩展新赛事。

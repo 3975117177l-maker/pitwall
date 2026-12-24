@@ -1,5 +1,6 @@
 import type { PlayerObservation } from '@pitwall/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../styles/pitwall/fui-overlays.css';
 import {
   type CircuitRadarGeography,
   NEXRAD_BANDS,

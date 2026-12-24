@@ -1,5 +1,6 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../styles/pitwall/fui-overlays.css';
 import { COMPOUND_META } from './format.js';
 
 interface PitStopOverlayModalProps {

@@ -1,5 +1,6 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import '../styles/pitwall/fui-overlays.css';
 import {
   computeCarEngineeringTelemetry,
   type SubsystemHealthTone,
@@ -25,6 +26,7 @@ interface CarEngineeringModalProps {
 }
 
 type CornerId = 'FL' | 'FR' | 'RL' | 'RR';
+type EngineeringViewMode = 'front_triptych' | 'front' | 'top' | 'side';
 
 interface CornerPhysicsState {
   outerC: number;
@@ -103,6 +105,18 @@ function brakeTempColor(tempC: number): string {
   if (tempC >= 780) return '#ef4444';
   if (tempC >= 600) return '#fb923c';
   return '#e4e4e7';
+}
+
+function brakeNodeClass(tempC: number): string {
+  if (tempC >= 820) return 'is-critical';
+  if (tempC >= 650) return 'is-caution';
+  return 'is-ok';
+}
+
+function brakeNodeText(tempC: number): string {
+  if (tempC >= 820) return 'HOT';
+  if (tempC >= 650) return 'WRM';
+  return 'OK';
 }
 
 function stepThermalPhysics(
@@ -334,6 +348,7 @@ export function CarEngineeringModal({
   onSelectDriver,
   onClose,
 }: CarEngineeringModalProps) {
+  const [viewMode, setViewMode] = useState<EngineeringViewMode>('front_triptych');
   const [expanded, setExpanded] = useState(false);
   const [hoverFrac, setHoverFrac] = useState<number | null>(null);
 
@@ -778,6 +793,15 @@ export function CarEngineeringModal({
   const [flBase, frBase, rlBase, rrBase] = baseTelemetry.corners;
   const { FL: fl, FR: fr, RL: rl, RR: rr } = livePhys.corners;
 
+  const fwHalf = livePhys.fwN * 0.5;
+  const rwHalf = livePhys.rwN * 0.5;
+  const aeroN = {
+    flw: { endplate: Math.round(fwHalf * 0.10), flaps: Math.round(fwHalf * 0.40), mainplane: Math.round(fwHalf * 0.50) },
+    frw: { endplate: Math.round(fwHalf * 0.10), flaps: Math.round(fwHalf * 0.40), mainplane: Math.round(fwHalf * 0.50) },
+    rlw: { endplate: Math.round(rwHalf * 0.10), flaps: Math.round(rwHalf * 0.30), mainplane: Math.round(rwHalf * 0.60) },
+    rrw: { endplate: Math.round(rwHalf * 0.10), flaps: Math.round(rwHalf * 0.30), mainplane: Math.round(rwHalf * 0.60) },
+  };
+
   const inspectActive = hoverFrac !== null && hoverFrac <= livePhys.frac;
   const inspectSample = inspectActive ? sampleLapProfile(lapProfile, hoverFrac) : null;
   const readoutDist = inspectSample ? inspectSample.distanceM : livePhys.distanceM;
@@ -787,6 +811,7 @@ export function CarEngineeringModal({
   const readoutGear = inspectSample ? inspectSample.gear : livePhys.gear;
   const readoutRpm = inspectSample ? inspectSample.rpm : Math.round(livePhys.rpm);
   const drsOpen = livePhys.drsOpenFactor > 0.5;
+  const drsLabel = drsOpen ? 'OPEN' : 'CLOSED';
 
   return (
     <div
@@ -848,70 +873,254 @@ export function CarEngineeringModal({
 
         <div className="fui-overlay-body is-fit-card">
           <div className="eng-layout">
-            {/* Master 3-Column Full-Car X-Ray Blueprint */}
+            {/* 4-View APXGP X-Ray Blueprint Stage */}
             <div className="apx-stage" data-testid="car-engineering-cad">
-              <div className="apx-master-grid">
-                {/* LEFT TELEMETRY RAIL: FL IR/Brake | AERO + VENTURI Vertical Bars | RL IR/Brake */}
-                <div className="apx-rail-col">
-                  <CornerTelemetryTile id="FL" corner={fl} wearPct={flBase.wearPct} compound={car.tyreCompound} />
+              <div className="apx-stage-topbar">
+                <div className="apx-view-tabs" role="tablist" aria-label="赛车透视视角">
+                  {([
+                    ['front_triptych', '前部三联'],
+                    ['front', '正前视图'],
+                    ['top', '顶视透视'],
+                    ['side', '侧视剖面'],
+                  ] as Array<[EngineeringViewMode, string]>).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={viewMode === id}
+                      data-testid={`eng-view-${id}`}
+                      onClick={() => setViewMode(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="eng-block-meta mono">
+                  {Math.round(livePhys.speedKph)} km/h · {livePhys.latG >= 0 ? '+' : ''}{livePhys.latG.toFixed(1)}G
+                </span>
+              </div>
 
-                  <div className="apx-rail-card">
-                    <div className="apx-rc-head">
-                      <strong>空力 · 文丘里</strong>
-                      <span>{livePhys.aeroBalanceFrontPct.toFixed(1)}%F</span>
+              {viewMode === 'front_triptych' && (
+                <div className="apx-viewport-wrap">
+                  <div className="apx-triptych-imgs">
+                    <img src="images/f1-xray-triptych-side.webp" alt="左前轮侧视 X-Ray" className="apx-xray-img is-trip-side" />
+                    <img src="images/f1-xray-triptych-center.webp" alt="前翼俯视 X-Ray" className="apx-xray-img is-trip-center" />
+                    <img src="images/f1-xray-triptych-side.webp" alt="右前轮侧视 X-Ray" className="apx-xray-img is-trip-side is-mirror" />
+                  </div>
+                  <div className="apx-hud-overlay">
+                    <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                      <polyline points="120,38 220,38 420,38 420,132" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <polyline points="880,38 780,38 580,38 580,132" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <polyline points="120,278 120,352 92,352" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <polyline points="880,278 880,352 908,352" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <line x1="255" y1="260" x2="352" y2="260" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <line x1="648" y1="260" x2="745" y2="260" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                    </svg>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '12%', top: '23%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '42%', top: '26%' }}>FLW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '58%', top: '26%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '88%', top: '23%' }}>FRW<br />{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                    <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '12%', top: '51%' }}>FLB<br />{brakeNodeText(fl.brakeC)}</span>
+                    <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '37%', top: '52%' }}>FLT<br />{statusPillLabel(flBase.tyreTone)}</span>
+                    <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '63%', top: '52%' }}>FRT<br />{statusPillLabel(frBase.tyreTone)}</span>
+                    <span className={`apx-node ${brakeNodeClass(fr.brakeC)}`} style={{ left: '88%', top: '51%' }}>FRB<br />{brakeNodeText(fr.brakeC)}</span>
+                    <div className="apx-callout" style={{ left: '21%', top: '4%' }}>
+                      <div className="apx-co-code">FLW</div>
+                      <div className="apx-co-lbl">ENDPLATE (N)</div>
+                      <div className="apx-co-val">{aeroN.flw.endplate}</div>
+                      <div className="apx-co-lbl">FLAPS (N)</div>
+                      <div className="apx-co-val">{aeroN.flw.flaps}</div>
+                      <div className="apx-co-lbl">MAINPLANE (N)</div>
+                      <div className="apx-co-val">{aeroN.flw.mainplane}</div>
                     </div>
+                    <div className="apx-callout" style={{ right: '21%', top: '4%', textAlign: 'right' }}>
+                      <div className="apx-co-code">FRW</div>
+                      <div className="apx-co-lbl">ENDPLATE (N)</div>
+                      <div className="apx-co-val">{aeroN.frw.endplate}</div>
+                      <div className="apx-co-lbl">FLAPS (N)</div>
+                      <div className="apx-co-val">{aeroN.frw.flaps}</div>
+                      <div className="apx-co-lbl">MAINPLANE (N)</div>
+                      <div className="apx-co-val">{aeroN.frw.mainplane}</div>
+                    </div>
+                    <div className="apx-callout" style={{ left: '2%', bottom: '6%' }}>
+                      <div className="apx-co-code">FLB 刹车盘</div>
+                      <div className="apx-co-val is-hot">{Math.round(fl.brakeC)}°C</div>
+                    </div>
+                    <div className="apx-callout" style={{ left: '19%', top: '48%' }}>
+                      <div className="apx-co-code">FLT</div>
+                      <div className="apx-co-val is-warm">{Math.round(fl.middleC)}°C</div>
+                      <div className="apx-co-lbl">{fl.pressurePsi.toFixed(1)} psi</div>
+                    </div>
+                    <div className="apx-callout" style={{ right: '19%', top: '48%', textAlign: 'right' }}>
+                      <div className="apx-co-code">FRT</div>
+                      <div className="apx-co-val is-warm">{Math.round(fr.middleC)}°C</div>
+                      <div className="apx-co-lbl">{fr.pressurePsi.toFixed(1)} psi</div>
+                    </div>
+                    <div className="apx-callout" style={{ right: '2%', bottom: '6%', textAlign: 'right' }}>
+                      <div className="apx-co-code">FRB 刹车盘</div>
+                      <div className="apx-co-val is-hot">{Math.round(fr.brakeC)}°C</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {viewMode === 'front' && (
+                <div className="apx-viewport-wrap">
+                  <img src="images/f1-xray-front.webp" alt="正前视 X-Ray" className="apx-xray-img is-front" />
+                  <div className="apx-hud-overlay">
+                    <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
+                      <polyline points="200,200 225,200 225,402 320,402" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <polyline points="800,200 775,200 775,402 680,402" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <line x1="448" y1="58" x2="448" y2="165" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                      <line x1="552" y1="58" x2="552" y2="165" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
+                    </svg>
+                    <div className="apx-front-toprow">
+                      <div className="apx-front-rw-group">
+                        <div><span className="apx-co-lbl">MAINPLANE</span><div className="apx-co-val">{aeroN.rrw.mainplane}</div></div>
+                        <div><span className="apx-co-lbl">FLAPS</span><div className="apx-co-val">{aeroN.rrw.flaps}</div></div>
+                        <div><span className="apx-co-lbl">ENDPLATE</span><div className="apx-co-val">{aeroN.rrw.endplate}</div></div>
+                      </div>
+                      <div className="apx-front-rw-group">
+                        <div><span className="apx-co-lbl">ENDPLATE</span><div className="apx-co-val">{aeroN.rlw.endplate}</div></div>
+                        <div><span className="apx-co-lbl">FLAPS</span><div className="apx-co-val">{aeroN.rlw.flaps}</div></div>
+                        <div><span className="apx-co-lbl">MAINPLANE</span><div className="apx-co-val">{aeroN.rlw.mainplane}</div></div>
+                      </div>
+                    </div>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '41%', top: '34%' }}>RRW<br />{drsOpen ? 'DRS' : 'OK'}</span>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '59%', top: '34%' }}>RLW<br />{drsOpen ? 'DRS' : 'OK'}</span>
+                    <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '30%', top: '64%' }}>FRT<br />{Math.round(fr.middleC)}°</span>
+                    <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '41%', top: '61%' }}>ERS<br />{baseTelemetry.ers.batterySocPct}%</span>
+                    <span className="apx-node is-ok" style={{ left: '59%', top: '61%' }}>FLR<br />{baseTelemetry.aero.floor.integrityPct}%</span>
+                    <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '70%', top: '64%' }}>FLT<br />{Math.round(fl.middleC)}°</span>
+                    <div className="apx-callout" style={{ left: '2%', top: '30%' }}>
+                      <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`}>{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                      <div className="apx-co-code">FRW 前翼右</div>
+                      <div className="apx-co-lbl">总下压 {livePhys.totalDfKn.toFixed(1)} kN</div>
+                      <div className="apx-co-val">{Math.round(fwHalf)} N</div>
+                      <div className="apx-co-lbl">前刹 {Math.round(fr.brakeC)}°C</div>
+                    </div>
+                    <div className="apx-callout" style={{ right: '2%', top: '30%', textAlign: 'right', alignItems: 'flex-end' }}>
+                      <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`}>{statusPillLabel(baseTelemetry.aero.frontWing.tone)}</span>
+                      <div className="apx-co-code">FLW 前翼左</div>
+                      <div className="apx-co-lbl">平衡 {livePhys.aeroBalanceFrontPct.toFixed(1)}% F</div>
+                      <div className="apx-co-val">{Math.round(fwHalf)} N</div>
+                      <div className="apx-co-lbl">前刹 {Math.round(fl.brakeC)}°C</div>
+                    </div>
+                    <div className="apx-front-botrow">
+                      <span><span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.cooling.tone)}`}>OK</span> <strong>RSP {baseTelemetry.cooling.coolantTempC}°C</strong></span>
+                      <span><strong>LSP {baseTelemetry.cooling.oilTempC}°C</strong> <span className={`apx-ok-pill ${statusCircleClass(baseTelemetry.cooling.tone)}`}>OK</span></span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {viewMode === 'top' && (
+                <div className="apx-master-grid">
+                  <div className="apx-rail-col">
+                    <CornerTelemetryTile id="FL" corner={fl} wearPct={flBase.wearPct} compound={car.tyreCompound} />
+                    <div className="apx-rail-card">
+                      <div className="apx-rc-head">
+                        <strong>空力 · 文丘里</strong>
+                        <span>{livePhys.aeroBalanceFrontPct.toFixed(1)}%F</span>
+                      </div>
+                      <div className="apx-vbar-group">
+                        <VerticalTelemetryBar label="前翼" valueText={`${(livePhys.fwN / 1000).toFixed(1)}k`} pct={(livePhys.fwN / 5200) * 100} color="#e4e4e7" />
+                        <VerticalTelemetryBar label="文丘里" valueText={`${(livePhys.floorN / 1000).toFixed(1)}k`} pct={(livePhys.floorN / 16000) * 100} color="#facc15" />
+                        <VerticalTelemetryBar label={drsOpen ? 'DRS开' : '尾翼'} valueText={`${(livePhys.rwN / 1000).toFixed(1)}k`} pct={(livePhys.rwN / 7500) * 100} color={drsOpen ? '#22c55e' : '#a1a1aa'} />
+                      </div>
+                      <div className="apx-rc-foot">
+                        <span>前高 {livePhys.rideHeightFrontMm.toFixed(0)}mm</span>
+                        <span>后高 {livePhys.rideHeightRearMm.toFixed(0)}mm</span>
+                      </div>
+                    </div>
+                    <CornerTelemetryTile id="RL" corner={rl} wearPct={rlBase.wearPct} compound={car.tyreCompound} />
+                  </div>
+
+                  <div className="apx-center-car">
+                    <img src="images/f1-xray-top.webp" alt="顶视透视 X-Ray" className="apx-xray-img is-center-full" />
+                    <div className="apx-hud-overlay">
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '50%', top: '11%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '22%', top: '28%' }}>FL<br />{Math.round(fl.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '78%', top: '28%' }}>FR<br />{Math.round(fr.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.floor.tone)}`} style={{ left: '50%', top: '48%' }}>FLR<br />56%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '50%', top: '66%' }}>ERS<br />{baseTelemetry.ers.batterySocPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(rlBase.tyreTone)}`} style={{ left: '22%', top: '76%' }}>RL<br />{Math.round(rl.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(rrBase.tyreTone)}`} style={{ left: '78%', top: '76%' }}>RR<br />{Math.round(rr.middleC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '50%', top: '91%' }}>RW<br />{drsOpen ? 'DRS' : 'OK'}</span>
+                    </div>
+                  </div>
+
+                  <div className="apx-rail-col">
+                    <CornerTelemetryTile id="FR" corner={fr} wearPct={frBase.wearPct} compound={car.tyreCompound} alignRight />
+                    <div className="apx-rail-card is-right">
+                      <div className="apx-rc-head">
+                        <strong>动力 · ERS</strong>
+                        <span>G{livePhys.gear} · {Math.round(livePhys.rpm / 100) / 10}k</span>
+                      </div>
+                      <div className="apx-vbar-group">
+                        <VerticalTelemetryBar label="ERS" valueText={`${baseTelemetry.ers.batterySocPct}%`} pct={baseTelemetry.ers.batterySocPct} color={baseTelemetry.ers.batterySocPct < 22 ? '#ef4444' : '#38bdf8'} />
+                        <VerticalTelemetryBar label="冷却" valueText={`${baseTelemetry.cooling.coolantTempC}°`} pct={baseTelemetry.cooling.radiatorLoadPct} color={baseTelemetry.cooling.coolingMarginC < 8 ? '#ef4444' : '#22c55e'} />
+                        <VerticalTelemetryBar label="变速箱" valueText={`${baseTelemetry.gearbox.oilTempC}°`} pct={((baseTelemetry.gearbox.oilTempC - 75) / 65) * 100} color="#f59e0b" />
+                      </div>
+                      <div className="apx-rc-foot">
+                        <span>MGU-K {livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)}kW</span>
+                        <span>油 {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</span>
+                      </div>
+                    </div>
+                    <CornerTelemetryTile id="RR" corner={rr} wearPct={rrBase.wearPct} compound={car.tyreCompound} alignRight />
+                  </div>
+                </div>
+              )}
+
+              {viewMode === 'side' && (
+                <div className="apx-side-layout">
+                  <div className="apx-side-canvas">
+                    <img src="images/f1-xray-side.webp" alt="侧视剖面 X-Ray" className="apx-xray-img is-side" />
+                    <div className="apx-hud-overlay">
+                      <div className="apx-side-topstrip">
+                        <div>
+                          <div className="apx-co-code">FW 前翼</div>
+                          <div className="apx-co-val">{Math.round(livePhys.fwN)} N · {livePhys.rideHeightFrontMm.toFixed(0)}mm</div>
+                        </div>
+                        <div>
+                          <div className="apx-co-code">ES 储能</div>
+                          <div className="apx-co-val is-warm">{baseTelemetry.ers.batterySocPct}% · {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</div>
+                        </div>
+                        <div>
+                          <div className="apx-co-code">V6 ICE</div>
+                          <div className="apx-co-val">{Math.round(livePhys.rpm)} RPM</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className="apx-co-code">RW 尾翼</div>
+                          <div className="apx-co-val">{Math.round(livePhys.rwN)} N · {drsLabel}</div>
+                        </div>
+                      </div>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '12%', top: '70%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
+                      <span className={`apx-node ${brakeNodeClass(fl.brakeC)}`} style={{ left: '22%', top: '68%' }}>FLB<br />{Math.round(fl.brakeC)}°</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '41%', top: '58%' }}>ES<br />{baseTelemetry.ers.batterySocPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.floor.tone)}`} style={{ left: '49%', top: '80%' }}>FLR<br />56%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.powerUnit.subsystems[0]!.tone)}`} style={{ left: '57%', top: '55%' }}>ICE<br />{baseTelemetry.powerUnit.subsystems[0]!.healthPct}%</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.gearbox.tone)}`} style={{ left: '67%', top: '63%' }}>GBX<br />G{livePhys.gear}</span>
+                      <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '84%', top: '44%' }}>RW<br />{drsOpen ? 'DRS' : 'OK'}</span>
+                    </div>
+                  </div>
+                  <div className="apx-side-bars">
                     <div className="apx-vbar-group">
                       <VerticalTelemetryBar label="前翼" valueText={`${(livePhys.fwN / 1000).toFixed(1)}k`} pct={(livePhys.fwN / 5200) * 100} color="#e4e4e7" />
                       <VerticalTelemetryBar label="文丘里" valueText={`${(livePhys.floorN / 1000).toFixed(1)}k`} pct={(livePhys.floorN / 16000) * 100} color="#facc15" />
-                      <VerticalTelemetryBar label={drsOpen ? 'DRS开' : '尾翼'} valueText={`${(livePhys.rwN / 1000).toFixed(1)}k`} pct={(livePhys.rwN / 7500) * 100} color={drsOpen ? '#22c55e' : '#a1a1aa'} />
-                    </div>
-                    <div className="apx-rc-foot">
-                      <span>前高 {livePhys.rideHeightFrontMm.toFixed(0)}mm</span>
-                      <span>后高 {livePhys.rideHeightRearMm.toFixed(0)}mm</span>
-                    </div>
-                  </div>
-
-                  <CornerTelemetryTile id="RL" corner={rl} wearPct={rlBase.wearPct} compound={car.tyreCompound} />
-                </div>
-
-                {/* CENTER FULL-CAR OFFICIAL X-RAY BLUEPRINT WITH CLEAN ANCHORED NODES */}
-                <div className="apx-center-car">
-                  <img src="images/f1-xray-top.webp" alt="F1 全车 X-Ray 透视工程蓝图" className="apx-xray-img is-center-full" />
-                  <div className="apx-hud-overlay">
-                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '50%', top: '11%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
-                    <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '22%', top: '28%' }}>FL<br />{Math.round(fl.middleC)}°</span>
-                    <span className={`apx-node ${statusCircleClass(frBase.tyreTone)}`} style={{ left: '78%', top: '28%' }}>FR<br />{Math.round(fr.middleC)}°</span>
-                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.floor.tone)}`} style={{ left: '50%', top: '48%' }}>FLR<br />56%</span>
-                    <span className={`apx-node ${statusCircleClass(baseTelemetry.ers.tone)}`} style={{ left: '50%', top: '66%' }}>ERS<br />{baseTelemetry.ers.batterySocPct}%</span>
-                    <span className={`apx-node ${statusCircleClass(rlBase.tyreTone)}`} style={{ left: '22%', top: '76%' }}>RL<br />{Math.round(rl.middleC)}°</span>
-                    <span className={`apx-node ${statusCircleClass(rrBase.tyreTone)}`} style={{ left: '78%', top: '76%' }}>RR<br />{Math.round(rr.middleC)}°</span>
-                    <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.rearWing.tone)}`} style={{ left: '50%', top: '91%' }}>RW<br />{drsOpen ? 'DRS' : 'OK'}</span>
-                  </div>
-                </div>
-
-                {/* RIGHT TELEMETRY RAIL: FR IR/Brake | PU/ERS/Cooling Vertical Bars | RR IR/Brake */}
-                <div className="apx-rail-col">
-                  <CornerTelemetryTile id="FR" corner={fr} wearPct={frBase.wearPct} compound={car.tyreCompound} alignRight />
-
-                  <div className="apx-rail-card is-right">
-                    <div className="apx-rc-head">
-                      <strong>动力 · ERS</strong>
-                      <span>G{livePhys.gear} · {Math.round(livePhys.rpm / 100) / 10}k</span>
-                    </div>
-                    <div className="apx-vbar-group">
+                      <VerticalTelemetryBar label={drsOpen ? 'DRS' : '尾翼'} valueText={`${(livePhys.rwN / 1000).toFixed(1)}k`} pct={(livePhys.rwN / 7500) * 100} color={drsOpen ? '#22c55e' : '#a1a1aa'} />
                       <VerticalTelemetryBar label="ERS" valueText={`${baseTelemetry.ers.batterySocPct}%`} pct={baseTelemetry.ers.batterySocPct} color={baseTelemetry.ers.batterySocPct < 22 ? '#ef4444' : '#38bdf8'} />
                       <VerticalTelemetryBar label="冷却" valueText={`${baseTelemetry.cooling.coolantTempC}°`} pct={baseTelemetry.cooling.radiatorLoadPct} color={baseTelemetry.cooling.coolingMarginC < 8 ? '#ef4444' : '#22c55e'} />
                       <VerticalTelemetryBar label="变速箱" valueText={`${baseTelemetry.gearbox.oilTempC}°`} pct={((baseTelemetry.gearbox.oilTempC - 75) / 65) * 100} color="#f59e0b" />
                     </div>
-                    <div className="apx-rc-foot">
-                      <span>MGU-K {livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)}kW</span>
-                      <span>油 {baseTelemetry.fuel.remainingKg.toFixed(1)}kg</span>
+                    <div className="apx-side-meta">
+                      <span>散热余量 <strong>{baseTelemetry.cooling.coolingMarginC >= 0 ? `+${baseTelemetry.cooling.coolingMarginC}` : baseTelemetry.cooling.coolingMarginC}°C</strong></span>
+                      <span>油温 <strong>{baseTelemetry.cooling.oilTempC}°C</strong></span>
+                      <span>MGU-K <strong>{livePhys.mgukKw >= 0 ? '+' : ''}{Math.round(livePhys.mgukKw)}kW</strong></span>
                     </div>
                   </div>
-
-                  <CornerTelemetryTile id="RR" corner={rr} wearPct={rrBase.wearPct} compound={car.tyreCompound} alignRight />
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Live Telemetry Chart */}
