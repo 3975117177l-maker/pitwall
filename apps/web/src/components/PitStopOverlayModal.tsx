@@ -1,6 +1,6 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { F1TopDownChassisGeometry } from './F1CarBlueprintSvg.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { F1WebGLViewport, hexToRgb01, type F1WebGLRenderState } from './F1WebGLViewport.js';
 import { COMPOUND_META } from './format.js';
 
 interface PitStopOverlayModalProps {
@@ -20,35 +20,61 @@ interface PitStopOverlayModalProps {
 }
 
 type WheelId = 'FL' | 'FR' | 'RL' | 'RR';
-/** 0 = old tyre bolted, 1 = old tyre removed (ready to fit new), 2 = new tyre torqued & locked */
-type WheelStage = 0 | 1 | 2;
-type InteractiveStage = 'idle' | 'approaching' | 'await_lift' | 'changing_tyres' | 'await_release' | 'exiting' | 'done';
+type BeatStage = 'idle' | 'beat1_brake' | 'beat2_guns' | 'beat3_release' | 'exiting' | 'done';
+
+interface WheelGameplayState {
+  status: 'pending' | 'swapping' | 'locked' | 'jammed';
+  /** 0..1 continuous target ring phase (0.62..0.88 is the GREEN PERFECT TORQUE SWEET SPOT!) */
+  phase: number;
+  speed: number;
+  pullOutM: number;
+  flash: number;
+  jamTimer: number;
+  feedback?: 'PERFECT' | 'GOOD' | 'JAM';
+}
+
+interface PitResultSummary {
+  totalSec: number;
+  brakePenaltySec: number;
+  brakeLabel: string;
+  perfectWheels: number;
+  jams: number;
+  releaseReactMs: number;
+  unsafe: boolean;
+  grade: string;
+  isNewPb: boolean;
+}
 
 const WHEEL_IDS: WheelId[] = ['FL', 'FR', 'RL', 'RR'];
+const WHEEL_KEYS: Record<WheelId, { num: string; letter: string; label: string }> = {
+  FL: { num: '1', letter: 'Q', label: '左前 FL' },
+  FR: { num: '2', letter: 'W', label: '右前 FR' },
+  RL: { num: '3', letter: 'A', label: '左后 RL' },
+  RR: { num: '4', letter: 'S', label: '右后 RR' },
+};
+const PB_STORAGE_KEY = 'pitwall_pitstop_pb_sec_v1';
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-/** Smooth cubic Bezier point & tangent angle (deg) for ZERO-teleport continuous car motion */
 function evalCubicBezier(
   p0: [number, number],
   p1: [number, number],
   p2: [number, number],
   p3: [number, number],
   tRaw: number,
-): { x: number; y: number; angleDeg: number } {
+): { x: number; y: number; yawRad: number } {
   const t = clamp(tRaw, 0, 1);
   const mt = 1 - t;
   const x = mt * mt * mt * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t * t * t * p3[0];
   const y = mt * mt * mt * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t * t * t * p3[1];
   const dx = 3 * mt * mt * (p1[0] - p0[0]) + 6 * mt * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0]);
   const dy = 3 * mt * mt * (p1[1] - p0[1]) + 6 * mt * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1]);
-  const angleDeg = Math.hypot(dx, dy) > 0.001 ? (Math.atan2(dy, dx) * 180) / Math.PI : 0;
-  return { x, y, angleDeg };
+  const yawRad = Math.hypot(dx, dy) > 0.001 ? Math.atan2(dy, dx) : 0;
+  return { x, y, yawRad };
 }
 
-/** Smooth deceleration curve (ease-out quint) for natural pit-box braking into stop marks */
 function easeOutCubic(t: number): number {
   const u = clamp(t, 0, 1);
   return 1 - Math.pow(1 - u, 3);
@@ -57,6 +83,97 @@ function easeOutCubic(t: number): number {
 function easeInCubic(t: number): number {
   const u = clamp(t, 0, 1);
   return u * u * u;
+}
+
+/** Zero-dependency Web Audio synthesizer for crisp F1 pneumatic wheel-gun, jack & gantry sounds */
+function playPitSfx(kind: 'brake' | 'gun_ok' | 'gun_jam' | 'drop' | 'go' | 'unsafe'): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (kind === 'gun_ok') {
+      // High-pitched F1 pneumatic wheel gun "ZIIIP-TAK!"
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1450, now);
+      osc.frequency.exponentialRampToValueAtTime(2650, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (kind === 'gun_jam') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.setValueAtTime(155, now + 0.08);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else if (kind === 'brake') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.16);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (kind === 'drop') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(130, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (kind === 'go') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1046, now);
+      osc.frequency.setValueAtTime(1318, now + 0.07);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.setValueAtTime(220, now + 0.14);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+    setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 380);
+  } catch {
+    // Ignore audio restrictions in headless/muted environments
+  }
+}
+
+function createInitialWheels(): Record<WheelId, WheelGameplayState> {
+  return {
+    FL: { status: 'pending', phase: 0.12, speed: 0.72, pullOutM: 0, flash: 0, jamTimer: 0 },
+    FR: { status: 'pending', phase: 0.38, speed: 0.76, pullOutM: 0, flash: 0, jamTimer: 0 },
+    RL: { status: 'pending', phase: 0.62, speed: 0.7, pullOutM: 0, flash: 0, jamTimer: 0 },
+    RR: { status: 'pending', phase: 0.86, speed: 0.74, pullOutM: 0, flash: 0, jamTimer: 0 },
+  };
+}
+
+function readPbSec(): number | null {
+  try {
+    const raw = window.localStorage.getItem(PB_STORAGE_KEY);
+    if (!raw) return null;
+    const val = Number(raw);
+    return Number.isFinite(val) && val > 1.0 && val < 20 ? val : null;
+  } catch {
+    return null;
+  }
 }
 
 export function PitStopOverlayModal({
@@ -75,22 +192,26 @@ export function PitStopOverlayModal({
   onClose,
 }: PitStopOverlayModalProps) {
   const [expanded, setExpanded] = useState(false);
-
-  // Continuous 60fps kinematic state (eliminates tick-jump teleportation completely!)
-  const [stage, setStage] = useState<InteractiveStage>('idle');
-  const [approachU, setApproachU] = useState(0); // 0..1 smooth Bezier entry into box
-  const [exitU, setExitU] = useState(0); // 0..1 smooth Bezier exit out of box
-  const [jackLift, setJackLift] = useState(0); // 0..1 mechanical jack raise progress
-  const [wheelStages, setWheelStages] = useState<Record<WheelId, WheelStage>>({ FL: 0, FR: 0, RL: 0, RR: 0 });
-  const [gunFlash, setGunFlash] = useState<Record<WheelId, number>>({ FL: 0, FR: 0, RL: 0, RR: 0 });
+  const [stage, setStage] = useState<BeatStage>('idle');
+  const [practiceCompound, setPracticeCompound] = useState<TyreCompound>('S');
+  const [approachU, setApproachU] = useState(0); // 0..1 smooth Bezier entry
+  const [exitU, setExitU] = useState(0);
+  const [jackLift, setJackLift] = useState(0); // 0..1
+  const [brakePitch, setBrakePitch] = useState(0);
+  const [wheelSpin, setWheelSpin] = useState(0);
+  const [wheels, setWheels] = useState<Record<WheelId, WheelGameplayState>>(createInitialWheels);
+  const [trafficX, setTrafficX] = useState(-9); // Passing rival in fast lane (-8..+8m)
   const [stationaryMs, setStationaryMs] = useState(0);
-  const [lastResult, setLastResult] = useState<{ sec: string; grade: string; unsafe: boolean } | null>(null);
-  const [trafficCarX, setTrafficCarX] = useState(-140); // Passing rival car in fast lane!
-  const [isPracticeInteractive, setIsPracticeInteractive] = useState(false);
+  const [brakeFeedback, setBrakeFeedback] = useState<{ label: string; penaltySec: number } | null>(null);
+  const [result, setResult] = useState<PitResultSummary | null>(null);
+  const [pbSec, setPbSec] = useState<number | null>(() => readPbSec());
+  const [isPractice, setIsPractice] = useState(false);
 
   const stageRef = useRef(stage);
   stageRef.current = stage;
   const stationaryStartRef = useRef<number | null>(null);
+  const releaseReadyAtRef = useRef<number | null>(null);
+  const statsRef = useRef({ brakePenaltySec: 0, brakeLabel: '精准压线', perfectWheels: 0, jams: 0 });
 
   const activePitCar =
     playerDriverIds
@@ -98,36 +219,40 @@ export function PitStopOverlayModal({
       .find((c): c is CarStandingView => Boolean(c && c.path !== 'track')) ?? null;
 
   const isLiveStop = Boolean(activePitCar);
+  const isInteractive = isPractice || (isLiveStop && (manualPitMode || waitingManualRelease));
 
-  const startInteractivePractice = useCallback(() => {
-    setIsPracticeInteractive(true);
-    setLastResult(null);
+  const startChallenge = useCallback(() => {
+    setIsPractice(true);
+    setResult(null);
+    setBrakeFeedback(null);
     setApproachU(0);
     setExitU(0);
     setJackLift(0);
-    setWheelStages({ FL: 0, FR: 0, RL: 0, RR: 0 });
+    setBrakePitch(0);
+    setWheels(createInitialWheels());
     setStationaryMs(0);
+    setTrafficX(-9);
     stationaryStartRef.current = null;
-    setTrafficCarX(-140);
-    setStage('approaching');
+    releaseReadyAtRef.current = null;
+    statsRef.current = { brakePenaltySec: 0, brakeLabel: '精准压线', perfectWheels: 0, jams: 0 };
+    setStage('beat1_brake');
   }, []);
 
-  // Sync live simulation pit stop entry seamlessly into smooth 60fps spline stages
+  // Sync live race pit stops seamlessly into the 3D stage
   useEffect(() => {
     if (!open) {
-      setIsPracticeInteractive(false);
+      setIsPractice(false);
       setStage('idle');
       return;
     }
     if (!isLiveStop) return;
-    setIsPracticeInteractive(false);
+    setIsPractice(false);
     if (waitingManualRelease) {
-      if (stageRef.current === 'idle' || stageRef.current === 'approaching') {
+      if (stageRef.current === 'idle' || stageRef.current === 'beat1_brake') {
         setApproachU(1);
-        setWheelStages({ FL: 0, FR: 0, RL: 0, RR: 0 });
-        setJackLift(0);
+        setWheels(createInitialWheels());
         stationaryStartRef.current = performance.now();
-        setStage('await_lift');
+        setStage('beat2_guns');
       }
       return;
     }
@@ -136,94 +261,272 @@ export function PitStopOverlayModal({
         setApproachU(0);
         setExitU(0);
         setJackLift(0);
-        setWheelStages({ FL: 0, FR: 0, RL: 0, RR: 0 });
-        setStage('approaching');
+        setWheels(createInitialWheels());
+        setStage('beat1_brake');
+      }
+    } else if (activePitCar?.path === 'pit_box') {
+      if (stageRef.current === 'idle' || stageRef.current === 'beat1_brake') {
+        setApproachU(1);
+        stationaryStartRef.current = performance.now();
+        setStage('beat2_guns');
       }
     } else if (activePitCar?.path === 'pit_exit') {
       if (stageRef.current !== 'exiting' && stageRef.current !== 'done') {
-        setJackLift(0);
-        setWheelStages({ FL: 2, FR: 2, RL: 2, RR: 2 });
+        setWheels((prev) => {
+          const locked = { ...prev };
+          for (const w of WHEEL_IDS) locked[w] = { ...locked[w], status: 'locked', pullOutM: 0 };
+          return locked;
+        });
         setStage('exiting');
       }
     }
-  }, [open, isLiveStop, activePitCar?.path, waitingManualRelease]);
+  }, [open, isLiveStop, waitingManualRelease, activePitCar?.path]);
 
-  // Master 60fps smooth kinematic animation loop (zero snap/teleport!)
-  useEffect(() => {
-    if (!open) return;
-    let last = performance.now();
-    let rafId = 0;
+  // Beat 1 Action: Brake on Marks! (Sweet spot: approachU in [0.76, 0.94])
+  const handleBrakeToMarks = useCallback(() => {
+    if (stageRef.current !== 'beat1_brake' || !isInteractive) return;
+    playPitSfx('brake');
+    let penaltySec = 0;
+    let label = 'PERFECT · 完美压线!';
+    if (approachU >= 0.74 && approachU <= 0.96) {
+      penaltySec = 0;
+      label = 'PERFECT · 完美压线 (+0.00s)';
+    } else if (approachU >= 0.56) {
+      penaltySec = 0.25;
+      label = 'GOOD · 略微偏早 (+0.25s)';
+    } else {
+      penaltySec = 0.55;
+      label = 'EARLY · 刹停过早 (+0.55s)';
+    }
+    statsRef.current.brakePenaltySec = penaltySec;
+    statsRef.current.brakeLabel = label;
+    setBrakeFeedback({ label, penaltySec });
+    setApproachU(1);
+    setBrakePitch(0.065);
+    stationaryStartRef.current = performance.now();
+    setStage('beat2_guns');
+  }, [approachU, isInteractive]);
 
-    const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-
-      // Fast-lane traffic car sweeps periodically when awaiting release
-      setTrafficCarX((prev) => {
-        if (stageRef.current === 'changing_tyres' || stageRef.current === 'await_release') {
-          const next = prev + dt * 210;
-          return next > 960 ? -240 : next;
+  // Beat 2 Action: Trigger pneumatic wheel gun on corner (sweet spot: phase in [0.52, 0.92] OR generous forgiving zone!)
+  const handleWheelGun = useCallback(
+    (w: WheelId) => {
+      if (stageRef.current !== 'beat2_guns' || !isInteractive) return;
+      setWheels((prev) => {
+        const cur = prev[w];
+        if (cur.status === 'locked' || cur.status === 'swapping') return prev;
+        // Sweet spot green band is phase 0.52..0.94 (responsive, rhythmic & fair!)
+        const inPerfect = cur.phase >= 0.62 && cur.phase <= 0.88;
+        const inGood = cur.phase >= 0.45 && cur.phase <= 0.96;
+        if (inPerfect || inGood) {
+          playPitSfx('gun_ok');
+          if (inPerfect) statsRef.current.perfectWheels += 1;
+          return {
+            ...prev,
+            [w]: {
+              ...cur,
+              status: 'swapping',
+              pullOutM: 0.46,
+              flash: 1,
+              jamTimer: 0,
+              feedback: inPerfect ? 'PERFECT' : 'GOOD',
+            },
+          };
         }
-        return -240;
-      });
-
-      // Decay pneumatic wheel-gun flashes smoothly
-      setGunFlash((prev) => {
-        if (prev.FL === 0 && prev.FR === 0 && prev.RL === 0 && prev.RR === 0) return prev;
+        // Greedy off-beat tap -> Realistic Cross-Thread Jam!
+        playPitSfx('gun_jam');
+        statsRef.current.jams += 1;
         return {
-          FL: Math.max(0, prev.FL - dt * 4),
-          FR: Math.max(0, prev.FR - dt * 4),
-          RL: Math.max(0, prev.RL - dt * 4),
-          RR: Math.max(0, prev.RR - dt * 4),
+          ...prev,
+          [w]: {
+            ...cur,
+            status: 'jammed',
+            jamTimer: 0.42,
+            flash: 1,
+            phase: 0.18,
+            feedback: 'JAM',
+          },
         };
       });
+    },
+    [isInteractive],
+  );
 
-      const cur = stageRef.current;
-      if (cur === 'approaching') {
+  const handleCrewAssistAll = useCallback(() => {
+    if (stageRef.current !== 'beat2_guns') return;
+    playPitSfx('gun_ok');
+    setWheels((prev) => {
+      const next = { ...prev };
+      for (const w of WHEEL_IDS) {
+        if (next[w].status !== 'locked') {
+          next[w] = { ...next[w], status: 'swapping', pullOutM: 0.42, flash: 1, feedback: 'GOOD' };
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const allWheelsLocked = WHEEL_IDS.every((w) => wheels[w].status === 'locked');
+  const trafficConflict = trafficX > -2.4 && trafficX < 2.8;
+
+  // Transition Beat 2 -> Beat 3 automatically the instant all 4 wheels lock green!
+  useEffect(() => {
+    if (stage === 'beat2_guns' && allWheelsLocked) {
+      playPitSfx('drop');
+      releaseReadyAtRef.current = performance.now();
+      if (isInteractive) {
+        setStage('beat3_release');
+      } else {
+        setStage('exiting');
+      }
+    }
+  }, [stage, allWheelsLocked, isInteractive]);
+
+  // Beat 3 Action: Green-Light Launch & Safe Release!
+  const handleRelease = useCallback(() => {
+    if (stageRef.current !== 'beat3_release' || !allWheelsLocked) return;
+    const unsafe = trafficConflict;
+    playPitSfx(unsafe ? 'unsafe' : 'go');
+
+    const rawSec = stationaryMs / 1000;
+    const totalSec = Number(Math.max(1.78, rawSec + statsRef.current.brakePenaltySec).toFixed(2));
+    const reactMs = releaseReadyAtRef.current ? Math.max(40, Math.round(performance.now() - releaseReadyAtRef.current)) : 180;
+    const grade = unsafe
+      ? 'UNSAFE · 危险放行 (+5s 罚时)'
+      : totalSec <= 2.05
+        ? 'S+ · 世界纪录级换胎'
+        : totalSec <= 2.45
+          ? 'S · 冠军车组水准'
+          : totalSec <= 3.1
+            ? 'A · 稳健无失误'
+            : 'B · 进站偏慢';
+
+    let isNewPb = false;
+    if (!unsafe && (pbSec === null || totalSec < pbSec)) {
+      isNewPb = true;
+      setPbSec(totalSec);
+      try {
+        window.localStorage.setItem(PB_STORAGE_KEY, totalSec.toFixed(2));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    setResult({
+      totalSec,
+      brakePenaltySec: statsRef.current.brakePenaltySec,
+      brakeLabel: statsRef.current.brakeLabel,
+      perfectWheels: statsRef.current.perfectWheels,
+      jams: statsRef.current.jams,
+      releaseReactMs: reactMs,
+      unsafe,
+      grade,
+      isNewPb,
+    });
+    setStage('exiting');
+    if (waitingManualRelease) onManualRelease();
+  }, [allWheelsLocked, trafficConflict, stationaryMs, pbSec, waitingManualRelease, onManualRelease]);
+
+  // Master 60fps smooth animation + rhythm ring loop
+  useEffect(() => {
+    if (!open) return;
+    let rafId = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.14, (now - last) / 1000);
+      last = now;
+      const curStage = stageRef.current;
+
+      // Brake dive recovery
+      setBrakePitch((p) => (p > 0.002 ? p * Math.pow(0.04, dt) : 0));
+
+      if (curStage === 'beat1_brake') {
+        setWheelSpin((s) => s + dt * 11);
         setApproachU((u) => {
-          const next = u + dt / 2.2; // Smooth 2.2-second gliding turn-in & deceleration
+          const next = u + dt * 0.44;
           if (next >= 1) {
-            stationaryStartRef.current = now;
-            if (isPracticeInteractive || waitingManualRelease) {
-              setStage('await_lift');
-            } else {
-              // Auto crew mode smoothly runs jack lift -> wheel swap
-              setStage('changing_tyres');
+            // Reached end of braking zone -> overshoot if interactive, or smooth auto-stop if auto mode
+            if (isInteractive) {
+              statsRef.current.brakePenaltySec = 0.65;
+              statsRef.current.brakeLabel = 'OVERSHOOT · 冲过停位线 (+0.65s)';
+              setBrakeFeedback({ label: 'OVERSHOOT · 冲过停位线 (+0.65s)', penaltySec: 0.65 });
+              playPitSfx('brake');
             }
+            setBrakePitch(0.08);
+            stationaryStartRef.current = now;
+            setStage('beat2_guns');
             return 1;
           }
           return next;
         });
-      } else if (cur === 'await_lift') {
-        if (stationaryStartRef.current !== null) {
+      }
+
+      if (curStage === 'beat2_guns') {
+        setJackLift((j) => clamp(j + dt * 5.2, 0, 1));
+        if (stationaryStartRef.current) {
           setStationaryMs(now - stationaryStartRef.current);
         }
-      } else if (cur === 'changing_tyres') {
-        setJackLift((j) => Math.min(1, j + dt * 4.5));
-        if (stationaryStartRef.current !== null) {
-          const elapsed = now - stationaryStartRef.current;
-          setStationaryMs(elapsed);
-          // Automatic crew choreography when NOT in manual/interactive mode
-          if (!isPracticeInteractive && !waitingManualRelease) {
-            if (elapsed > 650 && elapsed < 1450) {
-              setWheelStages({ FL: 1, FR: 1, RL: 1, RR: 1 });
-            } else if (elapsed >= 1450) {
-              setWheelStages({ FL: 2, FR: 2, RL: 2, RR: 2 });
-              if (!isLiveStop || activePitCar?.path === 'pit_exit') {
-                setStage('exiting');
-              }
+        // Advance rhythm rings & animate physical 3D tyre pull-off -> mount -> lock!
+        setWheels((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const w of WHEEL_IDS) {
+            const st = prev[w];
+            if (st.status === 'pending') {
+              const np = (st.phase + dt * st.speed) % 1;
+              next[w] = { ...st, phase: np, flash: Math.max(0, st.flash - dt * 3) };
+              changed = true;
+            } else if (st.status === 'jammed') {
+              const jt = Math.max(0, st.jamTimer - dt);
+              next[w] = {
+                ...st,
+                jamTimer: jt,
+                status: jt <= 0 ? 'pending' : 'jammed',
+                flash: Math.max(0, st.flash - dt * 3),
+              };
+              changed = true;
+            } else if (st.status === 'swapping') {
+              const pull = Math.max(0, st.pullOutM - dt * 3.1);
+              next[w] = {
+                ...st,
+                pullOutM: pull,
+                flash: Math.max(0, st.flash - dt * 2.8),
+                status: pull <= 0.01 ? 'locked' : 'swapping',
+              };
+              changed = true;
+            } else if (st.flash > 0) {
+              next[w] = { ...st, flash: Math.max(0, st.flash - dt * 3) };
+              changed = true;
             }
           }
+          return changed ? next : prev;
+        });
+
+        // Auto crew timing when NOT in interactive mode
+        if (!isInteractive) {
+          setWheels((prev) => {
+            const next = { ...prev };
+            for (const w of WHEEL_IDS) {
+              if (next[w].status === 'pending' && next[w].phase > 0.72) {
+                next[w] = { ...next[w], status: 'swapping', pullOutM: 0.44, flash: 1 };
+              }
+            }
+            return next;
+          });
         }
-      } else if (cur === 'await_release') {
-        setJackLift((j) => Math.min(1, j + dt * 4.5));
-        if (stationaryStartRef.current !== null) {
+      }
+
+      if (curStage === 'beat3_release') {
+        setJackLift((j) => clamp(j - dt * 6.5, 0, 1));
+        if (stationaryStartRef.current) {
           setStationaryMs(now - stationaryStartRef.current);
         }
-      } else if (cur === 'exiting') {
-        setJackLift((j) => Math.max(0, j - dt * 6));
+      }
+
+      if (curStage === 'exiting') {
+        setJackLift((j) => clamp(j - dt * 7, 0, 1));
+        setWheelSpin((s) => s + dt * 15);
         setExitU((u) => {
-          const next = u + dt / 1.85; // Smooth 1.85-second launch & merge back onto fast lane
+          const next = u + dt * 0.72;
           if (next >= 1) {
             setStage('done');
             return 1;
@@ -232,64 +535,21 @@ export function PitStopOverlayModal({
         });
       }
 
-      rafId = window.requestAnimationFrame(frame);
-    };
-    rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [open, isPracticeInteractive, waitingManualRelease, isLiveStop, activePitCar?.path]);
-
-  // Interactive manual controls
-  const isInteractiveActive = isPracticeInteractive || waitingManualRelease;
-  const allWheelsLocked = WHEEL_IDS.every((w) => wheelStages[w] === 2);
-  const trafficConflict = trafficCarX > 210 && trafficCarX < 590;
-
-  const handleEngageJacks = useCallback(() => {
-    if (stageRef.current !== 'await_lift') return;
-    setJackLift(0.2);
-    setStage('changing_tyres');
-  }, []);
-
-  const handleWheelInteract = useCallback((w: WheelId) => {
-    if (stageRef.current !== 'changing_tyres' && stageRef.current !== 'await_release') return;
-    setGunFlash((prev) => ({ ...prev, [w]: 1 }));
-    setWheelStages((prev) => {
-      const cur = prev[w];
-      const nextStage: WheelStage = cur === 0 ? 1 : 2;
-      const updated = { ...prev, [w]: nextStage };
-      if (WHEEL_IDS.every((id) => updated[id] === 2)) {
-        setStage('await_release');
+      // Passing rival car sweeps through Fast Lane during active stop to create real Safe-Release judgment!
+      if (curStage === 'beat2_guns' || curStage === 'beat3_release') {
+        setTrafficX((tx) => {
+          const next = tx + dt * 4.2;
+          return next > 11.5 ? -10.5 : next;
+        });
       }
-      return updated;
-    });
-  }, []);
 
-  const handleCompleteAllWheels = useCallback(() => {
-    if (stageRef.current !== 'changing_tyres') return;
-    setGunFlash({ FL: 1, FR: 1, RL: 1, RR: 1 });
-    setWheelStages({ FL: 2, FR: 2, RL: 2, RR: 2 });
-    setStage('await_release');
-  }, []);
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [open, isInteractive]);
 
-  const handleReleaseCar = useCallback(() => {
-    if (stageRef.current !== 'await_release' || !WHEEL_IDS.every((w) => wheelStages[w] === 2)) return;
-    const totalSec = (stationaryMs / 1000).toFixed(2);
-    const unsafe = trafficCarX > 210 && trafficCarX < 590;
-    const grade = unsafe
-      ? '危险放行！快车道有来车 (+5s 风险)'
-      : stationaryMs < 2400
-        ? '世界级换胎！媲美红牛/法拉利顶配车组'
-        : stationaryMs < 3200
-          ? '干净利落 · 职业级标准换胎'
-          : '稳妥完成 · 可尝试按 1/2/3/4 提速';
-    setLastResult({ sec: totalSec, grade, unsafe });
-    setExitU(0);
-    setStage('exiting');
-    if (waitingManualRelease) {
-      onManualRelease();
-    }
-  }, [wheelStages, stationaryMs, trafficCarX, waitingManualRelease, onManualRelease]);
-
-  // Keyboard shortcuts during interactive pit stop (Space = lift/release, 1/2/3/4 = FL/FR/RL/RR!)
+  // Keyboard shortcuts: Escape closes, Space triggers Beat 1 Brake / Beat 3 Release, 1/2/3/4 or Q/W/A/S fires Wheel Guns!
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -299,106 +559,107 @@ export function PitStopOverlayModal({
         onClose();
         return;
       }
-      if (!isInteractiveActive) return;
-      if (e.key === '1') {
+      if (!isInteractive) return;
+      const k = e.key.toLowerCase();
+      if (k === '1' || k === 'q') {
         e.preventDefault();
-        handleWheelInteract('FL');
-      } else if (e.key === '2') {
+        handleWheelGun('FL');
+      } else if (k === '2' || k === 'w') {
         e.preventDefault();
-        handleWheelInteract('FR');
-      } else if (e.key === '3') {
+        handleWheelGun('FR');
+      } else if (k === '3' || k === 'a') {
         e.preventDefault();
-        handleWheelInteract('RL');
-      } else if (e.key === '4') {
+        handleWheelGun('RL');
+      } else if (k === '4' || k === 's') {
         e.preventDefault();
-        handleWheelInteract('RR');
+        handleWheelGun('RR');
       } else if (e.code === 'Space') {
-        e.preventDefault();
-        if (stageRef.current === 'await_lift') handleEngageJacks();
-        else if (stageRef.current === 'await_release') handleReleaseCar();
+        if (stageRef.current === 'beat1_brake') {
+          e.preventDefault();
+          handleBrakeToMarks();
+        } else if (stageRef.current === 'beat3_release') {
+          e.preventDefault();
+          handleRelease();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, isInteractiveActive, onClose, handleWheelInteract, handleEngageJacks, handleReleaseCar]);
+  }, [open, isInteractive, handleWheelGun, handleBrakeToMarks, handleRelease, onClose]);
 
-  if (!open) return null;
-
-  const displayCar =
-    activePitCar ??
+  const fallbackCar =
     observation.cars.find((c) => c.driverId === selectedDriverId) ??
     observation.cars.find((c) => c.driverId === playerDriverIds[0]) ??
     observation.cars[0];
+  const displayCar = activePitCar ?? fallbackCar;
 
-  if (!displayCar) return null;
-
-  const queuedTeammate = observation.pitBoxStatus.queueDriverIds
-    .map((id) => observation.cars.find((c) => c.driverId === id))
-    .find(Boolean);
-
-  const oldCompound: TyreCompound = displayCar.pitFromCompound ?? displayCar.tyreCompound;
-  const rawNewCompound: TyreCompound =
-    displayCar.pendingPitCompound ?? selectedCompounds[displayCar.driverId] ?? displayCar.tyreCompound;
-  const newCompound: TyreCompound =
-    !isLiveStop && rawNewCompound === oldCompound ? (oldCompound === 'S' ? 'M' : 'S') : rawNewCompound;
+  const oldCompound: TyreCompound = displayCar?.tyreCompound ?? 'I';
+  const newCompound: TyreCompound = isLiveStop
+    ? (selectedCompounds[displayCar?.driverId ?? ''] ?? oldCompound)
+    : practiceCompound;
   const oldMeta = COMPOUND_META[oldCompound];
   const newMeta = COMPOUND_META[newCompound];
 
-  // Continuous Bezier position & steering yaw (ZERO jumps!)
-  let carPose: { x: number; y: number; angleDeg: number };
-  if (stage === 'idle') {
-    carPose = { x: 96, y: 234, angleDeg: 0 };
-  } else if (stage === 'approaching') {
-    // Smooth S-curve Bezier from Fast Lane (42, 234) gliding gently into Pit Box (370, 146)
-    carPose = evalCubicBezier([42, 234], [195, 234], [250, 146], [370, 146], easeOutCubic(approachU));
-  } else if (stage === 'exiting') {
-    // Smooth acceleration Bezier from Pit Box (370, 146) back onto Fast Lane (720, 234)
-    carPose = evalCubicBezier([370, 146], [492, 146], [538, 234], [725, 234], easeInCubic(exitU));
-  } else if (stage === 'done') {
-    carPose = { x: 725, y: 234, angleDeg: 0 };
-  } else {
-    carPose = { x: 370, y: 146, angleDeg: 0 };
-  }
-
-  const inBox = stage === 'await_lift' || stage === 'changing_tyres' || stage === 'await_release';
-  const jacksUp = jackLift > 0.25;
-  const greenGantry = stage === 'exiting' || stage === 'done' || (stage === 'await_release' && !trafficConflict);
-
-  const stepBanner = (() => {
-    if (stage === 'idle') return { tone: '', text: '工位待命 · 点击右上「亲手换胎演练」立刻体验完整进站交互' };
-    if (stage === 'approaching') return { tone: '', text: '限速 80 km/h · 赛车正沿入站曲线缓缓滑入工位刹停…' };
-    if (stage === 'await_lift') return { tone: 'is-action', text: '步骤 1/3 · 赛车已压住停位线！请点击「举升前后千斤顶」或按空格键' };
-    if (stage === 'changing_tyres') {
-      return isInteractiveActive
-        ? { tone: 'is-action', text: '步骤 2/3 · 点击车上或右侧 4 个轮位（或按 1/2/3/4）各按两次：拆旧胎 → 装新胎打紧扭矩' }
-        : { tone: '', text: '车组自动作业中 · 正在同步换装新胎…' };
+  // Continuous 60fps 3D world pose (meters in pit stage space: Box center at X=0, Y=+0.38; Fast Lane at Y=-1.45)
+  const carPose = useMemo(() => {
+    if (stage === 'idle') return { x: -4.2, y: -1.35, yawRad: 0 };
+    if (stage === 'beat1_brake') {
+      return evalCubicBezier([-5.2, -1.35], [-2.5, -1.35], [-1.7, 0.35], [0, 0.35], easeOutCubic(approachU));
     }
-    if (stage === 'await_release') {
-      return trafficConflict
-        ? { tone: 'is-danger', text: '步骤 3/3 · 警告！快车道有对手车辆通过，请稍等半秒再按绿灯放行！' }
-        : { tone: 'is-go', text: '步骤 3/3 · 四轮扭矩全部锁定且快车道安全！立即点击「绿灯放行」或按空格键！' };
+    if (stage === 'exiting') {
+      return evalCubicBezier([0, 0.35], [1.9, 0.35], [2.6, -1.35], [5.8, -1.35], easeInCubic(exitU));
     }
-    if (stage === 'exiting') return { tone: 'is-go', text: '绿灯亮起！千斤顶撤离，赛车全速驶回赛道！' };
-    return {
-      tone: lastResult?.unsafe ? 'is-danger' : 'is-go',
-      text: lastResult ? `本次静止换胎 ${lastResult.sec}s · ${lastResult.grade}` : '进站作业完成',
+    if (stage === 'done') return { x: 5.8, y: -1.35, yawRad: 0 };
+    return { x: 0, y: 0.35, yawRad: 0 };
+  }, [stage, approachU, exitU]);
+
+  const webglPitState = useMemo<F1WebGLRenderState>(() => {
+    const oldRgb = hexToRgb01(oldMeta.color);
+    const newRgb = hexToRgb01(newMeta.color);
+    const makeWheel = (w: WheelId) => {
+      const st = wheels[w];
+      const mountedNew = st.status === 'swapping' || st.status === 'locked';
+      return {
+        pullOutM: st.pullOutM,
+        spinRad: wheelSpin,
+        tintRgb: mountedNew ? newRgb : oldRgb,
+        highlight: st.status === 'locked' ? 0.65 : st.flash,
+      };
     };
-  })();
+    return {
+      mode: 'studio',
+      preset: 'pit_stage',
+      teamColorHex: displayCar?.teamColor ?? '#d4d4d8',
+      drsOpen: 0,
+      pitCarPose: {
+        x: carPose.x,
+        y: carPose.y,
+        yawRad: carPose.yawRad,
+        liftM: jackLift * 0.24,
+        pitchRad: brakePitch,
+      },
+      wheels: {
+        FL: makeWheel('FL'),
+        FR: makeWheel('FR'),
+        RL: makeWheel('RL'),
+        RR: makeWheel('RR'),
+      },
+    };
+  }, [displayCar?.teamColor, carPose, jackLift, brakePitch, wheels, wheelSpin, oldMeta.color, newMeta.color]);
 
-  // Individual 4-wheel visual offset & color aligned 1:1 with F1TopDownChassisGeometry (scale 0.26, offset +73)
-  const carWheelSpecs: Array<{ id: WheelId; x: number; y: number; w: number; h: number; dir: -1 | 1 }> = [
-    { id: 'FL', x: 29.3, y: -26, w: 18.7, h: 7.9, dir: -1 },
-    { id: 'FR', x: 29.3, y: 18.1, w: 18.7, h: 7.9, dir: 1 },
-    { id: 'RL', x: -64.4, y: -26, w: 18.9, h: 10.5, dir: -1 },
-    { id: 'RR', x: -64.4, y: 15.5, w: 18.9, h: 10.5, dir: 1 },
-  ];
+  if (!open || !displayCar) return null;
 
-  const crewPositions: Array<{ id: WheelId; x: number; y: number; keyNum: string }> = [
-    { id: 'FL', x: 409, y: jacksUp ? 105 : 94, keyNum: '1' },
-    { id: 'FR', x: 409, y: jacksUp ? 187 : 198, keyNum: '2' },
-    { id: 'RL', x: 315, y: jacksUp ? 105 : 94, keyNum: '3' },
-    { id: 'RR', x: 315, y: jacksUp ? 187 : 198, keyNum: '4' },
-  ];
+  const inBox = stage === 'beat2_guns' || stage === 'beat3_release';
+  const greenGantry = stage === 'exiting' || stage === 'done' || (stage === 'beat3_release' && !trafficConflict);
+  const lockedCount = WHEEL_IDS.filter((w) => wheels[w].status === 'locked').length;
+
+  // On-stage SVG target positions aligned directly above the 4 3D wheels in pit box (viewBox 0..740 x 0..300)
+  const wheelOverlayCoords: Record<WheelId, { x: number; y: number }> = {
+    FL: { x: 472, y: 74 },
+    FR: { x: 472, y: 176 },
+    RL: { x: 242, y: 74 },
+    RR: { x: 242, y: 176 },
+  };
 
   return (
     <div
@@ -406,35 +667,36 @@ export function PitStopOverlayModal({
       data-testid="pit-stop-overlay-modal"
       role="dialog"
       aria-modal="false"
-      aria-label="精密进站换胎实时监控与手动操作台"
+      aria-label="3D 维修区极速换胎挑战与实赛控制台"
     >
       <div className="fui-overlay-panel">
         <div className="fui-overlay-rail">
           <div className="fui-rail-left">
             <span className={`fui-rail-tag ${isLiveStop || inBox ? 'is-critical' : ''}`}>
-              PIT BOX INTERACTIVE // CH-03
+              3D PIT BOX // CH-03
             </span>
             <span>#{displayCar.driverNumber} {displayCar.driverCode} ({oldCompound} → {newCompound})</span>
+            {pbSec !== null && <span style={{ color: '#22c55e' }}>个人纪录 PB {pbSec.toFixed(2)}s</span>}
           </div>
           <div className="fui-rail-right">
-            <span>{floating ? '自动悬浮监测' : '工位控制台'} · 静止计时 {(stationaryMs / 1000).toFixed(2)}s</span>
+            <span>{floating ? '实赛悬浮' : '极速挑战'} · 静止 {(stationaryMs / 1000).toFixed(2)}s</span>
           </div>
         </div>
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>维修区精密换胎 · 亲手交互控制台</h2>
-            <span className="fui-overlay-subtitle">连续样条入位零瞬移 · 可直接点击车轮或按 1/2/3/4 + 空格完成换胎</span>
+            <h2>F1 3D 维修区 · 极速进站三连击</h2>
+            <span className="fui-overlay-subtitle">① 绿区压线刹停 [空格] → ② 四轮风炮踩绿点 [1/2/3/4 或直接点轮] → ③ 避车绿灯弹射 [空格]</span>
           </div>
           <div className="fui-overlay-actions">
             {!isLiveStop && (
               <button
                 type="button"
-                className="radar-play-btn"
+                className="pit-start-btn"
                 data-testid="pit-demo-btn"
-                onClick={startInteractivePractice}
+                onClick={startChallenge}
               >
-                {stage === 'idle' || stage === 'done' ? '亲手换胎演练' : '重新演练'}
+                {stage === 'idle' || stage === 'done' ? '开始换胎挑战' : '重新挑战'}
               </button>
             )}
             <button
@@ -454,273 +716,281 @@ export function PitStopOverlayModal({
         <div className="fui-overlay-body">
           <div className="pitbox-stack">
             <div className="pitbox-stage">
-              <div className={`pitbox-step-banner ${stepBanner.tone}`} data-testid="pit-step-banner">
-                <span>{stepBanner.text}</span>
-                <strong className="mono" style={{ fontSize: 15 }}>{(stationaryMs / 1000).toFixed(2)}s</strong>
+              {/* 3-Beat Live Progress Strip */}
+              <div className="pit-beats-bar">
+                <div className={`pit-beat-pill ${stage === 'beat1_brake' ? 'is-active' : brakeFeedback ? 'is-done' : ''}`}>
+                  <span>1. 压线刹停</span>
+                  <strong>{brakeFeedback ? (brakeFeedback.penaltySec === 0 ? 'PERFECT' : `+${brakeFeedback.penaltySec}s`) : 'Space'}</strong>
+                </div>
+                <div className={`pit-beat-pill ${stage === 'beat2_guns' ? 'is-active' : allWheelsLocked ? 'is-done' : ''}`}>
+                  <span>2. 风炮锁紧</span>
+                  <strong>{lockedCount}/4</strong>
+                </div>
+                <div className={`pit-beat-pill ${stage === 'beat3_release' ? (trafficConflict ? 'is-danger' : 'is-go') : stage === 'exiting' || stage === 'done' ? 'is-done' : ''}`}>
+                  <span>3. 绿灯弹射</span>
+                  <strong>{stage === 'beat3_release' ? (trafficConflict ? '有来车!' : 'GO!') : result ? `${result.totalSec}s` : '待命'}</strong>
+                </div>
               </div>
 
-              <svg
-                viewBox="0 0 740 292"
-                className="pitbox-svg"
-                role="img"
-                aria-label="维修区工位连续曲线入位与四轮交互换胎动画"
-                data-testid="pitbox-animation-svg"
-              >
-                {/* Garage Bay & Tyre Racks */}
-                <rect x="0" y="0" width="740" height="78" fill="#0f0f12" />
-                <line x1="0" y1="78" x2="740" y2="78" stroke="rgba(255, 255, 255, 0.18)" strokeWidth="1.4" />
-                <text x="16" y="22" fill="#71717a" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight={700}>
-                  GARAGE BAY // {displayCar.teamShortName.toUpperCase()} · TARGET: {newMeta.shortLabel} ({newCompound})
-                </text>
-                {[256, 278, 462, 484].map((tx) => (
-                  <g key={tx}>
-                    <circle cx={tx} cy="46" r="10" fill="#09090b" stroke={newMeta.color} strokeWidth="2.5" />
-                    <circle cx={tx} cy="46" r="3.2" fill="#d4d4d8" fillOpacity="0.65" />
+              {/* REAL 3D STUDIO F1 PIT-BOX STAGE (WebGL 3D Car + SVG Bay/Crew/Rhythm Target Overlay) */}
+              <div className="pit3d-stage-wrap" data-testid="pitbox-animation-svg">
+                {/* Bay Asphalt, Markings & Fast-Lane Background SVG */}
+                <svg viewBox="0 0 740 300" className="pit3d-bg-svg" aria-hidden="true">
+                  <rect x="0" y="0" width="740" height="46" fill="#0d0d10" />
+                  <rect x="0" y="46" width="740" height="174" fill="#151518" />
+                  <rect x="0" y="220" width="740" height="80" fill="#111114" />
+                  {/* Pit Box Painted Frame & Yellow Stop Mark */}
+                  <rect
+                    x="184"
+                    y="62"
+                    width="372"
+                    height="128"
+                    fill="none"
+                    stroke={greenGantry ? '#22c55e' : inBox ? '#eab308' : 'rgba(255,255,255,0.22)'}
+                    strokeWidth="2"
+                    strokeDasharray="10 6"
+                  />
+                  <line x1="472" y1="64" x2="472" y2="188" stroke="#eab308" strokeWidth="2.5" />
+                  <text x="480" y="185" fill="#eab308" fontSize="9" fontFamily="var(--font-mono)" fontWeight={700}>STOP MARK</text>
+                  {/* Fast Lane Divider & Pit Wall Red Line */}
+                  <line x1="0" y1="220" x2="740" y2="220" stroke="#e4e4e7" strokeWidth="2" strokeDasharray="16 10" strokeOpacity="0.5" />
+                  <line x1="0" y1="296" x2="740" y2="296" stroke="#e10600" strokeWidth="4" />
+                  <text x="14" y="288" fill="#a1a1aa" fontSize="9.5" fontFamily="var(--font-mono)">
+                    FAST LANE 80 KM/H · {trafficConflict ? '⚠ 警告：快车道有对手通过！' : '快车道安全 CLEAR'}
+                  </text>
+                  {/* FIA 5-Light Overhead Gantry */}
+                  <g transform="translate(570, 14)">
+                    <rect x="0" y="0" width="146" height="24" rx="2" fill="#09090b" stroke="rgba(255,255,255,0.25)" />
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <circle
+                        key={i}
+                        cx={18 + i * 27}
+                        cy="12"
+                        r="6.5"
+                        fill={
+                          greenGantry
+                            ? '#22c55e'
+                            : inBox && i < lockedCount
+                              ? '#eab308'
+                              : inBox
+                                ? '#e10600'
+                                : '#27272a'
+                        }
+                      />
+                    ))}
                   </g>
-                ))}
-
-                {/* Pit Working Lane & Fast Lane */}
-                <rect x="0" y="78" width="740" height="196" fill="#16161a" />
-                {/* Entry & Exit Guide Spline Dashed Traces */}
-                <path
-                  d="M 42 234 C 195 234, 250 146, 370 146 C 492 146, 538 234, 725 234"
-                  fill="none"
-                  stroke="rgba(255, 255, 255, 0.14)"
-                  strokeWidth="1.4"
-                  strokeDasharray="6 6"
-                />
-                <line x1="0" y1="196" x2="740" y2="196" stroke="#e4e4e7" strokeWidth="1.8" strokeDasharray="14 10" strokeOpacity="0.45" />
-                <line x1="0" y1="274" x2="740" y2="274" stroke="#e10600" strokeWidth="3" />
-                <text x="18" y="266" fill="#a1a1aa" fontSize="9.5" fontFamily="var(--font-mono)">
-                  FAST LANE · 80 KM/H LIMITER → {trafficConflict ? '⚠ TRAFFIC APPROACHING' : 'CLEAR'}
-                </text>
-
-                {/* Pit Box Markings & Stop Line */}
-                <rect
-                  x="278"
-                  y="108"
-                  width="184"
-                  height="76"
-                  fill={inBox ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.015)'}
-                  stroke={greenGantry ? '#34d399' : inBox ? '#eab308' : 'rgba(255, 255, 255, 0.3)'}
-                  strokeWidth="1.6"
-                  strokeDasharray="6 4"
-                />
-                <line x1="414" y1="112" x2="414" y2="180" stroke="#eab308" strokeWidth="2.2" />
-                <text x="468" y="182" fill="#eab308" fontSize="8.5" fontFamily="var(--font-mono)">STOP MARK</text>
-
-                {/* Overhead Gantry Traffic Light */}
-                <g transform="translate(476, 88)">
-                  <rect x="0" y="0" width="84" height="22" fill="#09090b" stroke="rgba(255, 255, 255, 0.28)" strokeWidth="1" />
-                  <circle cx="18" cy="11" r="5.2" fill={!greenGantry && inBox ? '#ef4444' : '#2a1216'} />
-                  <circle cx="42" cy="11" r="5.2" fill={trafficConflict && inBox ? '#eab308' : '#29220e'} />
-                  <circle cx="66" cy="11" r="5.5" fill={greenGantry ? '#22c55e' : '#0f2419'} />
-                </g>
-
-                {/* Passing Rival Car in Fast Lane (Safe-Release Traffic Check!) */}
-                {trafficCarX > -120 && trafficCarX < 840 && (
-                  <g transform={`translate(${trafficCarX}, 234)`}>
-                    <rect x="-46" y="-12" width="92" height="24" rx="5" fill="#1e3a5f" stroke="#f59e0b" strokeWidth="1.5" />
-                    <text x="0" y="3.5" fill="#fde68a" fontSize="8.5" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
-                      RIVAL 80km/h
-                    </text>
-                  </g>
-                )}
-
-                {/* Queued Teammate */}
-                {queuedTeammate && (
-                  <g transform="translate(132, 234)">
-                    <rect x="-44" y="-13" width="88" height="26" rx="4" fill="#0b1724" stroke="#eab308" strokeWidth="1.3" strokeDasharray="4 2" />
-                    <text x="0" y="3.5" fill="#facc15" fontSize="9" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
-                      排队: {queuedTeammate.driverCode}
-                    </text>
-                  </g>
-                )}
-
-                {/* Front & Rear Jack Mechanics (Smoothly swing in on jackLift) */}
-                <g opacity={inBox ? 1 : 0.45}>
-                  <g transform={`translate(${474 - jackLift * 22}, 146)`}>
-                    <circle cx="0" cy="0" r="6" fill="#27272c" stroke="#d4d4d8" strokeWidth="1.2" />
-                    <line x1="-6" y1="0" x2="-22" y2="0" stroke={jacksUp ? '#eab308' : '#d4d4d8'} strokeWidth="2.6" />
-                  </g>
-                  <g transform={`translate(${264 + jackLift * 22}, 146)`}>
-                    <circle cx="0" cy="0" r="6" fill="#27272c" stroke="#d4d4d8" strokeWidth="1.2" />
-                    <line x1="6" y1="0" x2="22" y2="0" stroke={jacksUp ? '#eab308' : '#d4d4d8'} strokeWidth="2.6" />
-                  </g>
-                </g>
-
-                {/* 4 Clickable Pit Crew Corner Clusters */}
-                {crewPositions.map((crew) => {
-                  const ws = wheelStages[crew.id];
-                  const color = ws === 2 ? '#34d399' : ws === 1 ? '#38bdf8' : '#eab308';
-                  const clickable = isInteractiveActive && stage === 'changing_tyres' && ws < 2;
-                  return (
-                    <g
-                      key={crew.id}
-                      transform={`translate(${crew.x}, ${crew.y})`}
-                      opacity={inBox ? 1 : 0.45}
-                      style={{ cursor: clickable ? 'pointer' : 'default' }}
-                      onClick={() => clickable && handleWheelInteract(crew.id)}
-                    >
-                      <circle cx="-11" cy="0" r="4.5" fill="#1c1c20" stroke="#a1a1aa" strokeWidth="1" />
-                      <circle cx="0" cy="0" r="6" fill="#27272c" stroke={color} strokeWidth="1.6" />
-                      <circle cx="11" cy="0" r="4.5" fill="#1c1c20" stroke="#a1a1aa" strokeWidth="1" />
-                      {gunFlash[crew.id] > 0.05 && (
-                        <circle cx="0" cy="0" r={8 + (1 - gunFlash[crew.id]) * 12} fill="none" stroke="#f4f4f5" strokeOpacity={gunFlash[crew.id]} strokeWidth="2" />
-                      )}
-                      {inBox && (
-                        <text
-                          x="0"
-                          y={crew.y < 146 ? -13 : 22}
-                          fill={color}
-                          fontSize="8.5"
-                          fontFamily="var(--font-mono)"
-                          fontWeight={700}
-                          textAnchor="middle"
-                        >
-                          [{crew.keyNum}] {crew.id} {ws === 2 ? 'OK' : ws === 1 ? '装胎' : '松栓'}
-                        </text>
-                      )}
+                  {/* Passing Rival Car in Fast Lane */}
+                  {trafficX > -7 && trafficX < 7 && (
+                    <g transform={`translate(${370 + trafficX * 62}, 256)`}>
+                      <rect x="-56" y="-15" width="112" height="30" rx="4" fill="#27272a" stroke="#e10600" strokeWidth="1.8" />
+                      <text x="0" y="4" fill="#fca5a5" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
+                        RIVAL 80 KM/H
+                      </text>
                     </g>
-                  );
-                })}
+                  )}
+                </svg>
 
-                {/* CONTINUOUS 60FPS SMOOTH-SPLINE TRUE-PROPORTION TOP-DOWN F1 CAR */}
-                <g transform={`translate(${carPose.x.toFixed(1)}, ${carPose.y.toFixed(1)}) rotate(${carPose.angleDeg.toFixed(2)}) scale(${(1 + jackLift * 0.035).toFixed(4)})`}>
-                  <ellipse cx="0" cy={2 + jackLift * 4} rx={72 + jackLift * 4} ry={24 + jackLift * 3} fill="rgba(0, 0, 0, 0.56)" />
-                  <g transform="translate(73, 0) scale(-0.26, 0.26)">
-                    <F1TopDownChassisGeometry
-                      hullFill={displayCar.teamColor}
-                      fwStroke="#f4f4f5"
-                      floorStroke="rgba(228, 228, 231, 0.55)"
-                      rwStroke="#f4f4f5"
-                      liveryAccent="#d4d4d8"
-                    />
-                  </g>
+                {/* REAL 3D STUDIO-LIT CARBON F1 CAR LAYER */}
+                <F1WebGLViewport state={webglPitState} className="pit3d-webgl-layer" />
 
-                  {/* Individual 4 Tyres: physically pull off on stage 1 and mount new colored compound on stage 2! */}
-                  {carWheelSpecs.map((w) => {
-                    const ws = wheelStages[w.id];
-                    const pullOffset = ws === 1 ? 10 : 0;
-                    const wheelColor = ws === 2 ? newMeta.color : oldMeta.color;
-                    const clickable = isInteractiveActive && stage === 'changing_tyres' && ws < 2;
-                    return (
-                      <g
-                        key={w.id}
-                        transform={`translate(0, ${w.dir * pullOffset})`}
-                        style={{ cursor: clickable ? 'pointer' : 'default' }}
-                        onClick={() => clickable && handleWheelInteract(w.id)}
-                      >
-                        <rect
-                          x={w.x}
-                          y={w.y}
-                          width={w.w}
-                          height={w.h}
-                          rx="2"
-                          fill="#05080c"
-                          stroke={ws === 2 ? '#34d399' : '#f4f9fb'}
-                          strokeWidth={ws === 2 ? 1.3 : 1}
-                          opacity={ws === 1 ? 0.55 : 1}
-                        />
-                        <line x1={w.x + 3} y1={w.y + w.h / 2} x2={w.x + w.w - 3} y2={w.y + w.h / 2} stroke={wheelColor} strokeWidth="2.5" />
-                      </g>
-                    );
-                  })}
-                </g>
-              </svg>
+                {/* Interactive On-Wheel Rhythm Target Rings + Sparks Overlay */}
+                <svg viewBox="0 0 740 300" className="pit3d-fg-svg">
+                  {/* Beat 1 Braking Target Guide */}
+                  {stage === 'beat1_brake' && isInteractive && (
+                    <g transform="translate(170, 14)">
+                      <rect x="0" y="0" width="360" height="24" rx="2" fill="#09090b" stroke="rgba(255,255,255,0.28)" />
+                      {/* Green Perfect Brake Zone [0.74..0.96] */}
+                      <rect x={360 * 0.74} y="2" width={360 * 0.22} height="20" fill="#22c55e" fillOpacity="0.45" />
+                      <rect x={clamp(approachU, 0, 1) * 354} y="1" width="6" height="22" fill="#f4f4f5" />
+                      <text x="180" y="15" fill="#f4f4f5" fontSize="10" fontFamily="var(--font-mono)" fontWeight={700} textAnchor="middle">
+                        进站刹停区 · 指针进绿区按 [空格] 压线！
+                      </text>
+                    </g>
+                  )}
 
-              <div className="pitbox-telemetry-strip">
-                <div className="eng-kpi">
-                  <span>换胎配方</span>
-                  <strong style={{ color: newMeta.color }}>{oldCompound} → {newCompound}</strong>
-                </div>
-                <div className="eng-kpi">
-                  <span>静止计时</span>
-                  <strong className="eng-tone-nominal">{(stationaryMs / 1000).toFixed(2)}s</strong>
-                </div>
-                <div className="eng-kpi">
-                  <span>四轮锁紧</span>
-                  <strong>{WHEEL_IDS.filter((w) => wheelStages[w] === 2).length}/4</strong>
-                </div>
-                <div className="eng-kpi">
-                  <span>放行灯</span>
-                  <strong className={greenGantry ? 'eng-tone-nominal' : 'eng-tone-critical'}>
-                    {greenGantry ? 'GREEN GO' : 'HOLD RED'}
-                  </strong>
-                </div>
+                  {/* Beat 2 Direct Clickable Rhythm Target Rings right on the 4 3D Wheels! */}
+                  {stage === 'beat2_guns' &&
+                    WHEEL_IDS.map((w) => {
+                      const pos = wheelOverlayCoords[w];
+                      const st = wheels[w];
+                      const keyMeta = WHEEL_KEYS[w];
+                      const outerR = 14 + (1 - st.phase) * 28;
+                      const inGreen = st.phase >= 0.52 && st.phase <= 0.94;
+                      const ringColor =
+                        st.status === 'locked'
+                          ? '#22c55e'
+                          : st.status === 'jammed'
+                            ? '#ef4444'
+                            : inGreen
+                              ? '#22c55e'
+                              : '#f4f4f5';
+                      return (
+                        <g
+                          key={w}
+                          transform={`translate(${pos.x}, ${pos.y})`}
+                          style={{ cursor: st.status === 'locked' ? 'default' : 'pointer', pointerEvents: 'auto' }}
+                          onClick={() => handleWheelGun(w)}
+                        >
+                          {/* Fixed Green Sweet-Spot Torque Ring */}
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r="20"
+                            fill={st.status === 'locked' ? 'rgba(34,197,94,0.24)' : 'rgba(9,9,11,0.58)'}
+                            stroke={st.status === 'jammed' ? '#ef4444' : '#22c55e'}
+                            strokeWidth={st.status === 'locked' ? 3 : 2}
+                            strokeDasharray={st.status === 'locked' ? undefined : '5 3'}
+                          />
+                          {/* Shrinking Rhythm Ring */}
+                          {st.status === 'pending' && (
+                            <circle cx="0" cy="0" r={outerR} fill="none" stroke={ringColor} strokeWidth="2.4" />
+                          )}
+                          {/* Pneumatic Wheel-Gun Spark Burst */}
+                          {st.flash > 0.1 && (
+                            <circle
+                              cx="0"
+                              cy="0"
+                              r={22 + (1 - st.flash) * 22}
+                              fill="none"
+                              stroke={st.status === 'jammed' ? '#ef4444' : '#fde047'}
+                              strokeWidth="2.5"
+                              strokeOpacity={st.flash}
+                            />
+                          )}
+                          <text x="0" y="3.5" fill="#f4f4f5" fontSize="10.5" fontFamily="var(--font-mono)" fontWeight={800} textAnchor="middle">
+                            {st.status === 'locked' ? 'OK' : st.status === 'jammed' ? '滑丝!' : `[${keyMeta.num}]`}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                  {/* Post-Stop Scoreboard Banner */}
+                  {stage === 'done' && result && (
+                    <g transform="translate(150, 86)">
+                      <rect x="0" y="0" width="440" height="114" rx="2" fill="rgba(9,9,11,0.92)" stroke={result.unsafe ? '#e10600' : '#22c55e'} strokeWidth="2" />
+                      <text x="220" y="34" fill={result.unsafe ? '#fca5a5' : '#4ade80'} fontSize="22" fontFamily="var(--font-mono)" fontWeight={800} textAnchor="middle">
+                        {result.totalSec.toFixed(2)}s · {result.grade}
+                      </text>
+                      <text x="220" y="60" fill="#e4e4e7" fontSize="11.5" fontFamily="var(--font-mono)" textAnchor="middle">
+                        刹停: {result.brakeLabel} · 完美风炮: {result.perfectWheels}/4 · 滑丝: {result.jams}次
+                      </text>
+                      <text x="220" y="84" fill="#a1a1aa" fontSize="11" fontFamily="var(--font-mono)" textAnchor="middle">
+                        放行反应: {result.releaseReactMs}ms {result.isNewPb ? ' · ★ 刷新个人最快纪录!' : ''}
+                      </text>
+                    </g>
+                  )}
+                </svg>
               </div>
             </div>
 
+            {/* Interactive Controls Deck (Zero-Scroll Visible on 1440x900!) */}
             <div className="eng-col">
               <section className="eng-block">
                 <div className="eng-block-head">
-                  <h3>亲手换胎操作面板（1/2/3/4 + 空格）</h3>
-                  <span className="eng-block-meta">{stage === 'await_lift' ? '举升' : stage === 'changing_tyres' ? '换胎' : stage === 'await_release' ? '放行' : '待命'}</span>
+                  <h3>极速换胎操控台</h3>
+                  {!isLiveStop && (
+                    <div className="pit-compound-picker" role="group" aria-label="练习目标配方">
+                      {(['S', 'M', 'H', 'I', 'W'] as TyreCompound[]).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className={`pit-comp-chip ${practiceCompound === c ? 'is-selected' : ''}`}
+                          style={{ borderColor: practiceCompound === c ? COMPOUND_META[c].color : undefined, color: COMPOUND_META[c].color }}
+                          onClick={() => setPracticeCompound(c)}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {stage === 'await_lift' && (
+                {/* Primary Contextual Action Button for Beat 1 (Brake) / Idle (Start) / Beat 3 (Release) */}
+                {stage === 'idle' || stage === 'done' ? (
+                  <button
+                    type="button"
+                    className="pitbox-release-btn"
+                    data-testid="pit-jack-lift-btn"
+                    onClick={startChallenge}
+                  >
+                    {stage === 'done' ? '再来一局 · 冲击 1.8s 世界纪录' : '开始 3D 极速换胎挑战'}
+                  </button>
+                ) : stage === 'beat1_brake' ? (
                   <button
                     type="button"
                     className="pitbox-action-btn"
-                    data-testid="pit-jack-lift-btn"
-                    onClick={handleEngageJacks}
+                    data-testid="pit-brake-btn"
+                    onClick={handleBrakeToMarks}
                   >
-                    举升前后千斤顶 · JACK LIFT [Space]
+                    压线刹停 · BRAKE TO MARKS [Space]
                   </button>
-                )}
+                ) : null}
 
+                {/* 4-Wheel Pneumatic Gun Rhythm Trigger Pads */}
                 <div className="pitbox-wheel-grid">
-                  {WHEEL_IDS.map((w, idx) => {
-                    const ws = wheelStages[w];
-                    const canClick = isInteractiveActive && stage === 'changing_tyres' && ws < 2;
-                    const cls = ws === 2 ? 'is-locked' : ws === 1 ? 'is-ready-fit' : canClick ? 'is-ready-unlock' : '';
+                  {WHEEL_IDS.map((w) => {
+                    const st = wheels[w];
+                    const km = WHEEL_KEYS[w];
+                    const inGreen = stage === 'beat2_guns' && st.status === 'pending' && st.phase >= 0.52 && st.phase <= 0.94;
+                    const cls =
+                      st.status === 'locked'
+                        ? 'is-locked'
+                        : st.status === 'jammed'
+                          ? 'is-jammed'
+                          : inGreen
+                            ? 'is-ready-fit'
+                            : stage === 'beat2_guns'
+                              ? 'is-ready-unlock'
+                              : '';
                     return (
                       <button
                         key={w}
                         type="button"
                         className={`pitbox-wheel-btn ${cls}`}
                         data-testid={`pit-wheel-btn-${w}`}
-                        disabled={!canClick}
-                        onClick={() => handleWheelInteract(w)}
+                        disabled={!isInteractive || stage !== 'beat2_guns' || st.status === 'locked'}
+                        onClick={() => handleWheelGun(w)}
                       >
-                        <strong>[{idx + 1}] {w} 轮枪</strong>
+                        <strong>[{km.num}/{km.letter}] {km.label}</strong>
                         <span>
-                          {ws === 2
-                            ? '新胎锁紧 ✓'
-                            : ws === 1
-                              ? `点击装 ${newCompound} 胎`
-                              : canClick
-                                ? '点击松栓拆旧胎'
-                                : '待命'}
+                          {st.status === 'locked'
+                            ? `${st.feedback === 'PERFECT' ? 'PERFECT' : 'OK'} 已锁紧 ✓`
+                            : st.status === 'jammed'
+                              ? '滑丝卡壳！再按重打'
+                              : inGreen
+                                ? '★ 绿区！立即点按'
+                                : stage === 'beat2_guns'
+                                  ? '等圆环缩进绿圈…'
+                                  : '待命'}
                         </span>
                       </button>
                     );
                   })}
                 </div>
 
-                {isInteractiveActive && stage === 'changing_tyres' && !allWheelsLocked && (
+                {stage === 'beat2_guns' && !allWheelsLocked && (
                   <button
                     type="button"
                     className="fui-layer-btn"
                     data-testid="pit-lock-all-btn"
-                    onClick={handleCompleteAllWheels}
-                    style={{ width: '100%', justifyContent: 'center', height: 28 }}
+                    onClick={handleCrewAssistAll}
+                    style={{ width: '100%', justifyContent: 'center', height: 26 }}
                   >
-                    车组协同 · 一键完成四轮换装
+                    车组协同 · 一键锁紧剩余车轮
                   </button>
                 )}
 
                 <button
                   type="button"
-                  className={`pitbox-release-btn ${trafficConflict && stage === 'await_release' ? 'is-traffic-warn' : ''}`}
+                  className={`pitbox-release-btn ${trafficConflict && stage === 'beat3_release' ? 'is-traffic-warn' : ''}`}
                   data-testid="pit-release-go-btn"
-                  disabled={!isInteractiveActive || stage !== 'await_release' || !allWheelsLocked}
-                  onClick={handleReleaseCar}
+                  disabled={!isInteractive || stage !== 'beat3_release' || !allWheelsLocked}
+                  onClick={handleRelease}
                 >
-                  {stage === 'await_release'
+                  {stage === 'beat3_release'
                     ? trafficConflict
-                      ? '⚠ 快车道有来车（强行放行）'
-                      : '绿灯放行 · RELEASE GO [Space]'
+                      ? '⚠ 快车道有来车！（强行放行将受罚）'
+                      : '绿灯弹射放行 · RELEASE GO [Space]'
                     : '绿灯放行键（锁紧四轮后激活）'}
                 </button>
               </section>
@@ -728,7 +998,7 @@ export function PitStopOverlayModal({
               <section className="eng-block">
                 <div className="eng-two-col">
                   <div className="eng-kv-row">
-                    <span>自动弹出</span>
+                    <span>进站自动弹出</span>
                     <button
                       type="button"
                       className="fui-layer-btn"
