@@ -785,7 +785,7 @@ export function CarEngineeringModal({
       data-testid="car-engineering-modal"
       role="dialog"
       aria-modal="false"
-      aria-label="F1 官方三视图 X-Ray 赛车工程实时监控系统"
+      aria-label="赛车监控"
     >
       <div className="fui-overlay-panel">
         <div className="fui-overlay-rail">
@@ -804,7 +804,7 @@ export function CarEngineeringModal({
 
         <header className="fui-overlay-header">
           <div className="fui-overlay-title-wrap">
-            <h2>F1 官方三视图 X-Ray 一体化诊断</h2>
+            <h2>赛车监控</h2>
             <span className="fui-overlay-subtitle">
               总下压 {livePhys.totalDfKn.toFixed(1)} kN ({livePhys.aeroBalanceFrontPct.toFixed(1)}%F) · 前碳陶刹车盘 {Math.round(fl.brakeC)}°C · ERS {baseTelemetry.ers.batterySocPct}%
             </span>

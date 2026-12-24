@@ -474,7 +474,7 @@ export function TrackMap({
                 title="打开 F1 赛车工程实时监控（前翼/底板/胎温胎压/刹车/PU/ERS/冷却）"
               >
                 <span className="fui-btn-dot" aria-hidden="true" />
-                车体监控
+                赛车监控
               </button>
             )}
             {onOpenWeatherRadar && (
