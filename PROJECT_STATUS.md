@@ -1,7 +1,7 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**全站 9 项缺陷修复与性能/包体积/WebP 专项优化（保留原版 UI）已正式部署上线至公开站**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前阶段：**换胎拟真交互修复、三大 FUI 弹窗静默预加载（零帧无闪烁打开）与线上 Caddy 首页防旧缓存配置已正式部署上线**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 当前新增关卡：**2019 德国大奖赛 · 霍根海姆 L25 接管 1.0.0**（已由项目方于 2026-12-23 确认公开发布，状态 `licensed`）。当前公开包共 4 站：2022 摩纳哥、2022 匈牙利、2022 英国银石、2019 德国霍根海姆。
 - 研究、规范与审查报告：
   - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
@@ -53,20 +53,18 @@
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-25（上一代码检查点 `8151ec0`），已完成全站 9 项缺陷修复与性能/包体积/WebP 优化并正式部署上线至公开站 `https://pitwall.47-84-122-212.sslip.io/`（按项目方要求已回退实验性 LED 改版，100% 保留原版 UI）：
-  1. **9 项核心缺陷修复（R1）**：
-     - 手动换胎闭环回写（[engine.ts](packages/simulation/src/core/engine.ts)、[types.ts](packages/simulation/src/types.ts)、[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：真实服务耗时写回引擎、危险放行 `+5000ms` 罚时、双车叠停顺位交接，并由引擎锁定进站配方；
-     - 预测 Worker 防死锁（[predictionWorker.ts](apps/web/src/app/predictionWorker.ts)）：发回 `PREDICTION_SKIPPED` 释放队列锁；
-     - 暂停态 `dtMs: 0` 指令执行（[gameController.ts](apps/web/src/app/gameController.ts)、[engine.ts](packages/simulation/src/core/engine.ts)）、根级异常边界清理全量槽位 `clearAllSaveSlots()`（[ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)）、`PitSfxPlayer` 单例遵守 `soundEnabled`、清除 React state updater 副作用、`StrategyCharts` 按 `raceGeneration` 隔离缓存、懒加载弹窗重试与错误兜底（[lazyWithRetry.ts](apps/web/src/app/lazyWithRetry.ts)）。
-  2. **性能、包体积与运维门禁优化（R2/R3/R4）**：
-     - [WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx) 复用离屏 Canvas + 合并采样 + 节流预测、[saveManager.ts](apps/web/src/app/saveManager.ts) IDB 优先与读去重、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx) `ResizeObserver` + 暂停零重绘、[App.tsx](apps/web/src/App.tsx) `useMemo` 缓存策略分析；
-     - [web.ts](packages/scenarios/src/web.ts) 解除德国站 `circuit.json` 静态内联（按需异步加载 `hist-2019-germany-01`），4 站封面从 `.jpg`（~834 KB）压缩为 `.webp`（~425 KB），瓦片加载改用 `BoundedTileCache`（LRU 160 + 退避重试 + Esri 归属）；
-     - 新增前端快速门禁 [web-gate.mjs](scripts/web-gate.mjs)（`npm run check:web`），并同步更新 [release-check.mjs](scripts/release-check.mjs)。
-  3. **线上公开站正式发布（`pitwall-sg` / `https://pitwall.47-84-122-212.sslip.io/`）**：
-     - 旧版本已备份至 `/var/backups/pitwall/pitwall-20261225-pre-8151ec0`，新产物通过原子目录切换发布至 `/var/www/pitwall`（同步清理旧 `.jpg` 封面）；
-     - 线上实测 `/`、`index-G8xSJwWe.js`、`index-BC9Q3zfm.css`、`predictionWorker-CAhGQibf.js`、三弹窗懒加载块、`hist-2019-germany-01-B11bnXgv.js` 及 4 张 `.webp` 封面均返回 HTTPS `200`。
+- 日期 2026-12-25（上一代码检查点 `d6a5942`，前序 `4767817`），已修复换胎两项拟真交互缺陷、完成三大 FUI 弹窗与图像零等待预加载，并修正线上 Caddy 首页缓存头后正式部署至公开站 `https://pitwall.47-84-122-212.sslip.io/`：
+  1. **换胎交互现实逻辑修复**（[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)、[pitStopPhysics.ts](apps/web/src/app/pitStopPhysics.ts)）：
+     - **严禁未停稳就换胎**：实赛车辆仍在 `pit_entry` 维修道入口时锁定按钮禁止提前开换；进站入位前（`approachU < 0.45`）禁止触发刹停；新增独立 `braking` 减速停稳阶段，必须等赛车完全停死在停位线上才升起千斤顶并解锁风炮；无车进站时明确标示「练习模式（正赛无车进站）」。
+     - **快车道来车全程连续行驶绝不定格**：修复 `exit`/`done` 阶段停止更新快车道车位置的缺陷；安全放行时来车保持 80 km/h 顺畅通过，危险放行时后方来车急刹减速（保持 >0 速度继续前移，绝不原地刹死）并向外侧闪避亮红灯提示，已并排来车继续擦肩驶过、我方车头短暂避让再并入车尾。
+  2. **三大弹窗与图像零等待预加载**（[preloadFuiAssets.ts](apps/web/src/app/preloadFuiAssets.ts)、[lazyWithRetry.ts](apps/web/src/app/lazyWithRetry.ts)、[radarGeography.ts](apps/web/src/app/radarGeography.ts)、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx)、[App.tsx](apps/web/src/App.tsx)）：
+     - 进入比赛工作台空闲后自动静默预加载并解码 3 个弹窗异步包、6 张 `.webp` 透视/换胎图以及当前赛道的默认 35km Esri 雷达底图瓦片；
+     - `lazyWithRetry` 支持命中预加载缓存时同步零帧渲染，彻底消除首次点开弹窗的「载入中」占位闪烁与图片等待。
+  3. **线上发布与 Caddy 根路径防旧缓存**（`pitwall-sg` / `https://pitwall.47-84-122-212.sslip.io/`）：
+     - 备份旧站点与 Caddy 配置至 `/var/backups/pitwall/{pitwall,Caddyfile}-20261225-pre-d6a5942`，原子切换发布新产物，并修正 Caddyfile 使 `/` 与 `/index.html` 均下发 `Cache-Control: no-cache, must-revalidate`。
 - **实际验证结果（全量通过）**：
-  - `npm run check:web` 通过（`mainJsBytes: 615,114`、`workerJsBytes: 111,335`、`mainCssBytes: 84,101`、`germanyCircuitBakedIntoMain: false`、`hasLazyGermanyCircuit: true`）；
-  - `npm run verify` 全量通过（16 个测试文件 **150/150** 全部通过，`scenarios:validate` 4/4 通过）；
-  - `npm run release:check` 与线上 HTTPS 12 路资源 `200` 校验通过。
-- **未运行/已知风险/下一步**：实体手机/Safari 真机手测未运行；工作区保留未追踪的视觉研究草稿目录（`tools/visual-research/`、`tools/ui-lab/`、`docs/reports/*VISUAL*`、`DARKSTAR_FUI_UI_RESEARCH.md`），未纳入提交。后续按公开站试玩反馈继续迭代。
+  - `npm run check:web` 通过（`mainJsBytes: 616,420`、`workerJsBytes: 111,335`、`mainCssBytes: 84,101`、`germanyCircuitBakedIntoMain: false`）；
+  - `npm test` 16 个测试文件 **163/163** 全通过（含 [bugfixes.test.ts](apps/web/src/app/bugfixes.test.ts) 新增换胎物理/闸门/预加载用例）；`npm run scenarios:validate` 4/4 通过；
+  - Chrome 真机自动化验证通过（9 项 FUI 资产进入工作台即后台预加载、提前刹停与刹停阶段按钮锁定、放行阶段对手车 8 帧连续前进、`CarEngineeringModal` 零帧打开且 3 张透视图立即 `complete=true`、0 页面报错）；
+  - 线上实测 `/` 返回 `HTTP/2 200` + `cache-control: no-cache, must-revalidate`，全部 11 路新资源返回 `200`。
+- **未运行/已知风险/下一步**：实体手机/Safari 真机手测未运行；工作区仍保留未追踪的视觉调研草稿未纳入提交。后续可按公开站试玩反馈继续迭代。
