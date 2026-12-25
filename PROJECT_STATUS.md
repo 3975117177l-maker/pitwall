@@ -1,7 +1,7 @@
 # PROJECT_STATUS — 唯一当前状态与交接入口
 
 - 设计基线：V0.4（结构精简、统一模拟推进、隔离策略分支、离线工具独立、关卡聚合及多 AI 通用交接；保留 V0.3 研发路线）。
-- 当前阶段：**Sprint 6 及跨设备适配版已正式上线；全局赞助入口已完成本地评审版，等待用户确认**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
+- 当前阶段：**全站 9 项缺陷修复与性能/包体积/WebP 专项优化（保留原版 UI）已正式部署上线至公开站**。当前任务文档：[docs/sprints/SPRINT_6.md](docs/sprints/SPRINT_6.md)。
 - 当前新增关卡：**2019 德国大奖赛 · 霍根海姆 L25 接管 1.0.0**（已由项目方于 2026-12-23 确认公开发布，状态 `licensed`）。当前公开包共 4 站：2022 摩纳哥、2022 匈牙利、2022 英国银石、2019 德国霍根海姆。
 - 研究、规范与审查报告：
   - [跨设备响应式适配与实测](docs/reports/RESPONSIVE_DEVICES.md)
@@ -48,18 +48,25 @@
        - 发布门禁 [release-check.mjs](scripts/release-check.mjs) 接入 CI，配套运行时回退开关 [releaseConfig.ts](apps/web/src/app/releaseConfig.ts) 与根级 [ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)。
 - 遗留与风险：
   1. **历史赛事授权隔离机制**：摩纳哥、匈牙利与银石为 `licensed`，`pendingScenarios.ts` + `VITE_ENABLE_PENDING_SCENARIOS` 门禁继续隔离未来待授权草稿。
-  2. **公开包体积**：按需动态懒加载改造后入口 JS `586,845 B`、CSS `82,880 B`；摩纳哥（`87 KB`）、匈牙利（`181 KB`）、银石（`160 KB`）三站完整 5 文件包均拆为独立按需异步 chunk（`dist/index.html` 零预加载，冷启动零下载），符合发布预算。
+  2. **公开包体积**：按需动态懒加载 + 德国站赛道去内联 + 4 站封面 WebP 化后，入口 JS `615,114 B`、Worker `111,335 B`、主 CSS `84,101 B`；摩纳哥（`86 KB`）、匈牙利（`177 KB`）、银石（`157 KB`）、德国（`132 KB`）四站完整 5 文件包均拆为独立按需异步 chunk（`dist/index.html` 零预加载），4 张封面图总计 `425 KB`（`.webp`），符合发布预算。
   3. **后续阶段**：继续通过现有公开试玩收集反馈，碰撞损伤与前翼维修机制等待后续版本评审。
 
 ## 最新交接（覆盖更新；历史由 Git 保存）
 
-- 日期 2026-12-24（上一代码检查点 `903461b`），已接入 2019 德国站实拍封面并正式部署上线至公开站 `https://pitwall.47-84-122-212.sslip.io/`，同步推送至 `origin/main`：
-  1. **2019 德国站实拍封面接入**（[raceEntry.ts](apps/web/src/app/raceEntry.ts)、`apps/web/public/images/germany-hero.jpg`）：
-     - 接入项目方提供的 2019 霍根海姆雨战汉密尔顿 #44 实拍封面（`1320×785`），大厅卡片与赛前简报自动展示。
-  2. **线上公开站正式发布（`pitwall-sg` / `https://pitwall.47-84-122-212.sslip.io/`）**：
-     - 同步全量构建产物（4 站公开关卡含 2019 德国站、四视图去重引线「赛车监控」+ 零滚动双屏遥测图、真实 Esri 地形/路网「气象雷达」、手/自动可控与手动放行「维修区换胎」、默认关闭关键暂停、按需懒加载主 CSS `84.10 KB`）至 `/var/www/pitwall`，保留旧入口备份至 `/var/backups/pitwall/`；
-     - 线上实测主入口 HTML、主 JS/CSS、三弹窗懒加载块、德国站封面 `germany-hero.jpg` 与全部 X-Ray/换胎图像均返回 HTTPS `200`。
+- 日期 2026-12-25（上一代码检查点 `8151ec0`），已完成全站 9 项缺陷修复与性能/包体积/WebP 优化并正式部署上线至公开站 `https://pitwall.47-84-122-212.sslip.io/`（按项目方要求已回退实验性 LED 改版，100% 保留原版 UI）：
+  1. **9 项核心缺陷修复（R1）**：
+     - 手动换胎闭环回写（[engine.ts](packages/simulation/src/core/engine.ts)、[types.ts](packages/simulation/src/types.ts)、[PitStopOverlayModal.tsx](apps/web/src/components/PitStopOverlayModal.tsx)）：真实服务耗时写回引擎、危险放行 `+5000ms` 罚时、双车叠停顺位交接，并由引擎锁定进站配方；
+     - 预测 Worker 防死锁（[predictionWorker.ts](apps/web/src/app/predictionWorker.ts)）：发回 `PREDICTION_SKIPPED` 释放队列锁；
+     - 暂停态 `dtMs: 0` 指令执行（[gameController.ts](apps/web/src/app/gameController.ts)、[engine.ts](packages/simulation/src/core/engine.ts)）、根级异常边界清理全量槽位 `clearAllSaveSlots()`（[ErrorBoundary.tsx](apps/web/src/components/ErrorBoundary.tsx)）、`PitSfxPlayer` 单例遵守 `soundEnabled`、清除 React state updater 副作用、`StrategyCharts` 按 `raceGeneration` 隔离缓存、懒加载弹窗重试与错误兜底（[lazyWithRetry.ts](apps/web/src/app/lazyWithRetry.ts)）。
+  2. **性能、包体积与运维门禁优化（R2/R3/R4）**：
+     - [WeatherRadarModal.tsx](apps/web/src/components/WeatherRadarModal.tsx) 复用离屏 Canvas + 合并采样 + 节流预测、[saveManager.ts](apps/web/src/app/saveManager.ts) IDB 优先与读去重、[CarEngineeringModal.tsx](apps/web/src/components/CarEngineeringModal.tsx) `ResizeObserver` + 暂停零重绘、[App.tsx](apps/web/src/App.tsx) `useMemo` 缓存策略分析；
+     - [web.ts](packages/scenarios/src/web.ts) 解除德国站 `circuit.json` 静态内联（按需异步加载 `hist-2019-germany-01`），4 站封面从 `.jpg`（~834 KB）压缩为 `.webp`（~425 KB），瓦片加载改用 `BoundedTileCache`（LRU 160 + 退避重试 + Esri 归属）；
+     - 新增前端快速门禁 [web-gate.mjs](scripts/web-gate.mjs)（`npm run check:web`），并同步更新 [release-check.mjs](scripts/release-check.mjs)。
+  3. **线上公开站正式发布（`pitwall-sg` / `https://pitwall.47-84-122-212.sslip.io/`）**：
+     - 旧版本已备份至 `/var/backups/pitwall/pitwall-20261225-pre-8151ec0`，新产物通过原子目录切换发布至 `/var/www/pitwall`（同步清理旧 `.jpg` 封面）；
+     - 线上实测 `/`、`index-G8xSJwWe.js`、`index-BC9Q3zfm.css`、`predictionWorker-CAhGQibf.js`、三弹窗懒加载块、`hist-2019-germany-01-B11bnXgv.js` 及 4 张 `.webp` 封面均返回 HTTPS `200`。
 - **实际验证结果（全量通过）**：
-  - `npm run typecheck`、`npm run check:boundaries`、`VITE_ENABLE_PENDING_SCENARIOS=false npm run build`、`npm run scenarios:validate` 全通过；前序 `npm test` 14 文件 **127/127** 全通过。
-  - 线上实站 HTTPS 校验与 2x Retina Chromium 截图目检通过。
-- **未运行/下一步**：实体手机/Safari 真机手测未运行。后续按公开站试玩反馈继续迭代。
+  - `npm run check:web` 通过（`mainJsBytes: 615,114`、`workerJsBytes: 111,335`、`mainCssBytes: 84,101`、`germanyCircuitBakedIntoMain: false`、`hasLazyGermanyCircuit: true`）；
+  - `npm run verify` 全量通过（16 个测试文件 **150/150** 全部通过，`scenarios:validate` 4/4 通过）；
+  - `npm run release:check` 与线上 HTTPS 12 路资源 `200` 校验通过。
+- **未运行/已知风险/下一步**：实体手机/Safari 真机手测未运行；工作区保留未追踪的视觉研究草稿目录（`tools/visual-research/`、`tools/ui-lab/`、`docs/reports/*VISUAL*`、`DARKSTAR_FUI_UI_RESEARCH.md`），未纳入提交。后续按公开站试玩反馈继续迭代。
