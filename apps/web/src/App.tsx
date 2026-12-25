@@ -27,6 +27,12 @@ import {
   type BestRecordsMap,
 } from './app/bestRecords.js';
 import { lazyWithRetry } from './app/lazyWithRetry.js';
+import {
+  loadCarEngineeringModal,
+  loadPitStopOverlayModal,
+  loadWeatherRadarModal,
+  scheduleFuiPreload,
+} from './app/preloadFuiAssets.js';
 import { getReleaseConfig } from './app/releaseConfig.js';
 import { RaceAudio, readRaceAudioFrame, type RaceAudioCursor } from './app/raceAudio.js';
 import { checkSaveCompatibility } from './app/saveManager.js';
@@ -51,15 +57,9 @@ import { TimingTower } from './components/TimingTower.js';
 import { TopControlBar } from './components/TopControlBar.js';
 import { TrackMap } from './components/TrackMap.js';
 
-const CarEngineeringModal = lazyWithRetry(() =>
-  import('./components/CarEngineeringModal.js').then((m) => ({ default: m.CarEngineeringModal })),
-);
-const WeatherRadarModal = lazyWithRetry(() =>
-  import('./components/WeatherRadarModal.js').then((m) => ({ default: m.WeatherRadarModal })),
-);
-const PitStopOverlayModal = lazyWithRetry(() =>
-  import('./components/PitStopOverlayModal.js').then((m) => ({ default: m.PitStopOverlayModal })),
-);
+const CarEngineeringModal = lazyWithRetry(loadCarEngineeringModal);
+const WeatherRadarModal = lazyWithRetry(loadWeatherRadarModal);
+const PitStopOverlayModal = lazyWithRetry(loadPitStopOverlayModal);
 
 type ScreenMode = 'lobby' | 'briefing' | 'pitwall';
 type MobileTab = 'map' | 'timing' | 'strategy' | 'intel';
@@ -329,6 +329,12 @@ export function App() {
     perfStatsRef,
     publishPerfStats,
   });
+  useEffect(() => {
+    if (screen === 'pitwall' && !isLaunching) {
+      return scheduleFuiPreload(activeBundle?.scenario.id);
+    }
+  }, [screen, isLaunching, activeBundle?.scenario.id]);
+
   const {
     savedSlotInfo,
     savedSlotEntries,

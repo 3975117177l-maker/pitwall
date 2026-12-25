@@ -8,7 +8,7 @@ import type {
   PlayerObservation,
   SaveSlotEnvelope,
 } from '@pitwall/contracts';
-import { getHist2022Hungary01Bundle } from '@pitwall/scenarios';
+import { getHist2022Hungary01Bundle, getHist2022Monaco01Bundle } from '@pitwall/scenarios';
 import { getRaceCoverUrl, getRacePresentation } from './raceEntry.js';
 import { listScenarios } from '@pitwall/scenarios/web';
 import { GameController } from './gameController.js';
@@ -20,6 +20,22 @@ import {
 } from './predictionWorker.js';
 import { handlePredictionWorkerResponse, type PredictMessage } from './usePredictionWorker.js';
 import { BoundedTileCache, type TileImageLike } from './radarGeography.js';
+import * as radarGeography from './radarGeography.js';
+import {
+  BRAKE_WINDOW_MIN_U,
+  canBrake,
+  getReleaseEvasion,
+  stepPitTraffic,
+  type PitTraffic,
+} from './pitStopPhysics.js';
+import {
+  FUI_IMAGE_PATHS,
+  loadCarEngineeringModal,
+  loadPitStopOverlayModal,
+  loadWeatherRadarModal,
+  preloadFuiAssets,
+  scheduleFuiPreload,
+} from './preloadFuiAssets.js';
 import {
   clearAllSaveSlots,
   getScenarioSaveSlotId,
@@ -1120,5 +1136,165 @@ describe('R3.3 — BoundedTileCache LRU eviction & exponential backoff', () => {
     expect(okEntry.loaded).toBe(true);
     expect(okEntry.failed).toBe(false);
     expect(okEntry.retryCount).toBe(0);
+  });
+});
+
+describe('Pit stop entry and practice', () => {
+  it.each([getHist2022Monaco01Bundle(), getHist2022Hungary01Bundle()])(
+    'gates live entry and labels practice in $scenario.id',
+    (bundle) => {
+      const base = new GameController(bundle, 202606, 'casual').getSnapshot().observation;
+      const { playerDriverIds } = base;
+      const [selectedDriverId] = playerDriverIds;
+      function render(live: boolean) {
+        return renderToStaticMarkup(createElement(PitStopOverlayModal, {
+          open: true,
+          observation: live ? {
+            ...base,
+            cars: base.cars.map((car) => car.driverId === selectedDriverId
+              ? { ...car, path: 'pit_entry' as const } : car),
+          } : base,
+          playerDriverIds,
+          selectedDriverId,
+          selectedCompounds: {},
+          autoPopupEnabled: true,
+          manualPitMode: true,
+          waitingManualRelease: false,
+          soundEnabled: false,
+          onToggleAutoPopup: vi.fn(),
+          onToggleManualPitMode: vi.fn(),
+          onManualRelease: vi.fn(),
+          onClose: vi.fn(),
+        }));
+      }
+
+      const live = render(true);
+      expect(live).toContain('赛车刚进入维修通道入口，正在驶向本队工位…');
+      expect(live).toMatch(/data-testid="pit-main-trigger-btn" disabled="">赛车正在驶入维修道…/);
+      expect(live).not.toContain('data-testid="pit-demo-btn"');
+      const practice = render(false);
+      expect(practice).toContain('PIT BOX // 练习模式（正赛无车进站）');
+      expect(practice).toContain('当前正赛无赛车进站（赛车仍在赛道上）· 可进行换胎手感练习，不影响比赛');
+      expect(practice).toContain('data-testid="pit-main-trigger-btn">换胎练习（不影响正赛）');
+    },
+  );
+});
+
+describe('Pit stop animation physics', () => {
+  const initial: PitTraffic = { x: 380, speed: 245, yOffset: 0, evading: 'none' };
+
+  it('only accepts braking during approach from 45%', () => {
+    expect(canBrake('approach', BRAKE_WINDOW_MIN_U - 0.001)).toBe(false);
+    expect(canBrake('approach', BRAKE_WINDOW_MIN_U)).toBe(true);
+    expect(canBrake('approach', 1)).toBe(true);
+    expect(canBrake('braking', 1)).toBe(false);
+  });
+
+  it.each(['approach', 'braking', 'torque', 'release', 'exit', 'done'] as const)(
+    'keeps clear traffic at the limiter during %s',
+    (phase) => {
+      expect(stepPitTraffic(initial, phase, 0.1, 0, getReleaseEvasion(false, initial.x))).toEqual({
+        ...initial, x: 404.5,
+      });
+    },
+  );
+
+  it('brakes, swerves and recovers for an approaching rival', () => {
+    const reaction = getReleaseEvasion(true, initial.x);
+    let traffic = initial;
+    for (let frame = 0; frame < 10; frame += 1) {
+      const next = stepPitTraffic(traffic, 'exit', 0.05, 0.3, reaction);
+      expect(next.x).toBeGreaterThan(traffic.x);
+      expect(next.speed).toBeLessThan(traffic.speed);
+      expect(next.speed).toBeGreaterThanOrEqual(95);
+      traffic = next;
+    }
+    expect(traffic).toMatchObject({ evading: 'braking' });
+    expect(traffic.speed).toBeCloseTo(95, 0);
+    expect(traffic.yOffset).toBeCloseTo(14, 0);
+    const recovered = stepPitTraffic(traffic, 'exit', 0.5, 0.66, reaction);
+    expect(recovered.evading).toBe('none');
+    expect(recovered.speed).toBeGreaterThan(traffic.speed);
+    expect(recovered.yOffset).toBeLessThan(traffic.yOffset);
+    const done = stepPitTraffic(recovered, 'done', 0.1, 1, reaction);
+    expect(done.x).toBeGreaterThan(recovered.x);
+    expect(done.speed).toBeGreaterThan(recovered.speed);
+  });
+
+  it('keeps an alongside rival rolling with a smaller swerve', () => {
+    const alongside = { ...initial, x: 490 };
+    const next = stepPitTraffic(alongside, 'exit', 0.5, 0.3, getReleaseEvasion(true, alongside.x));
+    expect(next.evading).toBe('near_miss');
+    expect(next.x).toBeGreaterThan(alongside.x);
+    expect(next.speed).toBeGreaterThanOrEqual(195);
+    expect(next.speed).toBeLessThan(245);
+    expect(next.yOffset).toBeCloseTo(10, 0);
+  });
+});
+
+describe('FUI asset warming', () => {
+  it('deduplicates chunks, decoded images and default radar tiles per scenario', async () => {
+    const sources: string[] = [];
+    const decode = vi.fn(async () => {});
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null;
+      naturalWidth = 256;
+      decode = decode;
+      set src(value: string) {
+        if (value) sources.push(value);
+        this.onload?.();
+      }
+    });
+
+    const { REAL_MAP_TILE_CACHE, prewarmRadarTiles, getCircuitRadarGeo, getRadarTileLayout } = radarGeography;
+    const warmSpy = vi.spyOn(radarGeography, 'prewarmRadarTiles');
+    const [monaco, hungary] = ['hist-2022-monaco-01', 'hist-2022-hungary-01'];
+    try {
+      preloadFuiAssets(monaco);
+      preloadFuiAssets(monaco);
+      for (const load of [loadCarEngineeringModal, loadWeatherRadarModal, loadPitStopOverlayModal]) {
+        expect(load()).toBe(load());
+        expect(typeof (await load()).default).toBe('function');
+      }
+      await vi.waitFor(() => expect(warmSpy.mock.calls).toEqual([[monaco]]));
+      expect(sources.filter((src) => src.startsWith('images/'))).toEqual(FUI_IMAGE_PATHS);
+      expect(decode).toHaveBeenCalledTimes(6);
+
+      const { minTx, maxTx, minTy, maxTy } = getRadarTileLayout(getCircuitRadarGeo(monaco), 35);
+      const tiles = sources.filter((src) => src.startsWith('https://'));
+      expect(tiles).toHaveLength(3 * (maxTx - minTx + 1) * (maxTy - minTy + 1));
+      for (const service of ['Canvas/World_Dark_Gray_Base', 'World_Shaded_Relief', 'Canvas/World_Dark_Gray_Reference']) {
+        const url = `https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/10/${minTy}/${minTx}`;
+        expect(tiles).toContain(url);
+        expect(REAL_MAP_TILE_CACHE.get(url)?.loaded).toBe(true);
+      }
+      prewarmRadarTiles(monaco);
+      expect(sources).toHaveLength(6 + tiles.length);
+      preloadFuiAssets(hungary);
+      preloadFuiAssets(hungary);
+      await vi.waitFor(() => expect(warmSpy.mock.calls).toEqual([[monaco], [hungary]]));
+      expect(sources.length).toBeGreaterThan(6 + tiles.length);
+      expect(decode).toHaveBeenCalledTimes(6);
+    } finally {
+      REAL_MAP_TILE_CACHE.clear();
+    }
+  });
+
+  it('schedules cancellable idle work with a timer fallback', () => {
+    const requestIdleCallback = vi.fn(() => 7);
+    const cancelIdleCallback = vi.fn();
+    vi.stubGlobal('window', { requestIdleCallback, cancelIdleCallback });
+    const cancelIdle = scheduleFuiPreload();
+    expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1200 });
+    cancelIdle();
+    expect(cancelIdleCallback).toHaveBeenCalledWith(7);
+
+    const setTimeout = vi.fn(() => 8);
+    const clearTimeout = vi.fn();
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const cancelTimeout = scheduleFuiPreload();
+    expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 350);
+    cancelTimeout();
+    expect(clearTimeout).toHaveBeenCalledWith(8);
   });
 });

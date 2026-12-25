@@ -685,3 +685,48 @@ export class BoundedTileCache {
 }
 
 export const REAL_MAP_TILE_CACHE = new BoundedTileCache();
+
+export const RADAR_CANVAS_WIDTH = 680;
+export const RADAR_CANVAS_HEIGHT = 390;
+export const DEFAULT_RADAR_RANGE_KM = 35;
+
+const ESRI_RADAR_SERVICES = [
+  'Canvas/World_Dark_Gray_Base',
+  'World_Shaded_Relief',
+  'Canvas/World_Dark_Gray_Reference',
+] as const;
+
+export function getRadarTileLayout(geo: CircuitRadarGeography, zoomKm: 15 | 35 | 65) {
+  const z = zoomKm === 15 ? 11 : zoomKm === DEFAULT_RADAR_RANGE_KM ? 10 : 9;
+  const n = 2 ** z;
+  const latRad = (geo.lat * Math.PI) / 180;
+  const txCenter = ((geo.lon + 180) / 360) * n;
+  const tyCenter = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  const tilePx = (40075.016686 * Math.cos(latRad) / n) * (RADAR_CANVAS_HEIGHT * 0.47 / zoomKm);
+  const halfWidthTiles = RADAR_CANVAS_WIDTH / 2 / tilePx;
+  const halfHeightTiles = RADAR_CANVAS_HEIGHT / 2 / tilePx;
+  const minTx = Math.floor(txCenter - halfWidthTiles) - 1;
+  const maxTx = Math.ceil(txCenter + halfWidthTiles);
+  const minTy = Math.max(0, Math.floor(tyCenter - halfHeightTiles) - 1);
+  const maxTy = Math.min(n - 1, Math.ceil(tyCenter + halfHeightTiles));
+  return { z, n, txCenter, tyCenter, tilePx, minTx, maxTx, minTy, maxTy };
+}
+
+export function getRadarTileUrl(layer: 0 | 1 | 2, z: number, ty: number, wx: number): string {
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/${ESRI_RADAR_SERVICES[layer]}/MapServer/tile/${z}/${ty}/${wx}`;
+}
+
+export function prewarmRadarTiles(scenarioId: string): void {
+  if (typeof Image === 'undefined') return;
+  const { z, n, minTx, maxTx, minTy, maxTy } = getRadarTileLayout(
+    getCircuitRadarGeo(scenarioId), DEFAULT_RADAR_RANGE_KM,
+  );
+  for (const layer of [0, 1, 2] as const) {
+    for (let ty = minTy; ty <= maxTy; ty += 1) {
+      for (let tx = minTx; tx <= maxTx; tx += 1) {
+        const url = getRadarTileUrl(layer, z, ty, ((tx % n) + n) % n);
+        if (!REAL_MAP_TILE_CACHE.has(url)) REAL_MAP_TILE_CACHE.requestTile(url);
+      }
+    }
+  }
+}

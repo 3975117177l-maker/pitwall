@@ -982,9 +982,9 @@ export function CarEngineeringModal({
               {viewMode === 'front_triptych' && (
                 <div className="apx-viewport-wrap">
                   <div className="apx-triptych-imgs">
-                    <img src="images/f1-xray-triptych-side.webp" alt="左前轮侧视 X-Ray" className="apx-xray-img is-trip-side" />
-                    <img src="images/f1-xray-triptych-center.webp" alt="前翼俯视 X-Ray" className="apx-xray-img is-trip-center" />
-                    <img src="images/f1-xray-triptych-side.webp" alt="右前轮侧视 X-Ray" className="apx-xray-img is-trip-side is-mirror" />
+                    <img loading="eager" src="images/f1-xray-triptych-side.webp" alt="左前轮侧视 X-Ray" className="apx-xray-img is-trip-side" />
+                    <img loading="eager" src="images/f1-xray-triptych-center.webp" alt="前翼俯视 X-Ray" className="apx-xray-img is-trip-center" />
+                    <img loading="eager" src="images/f1-xray-triptych-side.webp" alt="右前轮侧视 X-Ray" className="apx-xray-img is-trip-side is-mirror" />
                   </div>
                   <div className="apx-hud-overlay">
                     <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
@@ -1045,7 +1045,7 @@ export function CarEngineeringModal({
 
               {viewMode === 'front' && (
                 <div className="apx-viewport-wrap">
-                  <img src="images/f1-xray-front.webp" alt="正前视 X-Ray" className="apx-xray-img is-front" />
+                  <img loading="eager" src="images/f1-xray-front.webp" alt="正前视 X-Ray" className="apx-xray-img is-front" />
                   <div className="apx-hud-overlay">
                     <svg viewBox="0 0 1000 500" preserveAspectRatio="none" className="apx-leader-svg">
                       <polyline points="205,215 245,215 390,305" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.1" />
@@ -1126,7 +1126,7 @@ export function CarEngineeringModal({
                     </div>
 
                     <div className="apx-center-car">
-                      <img src="images/f1-xray-top.webp" alt="顶视透视 X-Ray" className="apx-xray-img is-center-full" />
+                      <img loading="eager" src="images/f1-xray-top.webp" alt="顶视透视 X-Ray" className="apx-xray-img is-center-full" />
                       <div className="apx-hud-overlay">
                         <span className={`apx-node ${statusCircleClass(baseTelemetry.aero.frontWing.tone)}`} style={{ left: '50%', top: '11%' }}>FW<br />{baseTelemetry.aero.frontWing.integrityPct}%</span>
                         <span className={`apx-node ${statusCircleClass(flBase.tyreTone)}`} style={{ left: '22%', top: '28%' }}>FL<br />{Math.round(fl.middleC)}°</span>
@@ -1161,7 +1161,7 @@ export function CarEngineeringModal({
               {viewMode === 'side' && (
                 <div className="apx-side-layout">
                   <div className="apx-side-canvas">
-                    <img src="images/f1-xray-side.webp" alt="侧视剖面 X-Ray" className="apx-xray-img is-side" />
+                    <img loading="eager" src="images/f1-xray-side.webp" alt="侧视剖面 X-Ray" className="apx-xray-img is-side" />
                     <div className="apx-hud-overlay">
                       {/* Orthogonal 1px leader lines wiring internal car nodes directly DOWN to the 6 vertical bars! */}
                       <svg viewBox="0 0 1000 320" preserveAspectRatio="none" className="apx-leader-svg" aria-hidden="true">

@@ -4,6 +4,11 @@ import '../styles/pitwall/fui-overlays.css';
 import {
   type CircuitRadarGeography,
   NEXRAD_BANDS,
+  DEFAULT_RADAR_RANGE_KM,
+  RADAR_CANVAS_WIDTH as CANVAS_W,
+  RADAR_CANVAS_HEIGHT as CANVAS_H,
+  getRadarTileLayout,
+  getRadarTileUrl,
   REAL_MAP_TILE_CACHE,
   dbzToMmH,
   fbm4,
@@ -79,8 +84,6 @@ interface WindParticle {
   maxAge: number;
 }
 
-const CANVAS_W = 680;
-const CANVAS_H = 390;
 const FIELD_W = 228;
 const FIELD_H = 132;
 
@@ -225,20 +228,8 @@ function drawRealTopographicTiles(
   zoomKm: ZoomRangeKm,
   cx: number,
   cy: number,
-  pxPerKm: number,
 ): TileDrawStatus {
-  const z = zoomKm === 15 ? 11 : zoomKm === 35 ? 10 : 9;
-  const n = 2 ** z;
-  const latRad = (geo.lat * Math.PI) / 180;
-  const txCenter = ((geo.lon + 180) / 360) * n;
-  const tyCenter = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
-  const kmPerTile = (40075.016686 * Math.cos(latRad)) / n;
-  const tilePx = kmPerTile * pxPerKm;
-
-  const minTx = Math.floor(txCenter - cx / tilePx) - 1;
-  const maxTx = Math.ceil(txCenter + (CANVAS_W - cx) / tilePx);
-  const minTy = Math.floor(tyCenter - cy / tilePx) - 1;
-  const maxTy = Math.ceil(tyCenter + (CANVAS_H - cy) / tilePx);
+  const { z, n, txCenter, tyCenter, tilePx, minTx, maxTx, minTy, maxTy } = getRadarTileLayout(geo, zoomKm);
 
   let anyBaseLoaded = false;
   let loadedCount = 0;
@@ -248,10 +239,9 @@ function drawRealTopographicTiles(
 
   // Pass 1: Real Dark Road/Water/Border Basemap (Esri World_Dark_Gray_Base — zero API key / watermark)
   for (let ty = minTy; ty <= maxTy; ty += 1) {
-    if (ty < 0 || ty >= n) continue;
     for (let tx = minTx; tx <= maxTx; tx += 1) {
       const wx = ((tx % n) + n) % n;
-      const baseUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${ty}/${wx}`;
+      const baseUrl = getRadarTileUrl(0, z, ty, wx);
       const tile = REAL_MAP_TILE_CACHE.requestTile(baseUrl, nowMs);
       if (tile.loaded && tile.img.naturalWidth > 0) {
         anyBaseLoaded = true;
@@ -272,10 +262,9 @@ function drawRealTopographicTiles(
   ctx.globalCompositeOperation = anyBaseLoaded ? 'multiply' : 'source-over';
   ctx.globalAlpha = anyBaseLoaded ? 0.78 : 0.36;
   for (let ty = minTy; ty <= maxTy; ty += 1) {
-    if (ty < 0 || ty >= n) continue;
     for (let tx = minTx; tx <= maxTx; tx += 1) {
       const wx = ((tx % n) + n) % n;
-      const reliefUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/${z}/${ty}/${wx}`;
+      const reliefUrl = getRadarTileUrl(1, z, ty, wx);
       const tile = REAL_MAP_TILE_CACHE.requestTile(reliefUrl, nowMs);
       if (tile.loaded && tile.img.naturalWidth > 0) {
         anyBaseLoaded = true;
@@ -296,10 +285,9 @@ function drawRealTopographicTiles(
   ctx.save();
   ctx.globalAlpha = 0.85;
   for (let ty = minTy; ty <= maxTy; ty += 1) {
-    if (ty < 0 || ty >= n) continue;
     for (let tx = minTx; tx <= maxTx; tx += 1) {
       const wx = ((tx % n) + n) % n;
-      const refUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${z}/${ty}/${wx}`;
+      const refUrl = getRadarTileUrl(2, z, ty, wx);
       const tile = REAL_MAP_TILE_CACHE.requestTile(refUrl, nowMs);
       if (tile.loaded && tile.img.naturalWidth > 0) {
         loadedCount += 1;
@@ -517,7 +505,7 @@ function renderStaticBasemap(
 export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarModalProps) {
   const [expanded, setExpanded] = useState(false);
   const [product, setProduct] = useState<RadarProduct>('reflectivity');
-  const [zoomKm, setZoomKm] = useState<ZoomRangeKm>(35);
+  const [zoomKm, setZoomKm] = useState<ZoomRangeKm>(DEFAULT_RADAR_RANGE_KM);
   const [showClouds, setShowClouds] = useState(true);
   const [showWind, setShowWind] = useState(true);
   const [showTracks, setShowTracks] = useState(true);
@@ -891,7 +879,7 @@ export function WeatherRadarModal({ open, observation, onClose }: WeatherRadarMo
         basemapRef.current = { key: baseKey, canvas: renderStaticBasemap(params.geo, params.zoomKm, dpr) };
       }
       ctx.drawImage(basemapRef.current.canvas, 0, 0, CANVAS_W, CANVAS_H);
-      const tileStatus = drawRealTopographicTiles(ctx, params.geo, params.zoomKm, cx, cy, pxPerKm);
+      const tileStatus = drawRealTopographicTiles(ctx, params.geo, params.zoomKm, cx, cy);
       const nextBasemapMode: BasemapMode =
         tileStatus.loadedCount > 0
           ? 'esri'
