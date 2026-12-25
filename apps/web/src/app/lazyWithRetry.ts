@@ -43,8 +43,12 @@ export type RetryableLazyComponent<T extends ComponentType<any>> = ComponentType
   reset: () => void;
 };
 
+export type LazyModuleLoader<T extends ComponentType<any>> = (() => Promise<{ default: T }>) & {
+  peek?: () => { default: T } | null;
+};
+
 export function lazyWithRetry<T extends ComponentType<any>>(
-  loader: () => Promise<{ default: T }>,
+  loader: LazyModuleLoader<T>,
   options?: { retries?: number; delayMs?: number },
 ): RetryableLazyComponent<T> {
   const retries = options?.retries ?? 1;
@@ -58,8 +62,13 @@ export function lazyWithRetry<T extends ComponentType<any>>(
 
   lazyResetRegistry.add(reset);
 
-  const RetryableLazy = ((props: ComponentProps<T>) =>
-    createElement(currentLazy, props)) as RetryableLazyComponent<T>;
+  const RetryableLazy = ((props: ComponentProps<T>) => {
+    const preloaded = loader.peek?.();
+    if (preloaded) {
+      return createElement(preloaded.default, props);
+    }
+    return createElement(currentLazy, props);
+  }) as RetryableLazyComponent<T>;
   RetryableLazy.reset = reset;
   return RetryableLazy;
 }

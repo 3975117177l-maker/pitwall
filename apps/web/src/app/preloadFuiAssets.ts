@@ -7,12 +7,25 @@ export const FUI_IMAGE_PATHS = [
   'images/f1-pitbox-car.webp',
 ] as const;
 
-function shareLoad<T>(load: () => Promise<T>): () => Promise<T> {
+export type SharedLoader<T> = (() => Promise<T>) & {
+  peek: () => T | null;
+};
+
+function shareLoad<T>(load: () => Promise<T>): SharedLoader<T> {
   let pending: Promise<T> | undefined;
-  return () => pending ??= load().catch((error: unknown) => {
-    pending = undefined;
-    throw error;
-  });
+  let resolved: T | null = null;
+  const loader = (() =>
+    (pending ??= load()
+      .then((value) => {
+        resolved = value;
+        return value;
+      })
+      .catch((error: unknown) => {
+        pending = undefined;
+        throw error;
+      }))) as SharedLoader<T>;
+  loader.peek = () => resolved;
+  return loader;
 }
 
 export const loadCarEngineeringModal = shareLoad(() =>
