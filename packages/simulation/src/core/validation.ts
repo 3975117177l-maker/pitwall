@@ -112,5 +112,18 @@ export function validateCommand(
     return { valid: true, reason: 'ok' };
   }
 
+  if (command.type === 'COMPLETE_MANUAL_PIT') {
+    if (car.path !== 'pit_entry' && car.path !== 'pit_lane' && car.path !== 'pit_box') {
+      return { valid: false, reason: '赛车当前不在维修区换胎流程中，无法写入手动换胎结果' };
+    }
+    if (car.manualPitServiceMs !== undefined || car.manualPitUnsafeRelease !== undefined) {
+      return { valid: false, reason: '本次进站已记录手动换胎结果，不可重复提交' };
+    }
+    if (!Number.isFinite(command.serviceMs) || command.serviceMs < 1000 || command.serviceMs > 60_000) {
+      return { valid: false, reason: `非法的手动换胎耗时 ${String(command.serviceMs)}` };
+    }
+    return { valid: true, reason: 'ok' };
+  }
+
   return { valid: false, reason: '未知指令类型' };
 }

@@ -13,6 +13,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:web": "node scripts/web-gate.mjs",
     "scenarios:validate": "node scripts/validate-scenarios.mjs",
     "scenarios:scaffold": "node scripts/scaffold-scenario.mjs",
     "release:check": "node scripts/release-check.mjs",

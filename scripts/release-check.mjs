@@ -40,6 +40,7 @@ try {
   const allJs = jsFiles.map((f) => fs.readFileSync(path.join(assetsDir, f), 'utf8')).join('\n');
 
   const mainJs = jsFiles.find((f) => f.startsWith('index-'));
+  const mainJsContent = mainJs ? fs.readFileSync(path.join(assetsDir, mainJs), 'utf8') : '';
   const workerJs = jsFiles.find((f) => f.startsWith('predictionWorker-'));
   const mainCss = cssFiles.find((f) => f.startsWith('index-'));
 
@@ -68,7 +69,15 @@ try {
   const hasPublicHungary = allJs.includes('hist-2022-hungary-01');
   const hasPublicSilverstone = allJs.includes('hist-2022-silverstone-01');
   const hasPublicGermany = allJs.includes('hist-2019-germany-01');
-  const silverstoneReleaseFiles = ['images/silverstone-hero.jpg', 'licenses/f1-circuits-MIT.txt'];
+  const hasLazyGermanyCircuit = allJs.includes('circuit-2019-hockenheim');
+  const germanyCircuitBakedIntoMain = mainJsContent.includes('circuit-2019-hockenheim');
+  const requiredHeroWebpFiles = [
+    'images/germany-hero.webp',
+    'images/hungary-hero.webp',
+    'images/monaco-hero.webp',
+    'images/silverstone-hero.webp',
+  ];
+  const silverstoneReleaseFiles = [...requiredHeroWebpFiles, 'licenses/f1-circuits-MIT.txt'];
 
   if (leakedPendingIds.length > 0) {
     failures.push(`Pending-license scenario IDs leaked into public dist: ${leakedPendingIds.join(', ')}`);
@@ -79,9 +88,15 @@ try {
   if (!hasPublicMonaco || !hasPublicHungary || !hasPublicSilverstone || !hasPublicGermany) {
     failures.push('Expected licensed Monaco, Hungary, Silverstone, and Germany scenarios in public dist');
   }
+  if (germanyCircuitBakedIntoMain) {
+    failures.push('Germany circuit geometry (circuit-2019-hockenheim) must not be baked into main index JS bundle');
+  }
+  if (!hasLazyGermanyCircuit) {
+    failures.push('Expected lazy chunk for Germany circuit geometry (circuit-2019-hockenheim) in public dist');
+  }
   for (const file of silverstoneReleaseFiles) {
     if (!fs.existsSync(path.join(rootDir, 'apps/web/dist', file))) {
-      failures.push(`Missing required Silverstone release file: ${file}`);
+      failures.push(`Missing required release asset: ${file}`);
     }
   }
   if (sizes.mainJsBytes > 950_000) {

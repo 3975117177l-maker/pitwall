@@ -6,7 +6,89 @@ import type { PredictionWorkerMessage, PredictionWorkerResponse } from './predic
 import { getStrategyPredictionView, isPredictionForSelection } from './strategyPredictionView.js';
 
 const PREDICTION_META_TIMEOUT_MS = 2000;
-type PredictMessage = Extract<PredictionWorkerMessage, { type: 'PREDICT' }>;
+export type PredictMessage = Extract<PredictionWorkerMessage, { type: 'PREDICT' }>;
+
+export interface PredictionSelection {
+  raceGeneration: number;
+  scenarioId: string;
+  seed: number;
+  carAId: string;
+  compA: TyreCompound;
+  carBId: string;
+  compB: TyreCompound;
+}
+
+export interface PredictionResponseHandlerContext {
+  currentRaceGeneration: number;
+  latestSelection: PredictionSelection;
+  getInFlightJobId: () => number | null;
+  setInFlightJobId: (jobId: number | null) => void;
+  getLastAppliedJobId: () => number;
+  setLastAppliedJobId: (jobId: number) => void;
+  takePendingPredictMsg: () => PredictMessage | null;
+  perfStats: NonNullable<Window['__pitwallPerf']>;
+  onMetaReady: (raceGeneration: number) => void;
+  onApplyPrediction: (prediction: DualCarStrategyPrediction) => void;
+  onDispatchPending: (msg: PredictMessage) => void;
+  onPublishPerfStats: () => void;
+}
+
+export function handlePredictionWorkerResponse(
+  response: PredictionWorkerResponse,
+  ctx: PredictionResponseHandlerContext,
+): void {
+  const { raceGeneration } = response;
+  const validGeneration = raceGeneration === ctx.currentRaceGeneration;
+  const curSel = ctx.latestSelection;
+  if (response.type === 'META_READY') {
+    if (
+      validGeneration &&
+      raceGeneration === curSel.raceGeneration &&
+      response.scenarioId === curSel.scenarioId
+    ) {
+      ctx.onMetaReady(raceGeneration);
+    }
+    return;
+  }
+
+  if (response.type === 'PREDICTION_SKIPPED') {
+    if (response.jobId !== ctx.getInFlightJobId()) return;
+    ctx.setInFlightJobId(null);
+    ctx.perfStats.inFlight = false;
+    ctx.perfStats.droppedStaleResponses += 1;
+
+    const nextPending = ctx.takePendingPredictMsg();
+    if (nextPending?.raceGeneration === ctx.currentRaceGeneration) {
+      ctx.onDispatchPending(nextPending);
+    }
+    ctx.onPublishPerfStats();
+    return;
+  }
+
+  const { jobId, computeMs, prediction } = response;
+  if (jobId !== ctx.getInFlightJobId()) return;
+  ctx.setInFlightJobId(null);
+  ctx.perfStats.inFlight = false;
+  ctx.perfStats.lastPredictionComputeMs = computeMs;
+  if (
+    validGeneration &&
+    raceGeneration === curSel.raceGeneration &&
+    jobId >= ctx.getLastAppliedJobId() &&
+    isPredictionForSelection(prediction, curSel)
+  ) {
+    ctx.setLastAppliedJobId(jobId);
+    ctx.perfStats.completedPredictions += 1;
+    ctx.onApplyPrediction(prediction);
+  } else {
+    ctx.perfStats.droppedStaleResponses += 1;
+  }
+
+  const nextPending = ctx.takePendingPredictMsg();
+  if (nextPending?.raceGeneration === ctx.currentRaceGeneration) {
+    ctx.onDispatchPending(nextPending);
+  }
+  ctx.onPublishPerfStats();
+}
 
 interface PredictionWorkerOptions {
   enabled: boolean;
@@ -120,37 +202,35 @@ export function usePredictionWorker({
     };
     worker.onmessage = (event: MessageEvent<PredictionWorkerResponse>) => {
       if (workerRef.current !== worker) return;
-      const { raceGeneration } = event.data;
-      const validGeneration = raceGeneration === raceGenerationRef.current;
-      const curSel = latestSelectionRef.current;
-      if (event.data.type === 'META_READY') {
-        if (validGeneration && raceGeneration === curSel.raceGeneration && event.data.scenarioId === curSel.scenarioId) {
+      handlePredictionWorkerResponse(event.data, {
+        currentRaceGeneration: raceGenerationRef.current,
+        latestSelection: latestSelectionRef.current,
+        getInFlightJobId: () => inFlightJobRef.current,
+        setInFlightJobId: (jobId) => {
+          inFlightJobRef.current = jobId;
+        },
+        getLastAppliedJobId: () => lastAppliedJobRef.current,
+        setLastAppliedJobId: (jobId) => {
+          lastAppliedJobRef.current = jobId;
+        },
+        takePendingPredictMsg: () => {
+          const next = pendingPredictMsgRef.current;
+          pendingPredictMsgRef.current = null;
+          return next;
+        },
+        perfStats: perfStatsRef.current,
+        onMetaReady: (readyGen) => {
           window.clearTimeout(metaTimeoutRef.current);
-          setWorkerReadyGeneration(raceGeneration);
-        }
-        return;
-      }
-
-      const { jobId, computeMs, prediction } = event.data;
-      if (jobId !== inFlightJobRef.current) return;
-      inFlightJobRef.current = null;
-      perfStatsRef.current.inFlight = false;
-      perfStatsRef.current.lastPredictionComputeMs = computeMs;
-      if (validGeneration && raceGeneration === curSel.raceGeneration &&
-          jobId >= lastAppliedJobRef.current && isPredictionForSelection(prediction, curSel)) {
-        lastAppliedJobRef.current = jobId;
-        perfStatsRef.current.completedPredictions += 1;
-        setDualPredictionState(prediction);
-      } else {
-        perfStatsRef.current.droppedStaleResponses += 1;
-      }
-
-      const nextPending = pendingPredictMsgRef.current;
-      pendingPredictMsgRef.current = null;
-      if (nextPending?.raceGeneration === raceGenerationRef.current) {
-        dispatchPrediction(worker, nextPending);
-      }
-      publishPerfStats();
+          setWorkerReadyGeneration(readyGen);
+        },
+        onApplyPrediction: (prediction) => {
+          setDualPredictionState(prediction);
+        },
+        onDispatchPending: (nextPending) => {
+          dispatchPrediction(worker, nextPending);
+        },
+        onPublishPerfStats: publishPerfStats,
+      });
     };
 
     return () => {

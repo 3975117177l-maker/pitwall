@@ -256,6 +256,7 @@ export function buildPlayerObservation(
       usedDryCompounds: [...car.usedDryCompounds],
       paceMode: car.paceMode,
       ...(car.damagePaceLossMs !== undefined && { damagePaceLossMs: car.damagePaceLossMs }),
+      ...(car.timePenaltyMs !== undefined && { timePenaltyMs: car.timePenaltyMs }),
       ersMode: car.ersMode,
       ersEnergyPct: Math.round(car.ersEnergyPct),
       ersLapDeployPct: Math.round(car.ersLapDeployPct),

@@ -1,5 +1,5 @@
 import type { CarStandingView, PlayerObservation, TyreCompound } from '@pitwall/contracts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../styles/pitwall/fui-overlays.css';
 import {
   computeCarEngineeringTelemetry,
@@ -415,6 +415,8 @@ export function CarEngineeringModal({
   );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasSizeRef = useRef<{ width: number; height: number }>({ width: 460, height: 200 });
+  const [canvasSizeVersion, setCanvasSizeVersion] = useState(0);
   const syncPropsRef = useRef({
     observation,
     prevObservation,
@@ -454,26 +456,42 @@ export function CarEngineeringModal({
     setLivePhys(init);
   }, [car, lapProfile, observation]);
 
-  // 60fps TrackMap-Locked Physics ODE + Pure Progressive Telemetry Canvas (NO Dashed Ghost Line!)
+  const canvasMounted = open && Boolean(car && baseTelemetry && livePhys);
+
   useEffect(() => {
-    if (!open || !syncPropsRef.current.car) return;
-    if (!physicsRef.current) {
-      physicsRef.current = createInitialPhysics(
-        syncPropsRef.current.car,
-        syncPropsRef.current.lapProfile,
-        syncPropsRef.current.observation,
-      );
-      lastExactFracRef.current = syncPropsRef.current.car.lapProgressNorm;
+    if (!canvasMounted) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const updateSize = (w: number, h: number) => {
+      const width = Math.max(260, Math.round(w || 460));
+      const height = Math.max(145, Math.round(h || 200));
+      if (canvasSizeRef.current.width !== width || canvasSizeRef.current.height !== height) {
+        canvasSizeRef.current = { width, height };
+        setCanvasSizeVersion((v) => v + 1);
+      }
+    };
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      updateSize(rect.width, rect.height);
     }
 
-    let rafId = 0;
-    let lastFrameMs = performance.now();
-    let lastUiSyncMs = 0;
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const cr = entry.contentRect;
+        if (cr.width > 0 || cr.height > 0) {
+          updateSize(cr.width, cr.height);
+        }
+      }
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [canvasMounted, expanded]);
 
-    const tick = (now: number) => {
-      const dtWall = clamp((now - lastFrameMs) / 1000, 0.001, 0.05);
-      lastFrameMs = now;
-
+  const renderTelemetryFrame = useCallback(
+    (now: number, dtWall: number, stepPhysics: boolean, lastUiSyncMs: number): boolean => {
       const {
         observation: curObs,
         prevObservation: prevObs,
@@ -486,9 +504,18 @@ export function CarEngineeringModal({
         hoverFrac: hFrac,
       } = syncPropsRef.current;
 
+      if (!curCar || !curObs || !curProf || !curBase) return false;
+
+      if (!physicsRef.current) {
+        const init = createInitialPhysics(curCar, curProf, curObs);
+        physicsRef.current = init;
+        lastExactFracRef.current = curCar.lapProgressNorm;
+        setLivePhys(init);
+      }
+
       const phys = physicsRef.current;
 
-      if (curCar && curObs && curProf && curBase && phys) {
+      if (stepPhysics) {
         const prevCar = prevObs?.cars.find((c) => c.driverId === curCar.driverId) ?? curCar;
         const alpha = isPaused ? 1 : clamp((now - tickStartMs) / Math.max(16, tickDurMs), 0, 1);
         const exactFrac =
@@ -566,239 +593,278 @@ export function CarEngineeringModal({
           curCar.tyreCompound,
           curCar.tyreTemperatureNorm,
         );
+      }
 
-        // Draw crisp Retina live telemetry canvas sized dynamically to its true DOM box (zero stretching!)
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const dpr = Math.min(2, window.devicePixelRatio || 1);
-          const rect = canvas.getBoundingClientRect();
-          const W = Math.max(260, Math.round(rect.width || 460));
-          const H = Math.max(145, Math.round(rect.height || 200));
-          if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-            canvas.width = Math.round(W * dpr);
-            canvas.height = Math.round(H * dpr);
+      // Draw crisp Retina live telemetry canvas using ResizeObserver-cached box dimensions (zero per-frame getBoundingClientRect)
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const { width: W, height: H } = canvasSizeRef.current;
+        if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+          canvas.width = Math.round(W * dpr);
+          canvas.height = Math.round(H * dpr);
+        }
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.save();
+          ctx.scale(dpr, dpr);
+
+          const isTall = H >= 340;
+          const padL = isTall ? 38 : 32;
+          const padR = 8;
+          const padTop = 6;
+          const padBot = isTall ? 18 : 14;
+          const gap = isTall ? 12 : 6;
+          const plotW = W - padL - padR;
+          const usableH = Math.max(100, H - padTop - padBot - gap * 3);
+          const drsH = clamp(Math.round(usableH * 0.06), 10, 18);
+          const remH = usableH - drsH;
+          const speedH = Math.round(remH * 0.44);
+          const pedH = Math.round(remH * 0.28);
+          const rpmH = Math.max(24, remH - speedH - pedH);
+          const speedTop = padTop;
+          const pedTop = speedTop + speedH + gap;
+          const rpmTop = pedTop + pedH + gap;
+          const drsTop = rpmTop + rpmH + gap;
+          const lblFont = isTall ? '9.5px monospace' : '8px monospace';
+
+          ctx.fillStyle = '#09090b';
+          ctx.fillRect(0, 0, W, H);
+
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.055)';
+          for (const [sF, eF] of curProf.drsRanges) {
+            ctx.fillRect(padL + sF * plotW, speedTop, Math.max(4, (eF - sF) * plotW), drsTop + drsH - speedTop);
           }
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.save();
-            ctx.scale(dpr, dpr);
 
-            const isTall = H >= 340;
-            const padL = isTall ? 38 : 32;
-            const padR = 8;
-            const padTop = 6;
-            const padBot = isTall ? 18 : 14;
-            const gap = isTall ? 12 : 6;
-            const plotW = W - padL - padR;
-            const usableH = Math.max(100, H - padTop - padBot - gap * 3);
-            const drsH = clamp(Math.round(usableH * 0.06), 10, 18);
-            const remH = usableH - drsH;
-            const speedH = Math.round(remH * 0.44);
-            const pedH = Math.round(remH * 0.28);
-            const rpmH = Math.max(24, remH - speedH - pedH);
-            const speedTop = padTop;
-            const pedTop = speedTop + speedH + gap;
-            const rpmTop = pedTop + pedH + gap;
-            const drsTop = rpmTop + rpmH + gap;
-            const lblFont = isTall ? '9.5px monospace' : '8px monospace';
-
-            ctx.fillStyle = '#09090b';
-            ctx.fillRect(0, 0, W, H);
-
-            ctx.fillStyle = 'rgba(34, 197, 94, 0.055)';
-            for (const [sF, eF] of curProf.drsRanges) {
-              ctx.fillRect(padL + sF * plotW, speedTop, Math.max(4, (eF - sF) * plotW), drsTop + drsH - speedTop);
-            }
-
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-            ctx.lineWidth = 0.8;
-            ctx.setLineDash([3, 3]);
-            ctx.font = lblFont;
-            ctx.fillStyle = '#71717a';
-            curProf.sectorFracs.forEach((sf, idx) => {
-              const sx = padL + sf * plotW;
-              ctx.beginPath();
-              ctx.moveTo(sx, speedTop);
-              ctx.lineTo(sx, drsTop + drsH);
-              ctx.stroke();
-              ctx.fillText(`S${idx + 2}`, sx + 3, speedTop + (isTall ? 11 : 9));
-            });
-            ctx.setLineDash([]);
-
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-            ctx.lineWidth = 0.8;
-            ctx.strokeRect(padL, speedTop, plotW, speedH);
-            ctx.strokeRect(padL, pedTop, plotW, pedH);
-            ctx.strokeRect(padL, rpmTop, plotW, rpmH);
-            ctx.strokeRect(padL, drsTop, plotW, drsH);
-
-            ctx.textAlign = 'right';
-            for (const spd of isTall ? [100, 150, 200, 250, 300] : [100, 200, 300]) {
-              const y = speedTop + speedH - ((spd - 40) / 310) * speedH;
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
-              ctx.beginPath();
-              ctx.moveTo(padL, y);
-              ctx.lineTo(padL + plotW, y);
-              ctx.stroke();
-              ctx.fillStyle = '#71717a';
-              ctx.fillText(`${spd}`, padL - 4, y + 3);
-            }
-            ctx.fillText('100', padL - 4, pedTop + 9);
-            ctx.fillText('0%', padL - 4, pedTop + pedH);
-            ctx.fillText('12k', padL - 4, rpmTop + 9);
-            ctx.fillText('G1', padL - 4, rpmTop + rpmH);
-            ctx.fillText('DRS', padL - 4, drsTop + drsH - 2);
-
-            ctx.textAlign = 'left';
-            ctx.fillStyle = '#a1a1aa';
-            const chYOff = isTall ? 12 : 9;
-            ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · L${curObs.leaderLap}`, padL + 5, speedTop + chYOff);
-            ctx.fillText('THROTTLE / BRAKE (%)', padL + 5, pedTop + chYOff);
-            ctx.fillText('RPM & GEAR (1–8)', padL + 5, rpmTop + chYOff);
-
-            const samples = curProf.samples;
-            const n = samples.length;
-            const xOfFrac = (f: number) => padL + clamp(f, 0, 1) * plotW;
-            const ySpeed = (kph: number) => speedTop + speedH - clamp((kph - 40) / 310, 0, 1) * speedH;
-            const yPed = (pct: number) => pedTop + pedH - clamp(pct / 100, 0, 1) * pedH;
-            const yRpm = (r: number) => rpmTop + rpmH - clamp((r - 8200) / 4400, 0, 1) * rpmH;
-            const yGear = (g: number) => rpmTop + rpmH - clamp((g - 1) / 7, 0, 1) * rpmH;
-
-            const curFrac = phys.frac;
-            const maxIdx = Math.floor(curFrac * (n - 1));
-            const liveSample = sampleLapProfile(curProf, curFrac);
-            const curX = xOfFrac(curFrac);
-
-            if (curFrac > 0.002) {
-              ctx.fillStyle = 'rgba(239, 68, 68, 0.38)';
-              ctx.beginPath();
-              ctx.moveTo(xOfFrac(0), pedTop + pedH);
-              for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.brakePct));
-              ctx.lineTo(curX, yPed(liveSample.brakePct));
-              ctx.lineTo(curX, pedTop + pedH);
-              ctx.closePath();
-              ctx.fill();
-
-              ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
-              ctx.beginPath();
-              ctx.moveTo(xOfFrac(0), pedTop + pedH);
-              for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
-              ctx.lineTo(curX, yPed(liveSample.throttlePct));
-              ctx.lineTo(curX, pedTop + pedH);
-              ctx.closePath();
-              ctx.fill();
-
-              ctx.strokeStyle = '#22c55e';
-              ctx.lineWidth = 1.45;
-              ctx.beginPath();
-              for (let i = 0; i <= maxIdx; i += 1) {
-                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
-                else ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
-              }
-              ctx.lineTo(curX, yPed(liveSample.throttlePct));
-              ctx.stroke();
-
-              ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
-              ctx.lineWidth = 1.15;
-              ctx.beginPath();
-              for (let i = 0; i <= maxIdx; i += 1) {
-                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
-                else ctx.lineTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
-              }
-              ctx.lineTo(curX, yRpm(liveSample.rpm));
-              ctx.stroke();
-
-              ctx.strokeStyle = '#38bdf8';
-              ctx.lineWidth = 1.35;
-              ctx.beginPath();
-              for (let i = 0; i <= maxIdx; i += 1) {
-                const x = xOfFrac(samples[i]!.frac);
-                const y = yGear(samples[i]!.gear);
-                if (i === 0) ctx.moveTo(x, y);
-                else {
-                  ctx.lineTo(x, yGear(samples[i - 1]!.gear));
-                  ctx.lineTo(x, y);
-                }
-              }
-              ctx.lineTo(curX, yGear(liveSample.gear));
-              ctx.stroke();
-
-              ctx.fillStyle = '#22c55e';
-              const stepW = plotW / Math.max(1, n - 1) + 0.8;
-              for (let i = 0; i <= maxIdx; i += 1) {
-                if (samples[i]!.drsOpen) ctx.fillRect(xOfFrac(samples[i]!.frac), drsTop + 1.5, stepW, drsH - 3);
-              }
-
-              ctx.strokeStyle = curCar.teamColor || '#f4f4f5';
-              ctx.lineWidth = 1.85;
-              ctx.beginPath();
-              for (let i = 0; i <= maxIdx; i += 1) {
-                if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
-                else ctx.lineTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
-              }
-              ctx.lineTo(curX, ySpeed(liveSample.speedKph));
-              ctx.stroke();
-            }
-
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-            ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.lineWidth = 0.8;
+          ctx.setLineDash([3, 3]);
+          ctx.font = lblFont;
+          ctx.fillStyle = '#71717a';
+          curProf.sectorFracs.forEach((sf, idx) => {
+            const sx = padL + sf * plotW;
             ctx.beginPath();
-            ctx.moveTo(curX, speedTop);
-            ctx.lineTo(curX, drsTop + drsH);
+            ctx.moveTo(sx, speedTop);
+            ctx.lineTo(sx, drsTop + drsH);
+            ctx.stroke();
+            ctx.fillText(`S${idx + 2}`, sx + 3, speedTop + (isTall ? 11 : 9));
+          });
+          ctx.setLineDash([]);
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(padL, speedTop, plotW, speedH);
+          ctx.strokeRect(padL, pedTop, plotW, pedH);
+          ctx.strokeRect(padL, rpmTop, plotW, rpmH);
+          ctx.strokeRect(padL, drsTop, plotW, drsH);
+
+          ctx.textAlign = 'right';
+          for (const spd of isTall ? [100, 150, 200, 250, 300] : [100, 200, 300]) {
+            const y = speedTop + speedH - ((spd - 40) / 310) * speedH;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+            ctx.beginPath();
+            ctx.moveTo(padL, y);
+            ctx.lineTo(padL + plotW, y);
+            ctx.stroke();
+            ctx.fillStyle = '#71717a';
+            ctx.fillText(`${spd}`, padL - 4, y + 3);
+          }
+          ctx.fillText('100', padL - 4, pedTop + 9);
+          ctx.fillText('0%', padL - 4, pedTop + pedH);
+          ctx.fillText('12k', padL - 4, rpmTop + 9);
+          ctx.fillText('G1', padL - 4, rpmTop + rpmH);
+          ctx.fillText('DRS', padL - 4, drsTop + drsH - 2);
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#a1a1aa';
+          const chYOff = isTall ? 12 : 9;
+          ctx.fillText(`SPEED (km/h) · ${curCar.driverCode} · L${curObs.leaderLap}`, padL + 5, speedTop + chYOff);
+          ctx.fillText('THROTTLE / BRAKE (%)', padL + 5, pedTop + chYOff);
+          ctx.fillText('RPM & GEAR (1–8)', padL + 5, rpmTop + chYOff);
+
+          const samples = curProf.samples;
+          const n = samples.length;
+          const xOfFrac = (f: number) => padL + clamp(f, 0, 1) * plotW;
+          const ySpeed = (kph: number) => speedTop + speedH - clamp((kph - 40) / 310, 0, 1) * speedH;
+          const yPed = (pct: number) => pedTop + pedH - clamp(pct / 100, 0, 1) * pedH;
+          const yRpm = (r: number) => rpmTop + rpmH - clamp((r - 8200) / 4400, 0, 1) * rpmH;
+          const yGear = (g: number) => rpmTop + rpmH - clamp((g - 1) / 7, 0, 1) * rpmH;
+
+          const curFrac = phys.frac;
+          const maxIdx = Math.floor(curFrac * (n - 1));
+          const liveSample = sampleLapProfile(curProf, curFrac);
+          const curX = xOfFrac(curFrac);
+
+          if (curFrac > 0.002) {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.38)';
+            ctx.beginPath();
+            ctx.moveTo(xOfFrac(0), pedTop + pedH);
+            for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.brakePct));
+            ctx.lineTo(curX, yPed(liveSample.brakePct));
+            ctx.lineTo(curX, pedTop + pedH);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+            ctx.beginPath();
+            ctx.moveTo(xOfFrac(0), pedTop + pedH);
+            for (let i = 0; i <= maxIdx; i += 1) ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
+            ctx.lineTo(curX, yPed(liveSample.throttlePct));
+            ctx.lineTo(curX, pedTop + pedH);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 1.45;
+            ctx.beginPath();
+            for (let i = 0; i <= maxIdx; i += 1) {
+              if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
+              else ctx.lineTo(xOfFrac(samples[i]!.frac), yPed(samples[i]!.throttlePct));
+            }
+            ctx.lineTo(curX, yPed(liveSample.throttlePct));
             ctx.stroke();
 
-            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+            ctx.lineWidth = 1.15;
             ctx.beginPath();
-            ctx.arc(curX, ySpeed(liveSample.speedKph), 3, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = liveSample.brakePct > 15 ? '#ef4444' : '#22c55e';
-            ctx.beginPath();
-            ctx.arc(curX, yPed(liveSample.brakePct > 15 ? liveSample.brakePct : liveSample.throttlePct), 2.5, 0, Math.PI * 2);
-            ctx.fill();
+            for (let i = 0; i <= maxIdx; i += 1) {
+              if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
+              else ctx.lineTo(xOfFrac(samples[i]!.frac), yRpm(samples[i]!.rpm));
+            }
+            ctx.lineTo(curX, yRpm(liveSample.rpm));
+            ctx.stroke();
 
-            if (hFrac !== null && hFrac <= curFrac) {
-              const hx = xOfFrac(hFrac);
-              ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-              ctx.lineWidth = 1;
-              ctx.setLineDash([2, 2]);
-              ctx.beginPath();
-              ctx.moveTo(hx, speedTop);
-              ctx.lineTo(hx, drsTop + drsH);
-              ctx.stroke();
-              ctx.setLineDash([]);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            for (let i = 0; i <= maxIdx; i += 1) {
+              const x = xOfFrac(samples[i]!.frac);
+              const y = yGear(samples[i]!.gear);
+              if (i === 0) ctx.moveTo(x, y);
+              else {
+                ctx.lineTo(x, yGear(samples[i - 1]!.gear));
+                ctx.lineTo(x, y);
+              }
+            }
+            ctx.lineTo(curX, yGear(liveSample.gear));
+            ctx.stroke();
+
+            ctx.fillStyle = '#22c55e';
+            const stepW = plotW / Math.max(1, n - 1) + 0.8;
+            for (let i = 0; i <= maxIdx; i += 1) {
+              if (samples[i]!.drsOpen) ctx.fillRect(xOfFrac(samples[i]!.frac), drsTop + 1.5, stepW, drsH - 3);
             }
 
-            ctx.fillStyle = '#71717a';
-            ctx.font = '7.5px monospace';
-            for (const f of [0, 0.25, 0.5, 0.75, 1]) {
-              ctx.textAlign = f === 0 ? 'left' : f === 1 ? 'right' : 'center';
-              ctx.fillText(`${Math.round(f * curProf.lengthM)}m`, padL + f * plotW, H - 3);
+            ctx.strokeStyle = curCar.teamColor || '#f4f4f5';
+            ctx.lineWidth = 1.85;
+            ctx.beginPath();
+            for (let i = 0; i <= maxIdx; i += 1) {
+              if (i === 0) ctx.moveTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
+              else ctx.lineTo(xOfFrac(samples[i]!.frac), ySpeed(samples[i]!.speedKph));
             }
-
-            ctx.restore();
+            ctx.lineTo(curX, ySpeed(liveSample.speedKph));
+            ctx.stroke();
           }
-        }
 
-        if (now - lastUiSyncMs >= 100) {
-          lastUiSyncMs = now;
-          setLivePhys({
-            ...phys,
-            corners: {
-              FL: { ...phys.corners.FL },
-              FR: { ...phys.corners.FR },
-              RL: { ...phys.corners.RL },
-              RR: { ...phys.corners.RR },
-            },
-          });
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(curX, speedTop);
+          ctx.lineTo(curX, drsTop + drsH);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(curX, ySpeed(liveSample.speedKph), 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = liveSample.brakePct > 15 ? '#ef4444' : '#22c55e';
+          ctx.beginPath();
+          ctx.arc(curX, yPed(liveSample.brakePct > 15 ? liveSample.brakePct : liveSample.throttlePct), 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (hFrac !== null && hFrac <= curFrac) {
+            const hx = xOfFrac(hFrac);
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(hx, speedTop);
+            ctx.lineTo(hx, drsTop + drsH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          ctx.fillStyle = '#71717a';
+          ctx.font = '7.5px monospace';
+          for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+            ctx.textAlign = f === 0 ? 'left' : f === 1 ? 'right' : 'center';
+            ctx.fillText(`${Math.round(f * curProf.lengthM)}m`, padL + f * plotW, H - 3);
+          }
+
+          ctx.restore();
         }
       }
 
+      if (stepPhysics && now - lastUiSyncMs >= 100) {
+        setLivePhys({
+          ...phys,
+          corners: {
+            FL: { ...phys.corners.FL },
+            FR: { ...phys.corners.FR },
+            RL: { ...phys.corners.RL },
+            RR: { ...phys.corners.RR },
+          },
+        });
+        return true;
+      }
+
+      return false;
+    },
+    [],
+  );
+
+  const shouldAnimate = open && !paused && observation.phase !== 'finished';
+
+  // 60fps TrackMap-Locked Physics ODE + Pure Progressive Telemetry Canvas (only while active & unpaused)
+  useEffect(() => {
+    if (!shouldAnimate || !syncPropsRef.current.car) return;
+
+    let rafId = 0;
+    let lastFrameMs = performance.now();
+    let lastUiSyncMs = 0;
+
+    const tick = (now: number) => {
+      const dtWall = clamp((now - lastFrameMs) / 1000, 0.001, 0.05);
+      lastFrameMs = now;
+      if (renderTelemetryFrame(now, dtWall, true, lastUiSyncMs)) {
+        lastUiSyncMs = now;
+      }
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open]);
+  }, [shouldAnimate, renderTelemetryFrame]);
+
+  // Single-shot redraw when paused or finished (no recurring RAF, no thermal/aero ODE drift)
+  useEffect(() => {
+    if (!open) {
+      physicsRef.current = null;
+      return;
+    }
+    if (shouldAnimate || !syncPropsRef.current.car) return;
+    renderTelemetryFrame(performance.now(), 0, false, 0);
+  }, [
+    open,
+    shouldAnimate,
+    paused,
+    observation.revision,
+    car?.driverId,
+    hoverFrac,
+    expanded,
+    canvasSizeVersion,
+    renderTelemetryFrame,
+  ]);
 
   if (!open || !car || !baseTelemetry || !livePhys) return null;
 

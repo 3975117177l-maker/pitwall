@@ -289,6 +289,12 @@ export class GameController {
         const label = cmd.teamOrder === 'hold' ? '保持' : cmd.teamOrder === 'swap' ? '换位' : '自由';
         return { text: `队内:${label}`, tone: 'ok', atMs: this.state.simulationTimeMs };
       }
+      case 'COMPLETE_MANUAL_PIT':
+        return {
+          text: cmd.unsafeRelease ? '危险放行 +5s罚时' : `换胎 ${(cmd.serviceMs / 1000).toFixed(2)}s`,
+          tone: cmd.unsafeRelease ? 'warn' : 'ok',
+          atMs: this.state.simulationTimeMs,
+        };
       default:
         return { text: reason ?? '指令已生效', tone: 'ok', atMs: this.state.simulationTimeMs };
     }
@@ -304,22 +310,26 @@ export class GameController {
       };
       return this.getSnapshot();
     }
-    this.prevObservation =
-      this.lastObservation ?? buildPlayerObservation(this.state, this.recentEvents);
+    const effectiveCmd: RaceCommand = this.paused
+      ? { ...cmd, issuedAtMs: Math.min(cmd.issuedAtMs, this.state.simulationTimeMs) }
+      : cmd;
+    this.prevObservation = this.paused
+      ? null
+      : (this.lastObservation ?? buildPlayerObservation(this.state, this.recentEvents));
     const res = step(this.state, {
-      dtMs: FIXED_STEP_MS,
-      commands: [cmd],
+      dtMs: this.paused ? 0 : FIXED_STEP_MS,
+      commands: [effectiveCmd],
     });
     this.state = res.state;
     this.appendLogs(res.events, res.diagnostics);
     this.lastTickWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
-    const record = this.state.commandRecords[cmd.id];
+    const record = this.state.commandRecords[effectiveCmd.id];
     if (record) {
       this.lastActionNotice = record.reason ?? `${record.driverId} ${record.type}`;
       this.lastActionByDriver = {
         ...this.lastActionByDriver,
-        [cmd.driverId]: this.formatDriverFeedback(cmd, record.status, record.reason),
+        [effectiveCmd.driverId]: this.formatDriverFeedback(effectiveCmd, record.status, record.reason),
       };
     }
     return this.getSnapshot();
@@ -330,7 +340,7 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-box-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'BOX',
       compound,
       source: 'player',
@@ -343,7 +353,7 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-cancel-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'CANCEL_PIT',
       source: 'player',
     };
@@ -355,7 +365,7 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-pace-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_PACE',
       paceMode,
       source: 'player',
@@ -368,7 +378,7 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-ers-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_ERS',
       ersMode,
       source: 'player',
@@ -381,7 +391,7 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-fuel-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_FUEL',
       fuelMode,
       source: 'player',
@@ -394,9 +404,26 @@ export class GameController {
     const cmd: RaceCommand = {
       id: `cmd-order-${this.commandCounter}`,
       driverId,
-      issuedAtMs: this.state.simulationTimeMs + FIXED_STEP_MS,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
       type: 'SET_TEAM_ORDER',
       teamOrder,
+      source: 'player',
+    };
+    return this.dispatchCommand(cmd);
+  }
+
+  completeManualPit(
+    driverId: string,
+    result: { serviceMs: number; unsafeRelease: boolean },
+  ): GameControllerSnapshot {
+    this.commandCounter += 1;
+    const cmd: RaceCommand = {
+      id: `cmd-manual-pit-${this.commandCounter}`,
+      driverId,
+      issuedAtMs: this.paused ? this.state.simulationTimeMs : this.state.simulationTimeMs + FIXED_STEP_MS,
+      type: 'COMPLETE_MANUAL_PIT',
+      serviceMs: result.serviceMs,
+      unsafeRelease: result.unsafeRelease,
       source: 'player',
     };
     return this.dispatchCommand(cmd);

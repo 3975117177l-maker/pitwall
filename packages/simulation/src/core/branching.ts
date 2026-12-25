@@ -153,6 +153,7 @@ export function buildIsolatedBranchStateFromObservation(
       usedDryCompounds: [...view.usedDryCompounds],
       paceMode: view.paceMode,
       ...(view.damagePaceLossMs !== undefined && { damagePaceLossMs: view.damagePaceLossMs }),
+      ...(view.timePenaltyMs !== undefined && { timePenaltyMs: view.timePenaltyMs }),
       ersMode: view.ersMode ?? 'balanced',
       ersEnergyPct: view.ersEnergyPct ?? 72,
       ersLapDeployPct: view.ersLapDeployPct ?? 0,

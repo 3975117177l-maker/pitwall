@@ -1,5 +1,4 @@
-import type { Point2D, ScenarioBundle, ScenarioCatalogEntry } from '@pitwall/contracts';
-import germanyCircuitJson from '../../../content/scenarios/hist-2019-germany-01/circuit.json' with { type: 'json' };
+import type { ScenarioBundle, ScenarioCatalogEntry } from '@pitwall/contracts';
 import { loadScenarioBundle, ScenarioValidationError } from './loader.js';
 import {
   PENDING_WEB_SCENARIOS,
@@ -158,7 +157,7 @@ const LICENSED_WEB_SCENARIOS: WebScenarioDefinition[] = [
       tags: ['湿地', '双车策略', '进站准备'],
       circuitName: '霍根海姆赛道',
       circuitLengthM: 4574,
-      trackPoints: germanyCircuitJson.trackPoints as Point2D[],
+      trackPoints: [],
       takeoverLap: 25,
       scheduledLaps: 64,
       driverCount: 20,

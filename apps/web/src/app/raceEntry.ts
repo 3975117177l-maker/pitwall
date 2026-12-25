@@ -10,25 +10,25 @@ interface RacePresentation {
 
 const racePresentation: Partial<Record<string, RacePresentation>> = {
   'hist-2019-germany-01': {
-    image: 'germany-hero.jpg',
+    image: 'germany-hero.webp',
     category: '反复降雨 · 双车领先',
     turningPoint: '干胎窗口稍纵即逝，你会先赌哪台车？',
     briefing: '汉密尔顿领先博塔斯 8.111 秒，两车使用半雨胎。已有对手押注软胎，何时切换胎种、提前通知车组与错开双车进站，将决定你能否守住领先。',
   },
   'hist-2022-monaco-01': {
-    image: 'monaco-hero.jpg',
+    image: 'monaco-hero.webp',
     category: '雨后街道',
     turningPoint: '湿转干，谁先换胎？',
     briefing: '雨势渐退，已有七台车换上半雨胎。领先双车仍在用全雨胎，你要决定谁先进站，以及何时切上干胎。',
   },
   'hist-2022-hungary-01': {
-    image: 'hungary-hero.jpg',
+    image: 'hungary-hero.webp',
     category: '低温赛道',
     turningPoint: '冷赛道上的硬胎陷阱',
     briefing: '雨后赛道偏冷，硬胎难以升温。对手已经逼近，守住领先靠的是在中性胎与软胎之间选对进站窗口。',
   },
   'hist-2022-silverstone-01': {
-    image: 'silverstone-hero.jpg',
+    image: 'silverstone-hero.webp',
   },
 };
 

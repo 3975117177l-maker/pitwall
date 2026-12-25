@@ -10,6 +10,7 @@ import {
   PRIMARY_SAVE_SLOT_ID,
   readAllSaveSlots,
   type SaveCompatibilityResult,
+  sortEnvelopesNewestFirst,
   writeSaveSlot,
 } from './saveManager.js';
 
@@ -39,11 +40,17 @@ export function useRaceSave({
   enabled, isPitwall, isLaunching, controllerRef, raceGenerationRef, snapshot, selectedCompounds,
 }: RaceSaveOptions) {
   const [savedEnvelopes, setSavedEnvelopes] = useState<SaveSlotEnvelope[]>([]);
+  const savedEnvelopesRef = useRef<SaveSlotEnvelope[]>([]);
   const [saveFeedback, setSaveFeedback] = useState<SaveFeedback | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastAutoSavedLapRef = useRef(-1);
   const generation = raceGenerationRef.current;
+
+  const commitSavedEnvelopes = useCallback((next: SaveSlotEnvelope[]) => {
+    savedEnvelopesRef.current = next;
+    setSavedEnvelopes(next);
+  }, []);
 
   // Reads, writes and deletes share the same queue even across a race change.
   const queueSaveOperation = useCallback(<T,>(operation: () => Promise<T>) => {
@@ -58,12 +65,12 @@ export function useRaceSave({
     void queueSaveOperation(async () => {
       if (!active) return;
       const slots = await readAllSaveSlots();
-      if (active) setSavedEnvelopes(slots);
+      if (active) commitSavedEnvelopes(slots);
     });
     return () => {
       active = false;
     };
-  }, [enabled, queueSaveOperation]);
+  }, [enabled, queueSaveOperation, commitSavedEnvelopes]);
 
   const savedSlotEntries = useMemo<SavedSlotEntry[]>(() => {
     if (!enabled || savedEnvelopes.length === 0) return [];
@@ -99,9 +106,9 @@ export function useRaceSave({
       return queueSaveOperation(async () => {
         const res = await writeSaveSlot(envelope);
         if (res.ok) {
-          // Clean up any legacy autosave_latest belonging to the same scenario to avoid duplicate entries.
-          const currentSlots = await readAllSaveSlots();
-          const legacySameScenario = currentSlots.find(
+          // Clean up any legacy autosave_latest belonging to the same scenario without re-reading IndexedDB.
+          const prevSlots = savedEnvelopesRef.current;
+          const legacySameScenario = prevSlots.find(
             (slot) =>
               slot.summary.slotId === PRIMARY_SAVE_SLOT_ID &&
               slot.summary.scenarioId === scenarioId,
@@ -109,7 +116,15 @@ export function useRaceSave({
           if (legacySameScenario) {
             await deleteSaveSlot(PRIMARY_SAVE_SLOT_ID);
           }
-          setSavedEnvelopes(await readAllSaveSlots());
+          const nextSlots = sortEnvelopesNewestFirst([
+            envelope,
+            ...prevSlots.filter(
+              (slot) =>
+                slot.summary.slotId !== slotId &&
+                !(legacySameScenario && slot.summary.slotId === PRIMARY_SAVE_SLOT_ID),
+            ),
+          ]);
+          commitSavedEnvelopes(nextSlots);
         }
         if (saveGeneration !== raceGenerationRef.current) return res.ok;
         if (res.ok) {
@@ -124,7 +139,7 @@ export function useRaceSave({
         return res.ok;
       });
     },
-    [enabled, controllerRef, raceGenerationRef, selectedCompounds, queueSaveOperation],
+    [enabled, controllerRef, raceGenerationRef, selectedCompounds, queueSaveOperation, commitSavedEnvelopes],
   );
 
   const clearSave = useCallback(
@@ -134,7 +149,7 @@ export function useRaceSave({
       return queueSaveOperation(async () => {
         if (!target) {
           await clearAllSaveSlots();
-          setSavedEnvelopes([]);
+          commitSavedEnvelopes([]);
           if (saveGeneration === raceGenerationRef.current) {
             setLastSavedAt(null);
             setSaveFeedback(null);
@@ -143,31 +158,36 @@ export function useRaceSave({
         }
         if ('slotId' in target) {
           await deleteSaveSlot(target.slotId);
-          setSavedEnvelopes(await readAllSaveSlots());
+          commitSavedEnvelopes(
+            savedEnvelopesRef.current.filter((slot) => slot.summary.slotId !== target.slotId),
+          );
           if (saveGeneration === raceGenerationRef.current) {
             setLastSavedAt(null);
             setSaveFeedback(null);
           }
           return;
         }
-        const slots = await readAllSaveSlots();
-        const matching = slots.filter(
+        const matching = savedEnvelopesRef.current.filter(
           (slot) =>
             slot.summary.scenarioId === target.scenarioId &&
             slot.summary.seed === target.seed,
         );
         if (matching.length === 0) return;
+        const deletedIds = new Set<string>();
         for (const slot of matching) {
           await deleteSaveSlot(slot.summary.slotId);
+          deletedIds.add(slot.summary.slotId);
         }
-        setSavedEnvelopes(await readAllSaveSlots());
+        commitSavedEnvelopes(
+          savedEnvelopesRef.current.filter((slot) => !deletedIds.has(slot.summary.slotId)),
+        );
         if (saveGeneration === raceGenerationRef.current) {
           setLastSavedAt(null);
           setSaveFeedback(null);
         }
       });
     },
-    [enabled, raceGenerationRef, queueSaveOperation],
+    [enabled, raceGenerationRef, queueSaveOperation, commitSavedEnvelopes],
   );
 
   const resetRaceSave = useCallback((leaderLap = -1, savedAt: string | null = null) => {

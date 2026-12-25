@@ -24,6 +24,7 @@ export function ExpandedAnalyticsDialog({
   selectedSlot,
   tyreAnalysis,
   multiStopPlans,
+  raceGeneration,
   isProMode,
   traceRefMode,
   onChangeReferenceMode,
@@ -42,6 +43,7 @@ export function ExpandedAnalyticsDialog({
   selectedSlot: 'A' | 'B';
   tyreAnalysis: TyreStrategyAnalysis;
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
+  raceGeneration?: number;
   isProMode: boolean;
   traceRefMode: RaceTraceReferenceMode;
   onChangeReferenceMode: (mode: RaceTraceReferenceMode) => void;
@@ -124,10 +126,11 @@ export function ExpandedAnalyticsDialog({
                 referenceMode={traceRefMode}
                 onChangeReferenceMode={onChangeReferenceMode}
                 compact={false}
+                raceGeneration={raceGeneration}
               />
             </div>
             <div className="strat-card">
-              <RacePaceChart observation={observation} compact={false} />
+              <RacePaceChart observation={observation} compact={false} raceGeneration={raceGeneration} />
             </div>
             <div className="strat-card">
               <strong>
@@ -156,7 +159,12 @@ export function ExpandedAnalyticsDialog({
               )}
             </div>
             <div className="strat-card">
-              <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact={false} />
+              <StintHistoryChart
+                observation={observation}
+                multiStopPlans={multiStopPlans}
+                compact={false}
+                raceGeneration={raceGeneration}
+              />
             </div>
           </div>
         </>

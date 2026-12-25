@@ -21,7 +21,7 @@ async function checkWidth(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 async function checkCover(container) {
-  const cover = container.locator('img[src$="/images/silverstone-hero.jpg"]');
+  const cover = container.locator('img[src$="/images/silverstone-hero.webp"]');
   await visible(cover);
   assert.ok(await cover.evaluate(async (image) => {
     await image.decode();

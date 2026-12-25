@@ -536,3 +536,152 @@ export function formatLatLon(lat: number, lon: number): string {
   const lonH = lon >= 0 ? 'E' : 'W';
   return `${Math.abs(lat).toFixed(3)}°${latH} ${Math.abs(lon).toFixed(3)}°${lonH}`;
 }
+
+export interface TileImageLike {
+  crossOrigin: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onload: ((this: any, ev?: any) => any) | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onerror: ((this: any, ev?: any) => any) | null;
+  src: string;
+  naturalWidth: number;
+}
+
+export interface TileCacheEntry {
+  url: string;
+  img: TileImageLike;
+  loaded: boolean;
+  failed: boolean;
+  retryCount: number;
+  nextRetryAt: number;
+  lastAccessAt: number;
+}
+
+export interface BoundedTileCacheOptions {
+  maxEntries?: number;
+  maxRetries?: number;
+  baseBackoffMs?: number;
+  createImage?: () => TileImageLike;
+  nowMs?: () => number;
+}
+
+export class BoundedTileCache {
+  static readonly MAX_ENTRIES = 160;
+  static readonly MAX_RETRIES = 4;
+  static readonly BASE_BACKOFF_MS = 2000;
+
+  private readonly maxEntries: number;
+  private readonly maxRetries: number;
+  private readonly baseBackoffMs: number;
+  private readonly createImage: () => TileImageLike;
+  private readonly nowMsFn: () => number;
+  private readonly entries = new Map<string, TileCacheEntry>();
+
+  constructor(options: BoundedTileCacheOptions = {}) {
+    this.maxEntries = Math.max(1, options.maxEntries ?? BoundedTileCache.MAX_ENTRIES);
+    this.maxRetries = Math.max(0, options.maxRetries ?? BoundedTileCache.MAX_RETRIES);
+    this.baseBackoffMs = Math.max(0, options.baseBackoffMs ?? BoundedTileCache.BASE_BACKOFF_MS);
+    this.createImage = options.createImage ?? (() => new Image());
+    this.nowMsFn = options.nowMs ?? (() => Date.now());
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  has(url: string): boolean {
+    return this.entries.has(url);
+  }
+
+  get(url: string): TileCacheEntry | undefined {
+    return this.entries.get(url);
+  }
+
+  clear(): void {
+    for (const entry of this.entries.values()) {
+      entry.img.onload = null;
+      entry.img.onerror = null;
+      entry.img.src = '';
+    }
+    this.entries.clear();
+  }
+
+  private attachImage(entry: TileCacheEntry, url: string): void {
+    const img = this.createImage();
+    img.crossOrigin = 'anonymous';
+    entry.img = img;
+    entry.loaded = false;
+    entry.failed = false;
+
+    img.onload = () => {
+      if (entry.img !== img) return;
+      entry.loaded = true;
+      entry.failed = false;
+      entry.retryCount = 0;
+      entry.nextRetryAt = 0;
+    };
+
+    img.onerror = () => {
+      if (entry.img !== img) return;
+      entry.loaded = false;
+      entry.failed = true;
+      const delayMs = this.baseBackoffMs * 2 ** entry.retryCount;
+      entry.nextRetryAt = this.nowMsFn() + delayMs;
+    };
+
+    img.src = url;
+  }
+
+  requestTile(url: string, nowMs?: number): TileCacheEntry {
+    const now = nowMs ?? this.nowMsFn();
+    const existing = this.entries.get(url);
+    if (existing) {
+      this.entries.delete(url);
+      this.entries.set(url, existing);
+      existing.lastAccessAt = now;
+
+      if (
+        existing.failed &&
+        !existing.loaded &&
+        existing.retryCount < this.maxRetries &&
+        now >= existing.nextRetryAt
+      ) {
+        existing.retryCount += 1;
+        const oldImg = existing.img;
+        oldImg.onload = null;
+        oldImg.onerror = null;
+        oldImg.src = '';
+        this.attachImage(existing, url);
+      }
+
+      return existing;
+    }
+
+    while (this.entries.size >= this.maxEntries) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      const evicted = this.entries.get(oldestKey);
+      this.entries.delete(oldestKey);
+      if (evicted) {
+        evicted.img.onload = null;
+        evicted.img.onerror = null;
+        evicted.img.src = '';
+      }
+    }
+
+    const entry: TileCacheEntry = {
+      url,
+      img: undefined as unknown as TileImageLike,
+      loaded: false,
+      failed: false,
+      retryCount: 0,
+      nextRetryAt: 0,
+      lastAccessAt: now,
+    };
+    this.entries.set(url, entry);
+    this.attachImage(entry, url);
+    return entry;
+  }
+}
+
+export const REAL_MAP_TILE_CACHE = new BoundedTileCache();

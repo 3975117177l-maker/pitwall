@@ -343,8 +343,10 @@ describe('Sprint 6 — Batched Performance, Deterministic Save/Resume, Sharing',
   it('projects concise race titles and wet/dry briefing metrics from the licensed scenarios', () => {
     expect(raceDisplayTitle(monacoBundle.scenario.title)).toBe('2022 摩纳哥大奖赛');
     expect(raceDisplayTitle(hungaryBundle.scenario.title)).toBe('2022 匈牙利大奖赛');
-    expect(getRacePresentation(monacoBundle.scenario.id)?.image).toBe('monaco-hero.jpg');
-    expect(getRacePresentation(hungaryBundle.scenario.id)?.image).toBe('hungary-hero.jpg');
+    expect(getRacePresentation(monacoBundle.scenario.id)?.image).toBe('monaco-hero.webp');
+    expect(getRacePresentation(hungaryBundle.scenario.id)?.image).toBe('hungary-hero.webp');
+    expect(getRacePresentation('hist-2019-germany-01')?.image).toBe('germany-hero.webp');
+    expect(getRacePresentation('hist-2022-silverstone-01')?.image).toBe('silverstone-hero.webp');
     expect(getBriefingMetrics(monacoBundle)).toEqual({
       takeoverLap: 16, remainingLaps: 63, trackTempC: 25.5, wetness: 50, raining: true, pitLossSec: 21.75,
     });

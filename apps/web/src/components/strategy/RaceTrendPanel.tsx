@@ -5,6 +5,7 @@ export function RaceTrendPanel({
   observation,
   dualPrediction,
   multiStopPlans,
+  raceGeneration,
   trendTab,
   onChangeTrendTab,
   traceRefMode,
@@ -13,6 +14,7 @@ export function RaceTrendPanel({
   observation: PlayerObservation;
   dualPrediction: DualCarStrategyPrediction | null;
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
+  raceGeneration?: number;
   trendTab: 'trace' | 'pace';
   onChangeTrendTab: (tab: 'trace' | 'pace') => void;
   traceRefMode: RaceTraceReferenceMode;
@@ -53,13 +55,19 @@ export function RaceTrendPanel({
           referenceMode={traceRefMode}
           onChangeReferenceMode={onChangeReferenceMode}
           compact
+          raceGeneration={raceGeneration}
         />
       ) : (
-        <RacePaceChart observation={observation} compact />
+        <RacePaceChart observation={observation} compact raceGeneration={raceGeneration} />
       )}
 
       <div className="stint-divider" />
-      <StintHistoryChart observation={observation} multiStopPlans={multiStopPlans} compact />
+      <StintHistoryChart
+        observation={observation}
+        multiStopPlans={multiStopPlans}
+        compact
+        raceGeneration={raceGeneration}
+      />
     </div>
   );
 }

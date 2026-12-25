@@ -90,6 +90,9 @@ export interface CarState {
   pitEntryPosition?: number | null;
   pitBoxServiceMs?: number | null;
   pitBoxIsSlow?: boolean;
+  manualPitServiceMs?: number;
+  manualPitUnsafeRelease?: boolean;
+  timePenaltyMs?: number;
   currentLapTimeMs: number;
   lastLapMs: number | null;
   bestLapMs: number | null;
@@ -187,6 +190,8 @@ export interface PitStopRecord {
   pitLossMs: number;
   serviceMs?: number;
   isSlowStop?: boolean;
+  penaltyMs?: number;
+  unsafeRelease?: boolean;
   queueWaitMs: number;
   positionBefore: number;
   positionAfter: number;
@@ -269,6 +274,15 @@ export type RaceCommand =
       type: 'SET_TEAM_ORDER';
       teamOrder: TeamOrderMode;
       source?: 'player' | 'rival';
+    }
+  | {
+      id: string;
+      driverId: string;
+      issuedAtMs: number;
+      type: 'COMPLETE_MANUAL_PIT';
+      serviceMs: number;
+      unsafeRelease?: boolean;
+      source?: 'player';
     };
 
 export interface CommandRecord {
@@ -283,6 +297,8 @@ export interface CommandRecord {
   ersMode?: ErsMode;
   fuelMode?: FuelMode;
   teamOrder?: TeamOrderMode;
+  serviceMs?: number;
+  unsafeRelease?: boolean;
   reason?: string;
 }
 
@@ -499,6 +515,7 @@ export interface CarStandingView {
   tyreTemperatureNorm: number;
   tyreCliffRisk: TyreCliffRisk;
   damagePaceLossMs?: number;
+  timePenaltyMs?: number;
   aquaplaningRemainingMs?: number;
   aquaplaningCheckedKey?: string;
   isOutLap: boolean;

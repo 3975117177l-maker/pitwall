@@ -12,7 +12,7 @@ import {
   buildRaceTraceData,
   buildStintHistoryData,
 } from '@pitwall/strategy-analysis';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { COMPOUND_META, formatLapTime } from './format.js';
 
 export function RaceTraceChart({
@@ -21,24 +21,45 @@ export function RaceTraceChart({
   referenceMode,
   onChangeReferenceMode,
   compact = true,
+  raceGeneration = 0,
 }: {
   observation: PlayerObservation;
   dualPrediction?: DualCarStrategyPrediction | null;
   referenceMode: RaceTraceReferenceMode;
   onChangeReferenceMode: (mode: RaceTraceReferenceMode) => void;
   compact?: boolean;
+  raceGeneration?: number;
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
-  const completedLapCount = observation.liveTelemetry.completedLaps.length;
+  useEffect(() => {
+    setHoverLap(null);
+    setPinnedLap(null);
+  }, [raceGeneration, observation.scenarioId]);
+
+  const completedLaps = observation.liveTelemetry.completedLaps;
+  const completedLapCount = completedLaps.length;
+  const lastLapSig = completedLaps[completedLaps.length - 1]?.cumulativeTimeMs ?? 0;
   const predRev = dualPrediction?.observationRevision ?? -1;
+  const predSeed = dualPrediction?.seed ?? -1;
   const predCompSig = dualPrediction
     ? `${dualPrediction.carA.targetCompound}:${dualPrediction.carB.targetCompound}`
     : '';
   const data: RaceTraceData = useMemo(
     () => buildRaceTraceData(observation, referenceMode, dualPrediction),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [observation.scenarioId, observation.leaderLap, completedLapCount, referenceMode, predRev, predCompSig],
+    [
+      raceGeneration,
+      observation.scenarioId,
+      observation.phase,
+      observation.leaderLap,
+      completedLapCount,
+      lastLapSig,
+      referenceMode,
+      predRev,
+      predSeed,
+      predCompSig,
+    ],
   );
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 128 : 225;
@@ -489,17 +510,26 @@ export function RaceTraceChart({
 export function RacePaceChart({
   observation,
   compact = true,
+  raceGeneration = 0,
 }: {
   observation: PlayerObservation;
   compact?: boolean;
+  raceGeneration?: number;
 }) {
   const [hoverLap, setHoverLap] = useState<number | null>(null);
   const [pinnedLap, setPinnedLap] = useState<number | null>(null);
-  const completedLapCount = observation.liveTelemetry.completedLaps.length;
+  useEffect(() => {
+    setHoverLap(null);
+    setPinnedLap(null);
+  }, [raceGeneration, observation.scenarioId]);
+
+  const completedLaps = observation.liveTelemetry.completedLaps;
+  const completedLapCount = completedLaps.length;
+  const lastLapSig = completedLaps[completedLaps.length - 1]?.cumulativeTimeMs ?? 0;
   const data: RacePaceData = useMemo(
     () => buildRacePaceData(observation),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [observation.scenarioId, observation.leaderLap, completedLapCount],
+    [raceGeneration, observation.scenarioId, observation.phase, observation.leaderLap, completedLapCount, lastLapSig],
   );
   const svgW = compact ? 460 : 640;
   const svgH = compact ? 128 : 225;
@@ -752,14 +782,23 @@ export function StintHistoryChart({
   observation,
   multiStopPlans,
   compact = true,
+  raceGeneration = 0,
 }: {
   observation: PlayerObservation;
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
   compact?: boolean;
+  raceGeneration?: number;
 }) {
   type StintSelection = { id: string; snapshot: string };
   const [hoveredStint, setHoveredStint] = useState<StintSelection | null>(null);
   const [pinnedStint, setPinnedStint] = useState<StintSelection | null>(null);
+  useEffect(() => {
+    setHoveredStint(null);
+    setPinnedStint(null);
+  }, [raceGeneration, observation.scenarioId]);
+
+  const completedLaps = observation.liveTelemetry.completedLaps;
+  const lastLapSig = completedLaps[completedLaps.length - 1]?.cumulativeTimeMs ?? 0;
   const stintCount = observation.liveTelemetry.stints.length;
   const pendingPitSig = observation.cars
     .filter((c) => c.isPlayer)
@@ -773,7 +812,16 @@ export function StintHistoryChart({
   const data: StintHistoryData = useMemo(
     () => buildStintHistoryData(observation, multiStopPlans),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [observation.scenarioId, observation.leaderLap, observation.phase, stintCount, pendingPitSig, multiStopSig],
+    [
+      raceGeneration,
+      observation.scenarioId,
+      observation.leaderLap,
+      observation.phase,
+      lastLapSig,
+      stintCount,
+      pendingPitSig,
+      multiStopSig,
+    ],
   );
   const rowsToShow = data.rows;
   const totalLaps = Math.max(1, data.scheduledLaps);

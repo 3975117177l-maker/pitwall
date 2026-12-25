@@ -290,11 +290,12 @@ export function updateRaceControl(
   }
 
   // If timed checkered flag is active while red-flagged (cars halted), conclude classification immediately
-  if (state.checkeredTriggered && state.phase === 'red_flag') {
+  const redFlagTimedFinish = state.checkeredTriggered && state.phase === 'red_flag';
+  if (redFlagTimedFinish) {
     for (const car of state.cars) {
       if (car.status === 'running') {
         car.status = 'finished';
-        car.finishTimeMs = nextTimeMs;
+        car.finishTimeMs = nextTimeMs + (car.timePenaltyMs ?? 0);
       }
     }
   }
@@ -307,10 +308,15 @@ export function updateRaceControl(
     if (!state.finishReason) {
       state.finishReason = 'scheduled_laps';
     }
-    const finalLap = Math.max(state.leaderCompletedLaps, leader?.completedLaps ?? state.leaderCompletedLaps);
-    snapshotLapStandings(state, standings, finalLap, true);
+    const finalStandings = redFlagTimedFinish ? computeStandings(state) : standings;
+    const finalLeader = finalStandings[0]?.car;
+    const finalLap = Math.max(
+      state.leaderCompletedLaps,
+      finalLeader?.completedLaps ?? state.leaderCompletedLaps,
+    );
+    snapshotLapStandings(state, finalStandings, finalLap, true);
 
-    const winner = standings[0]?.car;
+    const winner = finalStandings[0]?.car;
     emitEvent(state, events, {
       simulationTimeMs: nextTimeMs,
       priority: EVENT_PRIORITY.FINISH,

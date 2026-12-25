@@ -119,27 +119,42 @@ export function advanceCarInPit(
       ) {
         teamBox.occupiedByDriverId = car.driverId;
         teamBox.queueDriverIds = teamBox.queueDriverIds.filter((id) => id !== car.driverId);
-        const sampledService = drawStochasticPitServiceMs(state, car);
+        let sampledService: {
+          serviceMs: number;
+          isSlowStop: boolean;
+          issueType: 'normal' | 'slow' | 'wheel_gun';
+        };
         let crewUnprepared = false;
-        if (readinessEnabled) {
-          const elapsedPrepMs = car.pitCallIssuedAtMs == null
-            ? (pitLane.crewPrepLeadMs ?? 14_000)
-            : Math.max(0, state.raceClock.elapsedMs - car.pitCallIssuedAtMs);
-          const penaltyMs = unpreparedPenaltyMs(state, elapsedPrepMs);
-          if (penaltyMs > 0) {
-            crewUnprepared = true;
-            sampledService.serviceMs += penaltyMs;
-            const message = `${state.drivers[car.driverId]?.code ?? car.driverId} 备胎仓促，额外等待 ${(penaltyMs / 1000).toFixed(1)} 秒，预计工位停留 ${(sampledService.serviceMs / 1000).toFixed(1)} 秒`;
-            emitEvent(state, events, {
-              simulationTimeMs: nextTimeMs, priority: EVENT_PRIORITY.PIT,
-              type: 'PIT_STOP_ISSUE', driverId: car.driverId,
-              commandId: car.activePitCommandId ?? undefined, message,
-              payload: { issueType: 'unprepared', serviceMs: sampledService.serviceMs, unpreparedPenaltyMs: penaltyMs, elapsedPrepMs },
-            });
-            emitDiagnostic(state, diagnostics, {
-              simulationTimeMs: nextTimeMs, category: 'pit', driverId: car.driverId,
-              reason: 'PIT_CREW_UNPREPARED', summary: message,
-            });
+        if (car.manualPitServiceMs !== undefined) {
+          const manualMs = car.manualPitServiceMs;
+          const isSlow = manualMs >= pitLane.baseServiceMs + 900;
+          sampledService = {
+            serviceMs: manualMs,
+            isSlowStop: isSlow,
+            issueType: isSlow ? 'slow' : 'normal',
+          };
+        } else {
+          sampledService = drawStochasticPitServiceMs(state, car);
+          if (readinessEnabled) {
+            const elapsedPrepMs = car.pitCallIssuedAtMs == null
+              ? (pitLane.crewPrepLeadMs ?? 14_000)
+              : Math.max(0, state.raceClock.elapsedMs - car.pitCallIssuedAtMs);
+            const penaltyMs = unpreparedPenaltyMs(state, elapsedPrepMs);
+            if (penaltyMs > 0) {
+              crewUnprepared = true;
+              sampledService.serviceMs += penaltyMs;
+              const message = `${state.drivers[car.driverId]?.code ?? car.driverId} 备胎仓促，额外等待 ${(penaltyMs / 1000).toFixed(1)} 秒，预计工位停留 ${(sampledService.serviceMs / 1000).toFixed(1)} 秒`;
+              emitEvent(state, events, {
+                simulationTimeMs: nextTimeMs, priority: EVENT_PRIORITY.PIT,
+                type: 'PIT_STOP_ISSUE', driverId: car.driverId,
+                commandId: car.activePitCommandId ?? undefined, message,
+                payload: { issueType: 'unprepared', serviceMs: sampledService.serviceMs, unpreparedPenaltyMs: penaltyMs, elapsedPrepMs },
+              });
+              emitDiagnostic(state, diagnostics, {
+                simulationTimeMs: nextTimeMs, category: 'pit', driverId: car.driverId,
+                reason: 'PIT_CREW_UNPREPARED', summary: message,
+              });
+            }
           }
         }
         car.path = 'pit_box';
@@ -359,6 +374,10 @@ export function advanceCarInPit(
         pitLossMs,
         serviceMs: car.pitBoxServiceMs ?? serviceMs,
         isSlowStop: Boolean(car.pitBoxIsSlow),
+        ...(car.manualPitUnsafeRelease && {
+          unsafeRelease: true,
+          penaltyMs: 5000,
+        }),
         queueWaitMs,
         positionBefore: car.pitEntryPosition ?? posAfter,
         positionAfter: posAfter,
@@ -369,6 +388,8 @@ export function advanceCarInPit(
       car.pendingPitSetId = null;
       car.pitBoxServiceMs = null;
       car.pitBoxIsSlow = false;
+      delete car.manualPitServiceMs;
+      delete car.manualPitUnsafeRelease;
 
       emitEvent(state, events, {
         simulationTimeMs: nextTimeMs,
@@ -381,7 +402,7 @@ export function advanceCarInPit(
 
       if (car.completedLaps >= state.scheduledLaps || state.checkeredTriggered) {
         car.status = 'finished';
-        car.finishTimeMs = nextTimeMs;
+        car.finishTimeMs = nextTimeMs + (car.timePenaltyMs ?? 0);
         emitEvent(state, events, {
           simulationTimeMs: nextTimeMs,
           priority: EVENT_PRIORITY.FINISH,

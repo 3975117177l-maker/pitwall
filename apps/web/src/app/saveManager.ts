@@ -173,7 +173,7 @@ function writeLocalStorageSlotsMap(slots: Record<string, SaveSlotEnvelope>): voi
   localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(container));
 }
 
-function sortEnvelopesNewestFirst(envelopes: SaveSlotEnvelope[]): SaveSlotEnvelope[] {
+export function sortEnvelopesNewestFirst(envelopes: SaveSlotEnvelope[]): SaveSlotEnvelope[] {
   return [...envelopes].sort((a, b) => {
     const tA = Date.parse(a.summary.savedAtIso);
     const tB = Date.parse(b.summary.savedAtIso);
@@ -207,18 +207,6 @@ export async function writeSaveSlot(
     });
     db.close();
     if (idbOk) {
-      // Mirror lightweight fallback only if small enough; primary truth is IndexedDB
-      try {
-        const lsSlots = readLocalStorageSlotsMap();
-        lsSlots[envelope.summary.slotId] = envelope;
-        writeLocalStorageSlotsMap(lsSlots);
-      } catch {
-        try {
-          writeLocalStorageSlotsMap({ [envelope.summary.slotId]: envelope });
-        } catch {
-          // Ignore quota error on secondary mirror
-        }
-      }
       return { ok: true, backend: 'indexeddb' };
     }
   }

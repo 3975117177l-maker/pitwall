@@ -388,6 +388,10 @@ function applyCommand(
           compound: command.type === 'BOX' ? command.compound : undefined,
           paceMode: command.type === 'SET_PACE' ? command.paceMode : undefined,
           teamOrder: command.type === 'SET_TEAM_ORDER' ? command.teamOrder : undefined,
+          ...(command.type === 'COMPLETE_MANUAL_PIT' && {
+            serviceMs: command.serviceMs,
+            ...(command.unsafeRelease && { unsafeRelease: true }),
+          }),
           reason: validation.reason,
         };
       }
@@ -749,6 +753,82 @@ function applyCommand(
       reason: 'TEAM_ORDER_UPDATED',
       summary: `${driverCode} 队内指令设为 ${command.teamOrder}`,
     });
+    return;
+  }
+
+  if (command.type === 'COMPLETE_MANUAL_PIT') {
+    const serviceMs = Math.round(Math.max(1500, Math.min(60_000, command.serviceMs)));
+    const driverCode = state.drivers[car.driverId]?.code ?? car.driverId;
+    car.manualPitServiceMs = serviceMs;
+
+    if (command.unsafeRelease) {
+      car.manualPitUnsafeRelease = true;
+      car.timePenaltyMs = (car.timePenaltyMs ?? 0) + 5000;
+      emitEvent(state, events, {
+        simulationTimeMs: nextTimeMs,
+        priority: EVENT_PRIORITY.PIT,
+        type: 'RULE_WARNING',
+        driverId: car.driverId,
+        commandId: command.id,
+        message: `${driverCode} 维修区危险放行，加罚 +5.0 秒`,
+        payload: {
+          penaltyMs: 5000,
+          totalTimePenaltyMs: car.timePenaltyMs,
+          reason: 'PIT_UNSAFE_RELEASE',
+        },
+      });
+      emitDiagnostic(state, diagnostics, {
+        simulationTimeMs: nextTimeMs,
+        category: 'rules',
+        commandId: command.id,
+        driverId: car.driverId,
+        reason: 'PIT_UNSAFE_RELEASE',
+        summary: `${driverCode} 维修区危险放行，加罚 5000ms`,
+        details: { serviceMs, timePenaltyMs: car.timePenaltyMs },
+      });
+    }
+
+    if (car.path === 'pit_box') {
+      car.pitTargetMs = serviceMs;
+      car.pitBoxServiceMs = serviceMs;
+      car.pitBoxIsSlow = serviceMs >= state.circuit.pitLane.baseServiceMs + 900;
+    }
+
+    state.commandRecords[command.id] = {
+      commandId: command.id,
+      driverId: command.driverId,
+      type: 'COMPLETE_MANUAL_PIT',
+      status: 'completed',
+      issuedAtMs: command.issuedAtMs,
+      updatedAtMs: nextTimeMs,
+      serviceMs,
+      ...(command.unsafeRelease && { unsafeRelease: true }),
+      reason: command.unsafeRelease
+        ? `手动换胎 ${(serviceMs / 1000).toFixed(2)}s（危险放行 +5.0s 罚时）`
+        : `手动换胎 ${(serviceMs / 1000).toFixed(2)}s`,
+    };
+
+    emitEvent(state, events, {
+      simulationTimeMs: nextTimeMs,
+      priority: EVENT_PRIORITY.COMMAND,
+      type: 'COMMAND_ACCEPTED',
+      driverId: car.driverId,
+      commandId: command.id,
+      message: `${driverCode} 完成手动换胎作业（${(serviceMs / 1000).toFixed(2)}s${command.unsafeRelease ? ' · 危险放行 +5s' : ''}）`,
+      payload: {
+        type: 'COMPLETE_MANUAL_PIT',
+        serviceMs,
+        unsafeRelease: Boolean(command.unsafeRelease),
+      },
+    });
+    emitDiagnostic(state, diagnostics, {
+      simulationTimeMs: nextTimeMs,
+      category: 'pit',
+      commandId: command.id,
+      driverId: car.driverId,
+      reason: 'MANUAL_PIT_RECORDED',
+      summary: `${driverCode} 手动换胎写回 ${serviceMs}ms${command.unsafeRelease ? ' (unsafeRelease +5s)' : ''}`,
+    });
   }
 }
 
@@ -828,7 +908,7 @@ function updateEnvironment(
 
 function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
   const dtMs = input.dtMs ?? FIXED_STEP_MS;
-  if (dtMs <= 0) {
+  if (dtMs < 0) {
     return { state, events: [], diagnostics: [] };
   }
 
@@ -837,6 +917,21 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
 
   if (state.phase === 'finished') {
     return { state, events, diagnostics };
+  }
+
+  if (dtMs === 0) {
+    const dueCommands = [...(input.commands ?? [])]
+      .filter((cmd) => cmd.issuedAtMs <= state.simulationTimeMs)
+      .sort((a, b) => a.issuedAtMs - b.issuedAtMs || a.id.localeCompare(b.id));
+    if (dueCommands.length === 0) {
+      return { state, events, diagnostics };
+    }
+    upgradeSegmentTiming(state);
+    state.revision += 1;
+    for (const cmd of dueCommands) {
+      applyCommand(state, cmd, state.simulationTimeMs, events, diagnostics, false);
+    }
+    return { state, events: sortStepEvents(events), diagnostics };
   }
 
   upgradeSegmentTiming(state);
@@ -1103,7 +1198,7 @@ function stepInPlace(state: RaceState, input: StepInput = {}): StepResult {
 
         if (car.completedLaps >= state.scheduledLaps || state.checkeredTriggered) {
           car.status = 'finished';
-          car.finishTimeMs = nextTimeMs - overflowMs;
+          car.finishTimeMs = (nextTimeMs - overflowMs) + (car.timePenaltyMs ?? 0);
           emitEvent(state, events, {
             simulationTimeMs: nextTimeMs,
             priority: EVENT_PRIORITY.FINISH,

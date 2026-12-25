@@ -32,6 +32,7 @@ interface StrategySuiteProps {
   tyreAnalysis: TyreStrategyAnalysis;
   tyreAnalyses?: Record<string, TyreStrategyAnalysis>;
   multiStopPlans?: Record<string, MultiStopStrategySummary>;
+  raceGeneration?: number;
   onSelectDriver: (driverId: string) => void;
   onSelectCompound: (driverId: string, compound: TyreCompound) => void;
 }
@@ -48,6 +49,7 @@ export function StrategySuite({
   tyreAnalysis,
   tyreAnalyses,
   multiStopPlans,
+  raceGeneration,
   onSelectDriver,
   onSelectCompound,
 }: StrategySuiteProps) {
@@ -213,6 +215,7 @@ export function StrategySuite({
         observation={observation}
         dualPrediction={dualPrediction}
         multiStopPlans={multiStopPlans}
+        raceGeneration={raceGeneration}
         trendTab={trendTab}
         onChangeTrendTab={setTrendTab}
         traceRefMode={traceRefMode}
@@ -231,6 +234,7 @@ export function StrategySuite({
         selectedSlot={selectedSlot}
         tyreAnalysis={tyreAnalysis}
         multiStopPlans={multiStopPlans}
+        raceGeneration={raceGeneration}
         isProMode={isProMode}
         traceRefMode={traceRefMode}
         onChangeReferenceMode={setTraceRefMode}
